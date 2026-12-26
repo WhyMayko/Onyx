@@ -1,10 +1,11 @@
 local repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 
 local Library, ThemeManager, SaveManager, EssentialsManager
-if _G.Onyx and _G.Onyx.Library then
-    Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
-elseif game and game.HttpGet then
+if not _G.__ONYX_NO_AUTO_EXAMPLE and game and game.HttpGet then
+    _G.Onyx = nil
     loadstring(game:HttpGet(repo .. "Loader.lua"))()
+    Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
+elseif _G.Onyx and _G.Onyx.Library then
     Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
 end
 

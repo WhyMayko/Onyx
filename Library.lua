@@ -5877,7 +5877,9 @@ function Onyx:CreateWindow(options)
         end
         self:_drawIcon("move", dragX, dragY, dragSize, self.DragOffset ~= nil, chromeZ + 5)
         local chromeTabY = y + topH
+        local maxTabBottom = y + h - bottomH - ((type(self.Profile) == "table" and self.Profile.Enabled == false) and 0 or math.floor(52 * scale))
         for _, tab in ipairs(self.Tabs) do
+            if chromeTabY + tabEntryH > maxTabBottom then break end
             local active = tab == self.ActiveTab
             local over = self:_hover(x, chromeTabY, sidebarW, tabEntryH, tab)
             local sidebarBg = self:_animOrSnap(
