@@ -3403,14 +3403,20 @@ function Onyx:CreateWindow(options)
         elseif widget.type == "buttonpair" then
             base = 21
         elseif widget.type == "sectiontabs" then
-            base = 40
-            local height = math.floor(base * scale + 0.5)
+            local height = math.floor(49 * scale)
             local active = widget.tabs[widget.active or 1]
             if active then
+                local visibleCount = 0
+                local gap = math.floor(8 * scale)
                 for _, child in ipairs(active.widgets) do
                     if child.visible ~= false then
+                        child._calcWidth = (widget._calcWidth or math.floor(200 * scale))
                         height = height + self:_widgetHeight(child)
+                        visibleCount = visibleCount + 1
                     end
+                end
+                if visibleCount > 1 then
+                    height = height + (visibleCount - 1) * gap
                 end
             end
             return height
@@ -3444,9 +3450,10 @@ function Onyx:CreateWindow(options)
         local scale = self:GetScale()
         local isHiddenHeader = section.Name and section.Name:sub(1, 2) == "__"
         if section.collapsed and not isHiddenHeader then
-            return math.floor(36 * scale)
+            return math.floor(35 * scale)
         end
-        local height = isHiddenHeader and math.floor(14 * scale) or math.floor(49 * scale)
+        local isTabboxOnly = isHiddenHeader and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
+        local height = isTabboxOnly and 0 or (isHiddenHeader and math.floor(14 * scale) or math.floor(49 * scale))
         local count = 0
         for _, widget in ipairs(section.widgets) do
             if self:_matchesSearch(widget, section) then
@@ -4135,36 +4142,50 @@ function Onyx:CreateWindow(options)
 
     function Window:_renderSectionTabs(widget, x, y, w, z)
         local scale = self:GetScale()
-        local tabBarH = math.floor(28 * scale)
-        local tabBarClickH = math.floor(25 * scale)
-        local barY = y + 1
+        local tabBarH = math.floor(34 * scale)
+        local barY = y
         local count = math.max(1, #widget.tabs)
         local tabW = math.floor(w / count)
         for i, tab in ipairs(widget.tabs) do
             local tx = x + (i - 1) * tabW
             local tw = (i == count) and (w - tabW * (i - 1)) or tabW
             local active = (widget.active or 1) == i
-            local tabBg = active and Theme.Surface or Theme.Sidebar
+            local tabBg = active and Theme.Sidebar or Theme.Main
             local tabText = active and Theme.Text or Theme.Muted
-            self:_square(tx, barY, tw, tabBarH, tabBg, true, 1, 3, z + 1)
-            self:_textCenter(fitTextToWidth(tab.name, tw - math.floor(12 * scale), 15, Theme.Font), tx, barY, tw, tabBarH, tabText, 15, z + 3)
-            if self:_click(tx, barY, tw, tabBarClickH, widget) then
+            self:_square(tx, barY, tw, tabBarH, tabBg, true, 1, 0, z + 1)
+            if not active then
+                self:_line(tx, barY + tabBarH, tx + tw, barY + tabBarH, Theme.Outline, 1, z + 2)
+            end
+            if i > 1 then
+                self:_line(tx, barY, tx, barY + tabBarH, Theme.Outline, 1, z + 2)
+            end
+            self:_textCenter(fitTextToWidth(tab.name, tw - math.floor(12 * scale), 14, Theme.Font), tx, barY, tw, tabBarH, tabText, 14, z + 3)
+            if self:_click(tx, barY, tw, tabBarH, widget) then
                 widget.active = i
                 self.Mouse1Clicked = false
             end
         end
-        self:_square(x, barY, w, tabBarH, Theme.Outline, false, 1, 3, z + 2)
         local active = widget.tabs[widget.active or 1]
         if not active then
             return nil
         end
-        local contentClipTop = barY + tabBarH
-        local cy = y + math.floor(36 * scale)
+        local padX = math.floor(7 * scale)
+        local gap = math.floor(8 * scale)
+        local innerW = w - padX * 2
+        local contentClipTop = barY + tabBarH + 1
+        local cy = barY + tabBarH + math.floor(8 * scale)
+        local visibleCount = 0
+        for _, child in ipairs(active.widgets) do
+            if child.visible ~= false then visibleCount = visibleCount + 1 end
+        end
+        local childIdx = 0
         for _, child in ipairs(active.widgets) do
             if child.visible ~= false then
+                child._calcWidth = innerW
                 local childH = self:_widgetHeight(child)
-                self:_renderWidget(child, x, cy, w, z + 4, contentClipTop, self._clipBottom)
-                cy = cy + childH
+                self:_renderWidget(child, x + padX, cy, innerW, z + 4, contentClipTop, self._clipBottom)
+                childIdx = childIdx + 1
+                cy = cy + childH + (childIdx < visibleCount and gap or 0)
             end
         end
     end
@@ -4452,9 +4473,9 @@ function Onyx:CreateWindow(options)
                 layouts[#layouts + 1] = { section = section, side = sideName, x = sx, y = sy, w = sw, h = sh }
 
                 if useRight then
-                    rightY = rightY + sh + math.floor(6 * scale)
+                    rightY = rightY + sh + math.floor(8 * scale)
                 else
-                    leftY = leftY + sh + math.floor(6 * scale)
+                    leftY = leftY + sh + math.floor(8 * scale)
                 end
             end
         end
@@ -4587,8 +4608,10 @@ function Onyx:CreateWindow(options)
                         z + 4
                     )
                 end
-                local headerH = (section.Name and section.Name:sub(1, 2) ~= "__") and math.floor(42 * scale) or math.floor(14 * scale)
-                if section.collapsed and section.Name and section.Name:sub(1, 2) ~= "__" then
+                local isHiddenHeader = not section.Name or section.Name:sub(1, 2) == "__"
+                local isTabboxOnly = isHiddenHeader and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
+                local headerH = isTabboxOnly and 0 or (isHiddenHeader and math.floor(7 * scale) or math.floor(42 * scale))
+                if section.collapsed and not isHiddenHeader then
                     continue
                 end
                 local gap = math.floor(8 * scale)
@@ -4606,7 +4629,11 @@ function Onyx:CreateWindow(options)
                         if wy + wh <= sectionTop then
                             self:_closeClippedWidget(widget)
                         elseif wy < sectionBottom then
-                            self:_renderWidget(widget, sx + math.floor(7 * scale), wy, layout.w - math.floor(14 * scale), z + 5, sectionTop, sectionBottom)
+                            if widget.type == "sectiontabs" and isTabboxOnly then
+                                self:_renderWidget(widget, sx + 1, wy + 1, layout.w - 2, z + 5, sectionTop, sectionBottom)
+                            else
+                                self:_renderWidget(widget, sx + math.floor(7 * scale), wy, layout.w - math.floor(14 * scale), z + 5, sectionTop, sectionBottom)
+                            end
                         else
                             break
                         end
