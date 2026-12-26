@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Toggle.lua
--- WindUI-identical switch pill & checkmark checkbox with smooth decay animation and zero residual state bugs.
+-- Library/Onyx/Components/Toggle.lua
+-- Onyx-identical switch pill & checkmark checkbox with smooth decay animation and zero residual state bugs.
 
 local Keybind = Keybind or require("./Keybind")
 local PoolModule = Pool or require("../Core/Pool")

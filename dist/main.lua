@@ -1,4 +1,4 @@
--- Library/BreezeUI/Library.lua
+-- Library/Onyx/Library.lua
 -- Fully self-contained Drawing UI Library for Matcha / Luau
 -- Pure single-file architecture: ZERO HTTP recursion, ZERO require dependencies, ZERO setfenv.
 
@@ -105,7 +105,7 @@ PoolModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Core/Pool.lua
+-- Library/Onyx/Core/Pool.lua
 -- Centralized lazy Drawing object pool recycling native primitives across render frames.
 
 local pool = {}
@@ -287,7 +287,7 @@ function pool:GetStats()
     return stats
 end
 
--- Aliases for Obsidian / WindUI compatibility
+-- Aliases for Obsidian / Onyx compatibility
 pool._resetPool = pool.Reset
 pool._get = pool.Get
 pool._hideUnused = pool.HideUnused
@@ -331,7 +331,7 @@ MetaModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Core/Meta.lua
+-- Library/Onyx/Core/Meta.lua
 -- Weak-table Drawing property cache eliminating DirectX write overhead and Vector2 GC churn.
 
 local meta = {}
@@ -588,7 +588,7 @@ MetricsModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Core/Metrics.lua
+-- Library/Onyx/Core/Metrics.lua
 -- Pure O(1) Monospace text measurement, truncation, and formatting engine.
 -- Eliminates TextBounds and prevents IEEE-754 float residue jitter.
 
@@ -919,7 +919,7 @@ GeometryModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Core/Geometry.lua
+-- Library/Onyx/Core/Geometry.lua
 -- High-level primitive rasterizers using native Square.Corner, hairline borders, and carets.
 
 local PoolModule = Pool or PoolModule
@@ -1160,8 +1160,8 @@ ThemeModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Layout/Theme.lua
--- Tokenized design system palette, color converters, and theme registry for BreezeUI.
+-- Library/Onyx/Layout/Theme.lua
+-- Tokenized design system palette, color converters, and theme registry for Onyx.
 
 local theme = {}
 theme.__index = theme
@@ -1252,7 +1252,7 @@ local default_tokens = build_theme({
     ["Button"]             = Color3.fromRGB(33, 33, 33),   -- #212121
 })
 
--- Built-in Theme Palettes (WindUI 1:1 Colors)
+-- Built-in Theme Palettes (Onyx 1:1 Colors)
 local midnight_tokens = build_theme({
     ["Window.Background"]  = Color3.fromRGB(10, 15, 30),   -- #0a0f1e
     ["Window.Border"]      = Color3.fromRGB(30, 58, 138),  -- #1e3a8a
@@ -1670,7 +1670,7 @@ local cotton_candy_tokens = build_theme({
 })
 
 local mellowsi_tokens = build_theme({
-    ["Window.Background"]  = Color3.fromRGB(28, 16, 2),    -- #1C1002 (WindUI Mellowsi PR #52)
+    ["Window.Background"]  = Color3.fromRGB(28, 16, 2),    -- #1C1002 (Onyx Mellowsi PR #52)
     ["Window.Border"]      = Color3.fromRGB(107, 90, 69),  -- #6B5A45
     ["Sidebar.Divider"]    = Color3.fromRGB(52, 42, 30),   -- #342A1E
     ["PanelBackground"]    = Color3.fromRGB(36, 24, 15),   -- #24180F
@@ -2008,7 +2008,7 @@ ClampingModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Engine/Clamping.lua
+-- Library/Onyx/Engine/Clamping.lua
 -- Obsidian-style viewport boundary clamping with Roblox topbar inset protection and magnetic snapping.
 
 local Clamping = {
@@ -2094,7 +2094,7 @@ DragModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Engine/Drag.lua
+-- Library/Onyx/Engine/Drag.lua
 -- Obsidian-style window titlebar dragging with interaction isolation and boundary snapping.
 
 local Clamping = ClampingModule
@@ -2227,7 +2227,7 @@ AnimationsModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Engine/Animations.lua
+-- Library/Onyx/Engine/Animations.lua
 -- Threadless exponential decay animation engine and adaptive FPS sleep throttling.
 
 local Animations = {
@@ -2365,7 +2365,7 @@ InputHandlerModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Engine/InputHandler.lua
+-- Library/Onyx/Engine/InputHandler.lua
 -- Win32 Virtual-Key keyboard polling, Shift symbol mapping, Backspace hold-repeat, and key-capture engine.
 -- Ported cleanly from Obsidian V2's verified input subsystem for Matcha LuaVM.
 
@@ -2566,7 +2566,7 @@ IconsModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Subsystems/Icons.lua
+-- Library/Onyx/Subsystems/Icons.lua
 -- Pure white Lucide PNG icon subsystem with memory cache, name normalization, and deduplicated fetch queue.
 
 local Icons = {
@@ -2577,9 +2577,9 @@ local Icons = {
     NetworkFetchCount = 0,
     DarkMode = false,
     _subscribers = {},
-    RepoBase = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/icons/light/",
-    DarkRepoBase = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/icons/dark/",
-    TextureBase = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/textures/",
+    RepoBase = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/icons/light/",
+    DarkRepoBase = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/icons/dark/",
+    TextureBase = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/textures/",
 }
 
 local aliases = {
@@ -2948,7 +2948,7 @@ SettingsModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Subsystems/Settings.lua
+-- Library/Onyx/Subsystems/Settings.lua
 -- Native integrated Settings subsystem providing Interface, Behavior, Configuration, and Performance controls.
 
 local ThemeModule = ThemeModule
@@ -2958,8 +2958,8 @@ local Settings = {
     _profiles = {},
     _profilesByFolder = {},
     _lastEnv = nil,
-    _uiRoot = "BreezeUI",
-    _configFolder = "BreezeUI",
+    _uiRoot = "Onyx",
+    _configFolder = "Onyx",
 }
 
 local function ensure_folder_tree(path)
@@ -3265,9 +3265,9 @@ function Settings.SaveUI(win)
     pcall(function()
         if writefile then
             if isfolder and makefolder then
-                if not isfolder("BreezeUI") then makefolder("BreezeUI") end
+                if not isfolder("Onyx") then makefolder("Onyx") end
             end
-            writefile("BreezeUI/ui_prefs.json", json)
+            writefile("Onyx/ui_prefs.json", json)
         end
     end)
     return true
@@ -3278,8 +3278,8 @@ function Settings.LoadUI(win)
     local json = Settings._uiPrefs
     if not json then
         pcall(function()
-            if readfile and (not isfile or isfile("BreezeUI/ui_prefs.json")) then
-                json = readfile("BreezeUI/ui_prefs.json")
+            if readfile and (not isfile or isfile("Onyx/ui_prefs.json")) then
+                json = readfile("Onyx/ui_prefs.json")
             end
         end)
     end
@@ -3565,8 +3565,8 @@ NotifyModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Subsystems/Notify.lua
--- Stackable, pooled WindUI + Obsidian V2 notification and progress toast subsystem.
+-- Library/Onyx/Subsystems/Notify.lua
+-- Stackable, pooled Onyx + Obsidian V2 notification and progress toast subsystem.
 
 local PoolModule = PoolModule
 local index = PoolModule.index
@@ -4327,8 +4327,8 @@ DialogModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Subsystems/Dialog.lua
--- Reusable modal Dialog and WindUI:Popup subsystem with backdrop blocking and Close confirmation support.
+-- Library/Onyx/Subsystems/Dialog.lua
+-- Reusable modal Dialog and Onyx:Popup subsystem with backdrop blocking and Close confirmation support.
 
 local PoolModule = PoolModule
 local index = PoolModule.index
@@ -4829,8 +4829,8 @@ OverlayModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Subsystems/Overlay.lua
--- Floating HUD overlays: WindUI OpenButton pill, Obsidian KeybindMenu, and draggable Watermark.
+-- Library/Onyx/Subsystems/Overlay.lua
+-- Floating HUD overlays: Onyx OpenButton pill, Obsidian KeybindMenu, and draggable Watermark.
 
 local PoolModule = PoolModule
 local index = PoolModule.index
@@ -5536,8 +5536,8 @@ KeybindModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Keybind.lua
--- Keybind component supporting both inline Toggle KeyPicker badges and standalone WindUI section rows.
+-- Library/Onyx/Components/Keybind.lua
+-- Keybind component supporting both inline Toggle KeyPicker badges and standalone Onyx section rows.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -6227,8 +6227,8 @@ ButtonModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Button.lua
--- WindUI-identical action button with icon support, Justify, Tags badges, color support, and System font.
+-- Library/Onyx/Components/Button.lua
+-- Onyx-identical action button with icon support, Justify, Tags badges, color support, and System font.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -6239,7 +6239,7 @@ local MetricsModule = Metrics or MetricsModule
 local Button = {}
 Button.__index = Button
 
--- WindUI tag color palette
+-- Onyx tag color palette
 local tag_colors = {
     Blue   = Color3.fromRGB(37, 122, 247),
     Green  = Color3.fromRGB(34, 197, 94),
@@ -6438,7 +6438,7 @@ function Button.new(section, config)
             end)
         end
 
-        -- 3. Tags badges (WindUI parity: small colored pill badges after title)
+        -- 3. Tags badges (Onyx parity: small colored pill badges after title)
         local tags = cfg.Tags or {}
         for _, tagDef in ipairs(tags) do
             local tagTitle = tostring(tagDef.Title or tagDef.Text or "")
@@ -6587,8 +6587,8 @@ SliderModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Slider.lua
--- 100% WindUI-identical slider component: card container, capsule pill thumb, icons support, and dual layouts.
+-- Library/Onyx/Components/Slider.lua
+-- 100% Onyx-identical slider component: card container, capsule pill thumb, icons support, and dual layouts.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -6951,8 +6951,8 @@ DropdownModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Dropdown.lua
--- Responsive WindUI dropdown with pooled zero-leak popup, viewport clamping/flipping, hover highlight, and System font.
+-- Library/Onyx/Components/Dropdown.lua
+-- Responsive Onyx dropdown with pooled zero-leak popup, viewport clamping/flipping, hover highlight, and System font.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -7721,8 +7721,8 @@ InputModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Input.lua
--- Responsive WindUI-identical text input with keyboard typing, caret blink, focus outline, Numeric/Finished modes.
+-- Library/Onyx/Components/Input.lua
+-- Responsive Onyx-identical text input with keyboard typing, caret blink, focus outline, Numeric/Finished modes.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -8038,8 +8038,8 @@ ToggleModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Toggle.lua
--- WindUI-identical switch pill & checkmark checkbox with smooth decay animation and zero residual state bugs.
+-- Library/Onyx/Components/Toggle.lua
+-- Onyx-identical switch pill & checkmark checkbox with smooth decay animation and zero residual state bugs.
 
 local Keybind = Keybind or KeybindModule
 local PoolModule = Pool or PoolModule
@@ -8386,8 +8386,8 @@ ParagraphModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Paragraph.lua
--- Multiline WindUI Paragraph card with optional icon/thumbnail, accent tint, and inline action buttons.
+-- Library/Onyx/Components/Paragraph.lua
+-- Multiline Onyx Paragraph card with optional icon/thumbnail, accent tint, and inline action buttons.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -8700,8 +8700,8 @@ CodeModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Code.lua
--- WindUI Code viewer block with multiline layout and Copy-to-Clipboard action.
+-- Library/Onyx/Components/Code.lua
+-- Onyx Code viewer block with multiline layout and Copy-to-Clipboard action.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -8969,8 +8969,8 @@ ImageModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Image.lua
--- WindUI Image display element supporting aspect ratios, rounded frame, and async PNG fetching.
+-- Library/Onyx/Components/Image.lua
+-- Onyx Image display element supporting aspect ratios, rounded frame, and async PNG fetching.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -9137,8 +9137,8 @@ ProgressBarModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/ProgressBar.lua
--- WindUI ProgressBar component supporting Percent/Value/Fraction display and smooth animated fill.
+-- Library/Onyx/Components/ProgressBar.lua
+-- Onyx ProgressBar component supporting Percent/Value/Fraction display and smooth animated fill.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -9409,8 +9409,8 @@ ColorpickerModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Components/Colorpicker.lua
--- Interactive HSV + Alpha Colorpicker with PNG overlay maps, Image.Rounding, and WindUI swatch transparency.
+-- Library/Onyx/Components/Colorpicker.lua
+-- Interactive HSV + Alpha Colorpicker with PNG overlay maps, Image.Rounding, and Onyx swatch transparency.
 
 local ThemeModule = Theme or ThemeModule
 local PoolModule = Pool or PoolModule
@@ -10150,8 +10150,8 @@ ContentSectionModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Layout/ContentSection.lua
--- Vertical stacking flow container supporting responsive reflow, viewport clipping, and WindUI + Obsidian compatibility.
+-- Library/Onyx/Layout/ContentSection.lua
+-- Vertical stacking flow container supporting responsive reflow, viewport clipping, and Onyx + Obsidian compatibility.
 
 local PoolModule = Pool or PoolModule
 local index = PoolModule.index
@@ -10839,7 +10839,7 @@ function ContentSection:SetVisible(visible)
 end
 
 -- ============================================================================
--- Component Constructors (Dual Obsidian & WindUI Compatibility)
+-- Component Constructors (Dual Obsidian & Onyx Compatibility)
 -- ============================================================================
 
 local function link_control_state(self, ctrl, id, isOption)
@@ -11301,7 +11301,7 @@ TabModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Layout/Tab.lua
+-- Library/Onyx/Layout/Tab.lua
 -- Child navigation tab management, colored badge squares with white PNG icons, responsive resize, clipping & scroll.
 
 local PoolModule = Pool or PoolModule
@@ -11322,27 +11322,6 @@ local str_tab_active = "Tab.ActiveBg"
 local str_tab_hover  = "Tab.HoverBg"
 local str_txt_title  = "Text.Title"
 local str_txt_sec    = "Text.Secondary"
-
-local function get_tab_badge_color(title, icon, customColor)
-    if customColor then return customColor end
-    local lower = (title or ""):lower()
-    local ic = (icon or ""):lower()
-    if lower:find("toggle") or ic:find("check") or ic:find("toggle") then
-        return Color3.fromRGB(16, 197, 80)
-    elseif lower:find("button") or ic:find("cursor") or ic:find("button") then
-        return Color3.fromRGB(37, 122, 247)
-    elseif lower:find("input") or ic:find("edit") or ic:find("input") then
-        return Color3.fromRGB(119, 117, 242)
-    elseif lower:find("slider") or ic:find("slider") or ic:find("transfer") then
-        return Color3.fromRGB(16, 197, 80)
-    elseif lower:find("dropdown") or ic:find("menu") or ic:find("list") then
-        return Color3.fromRGB(236, 162, 1)
-    elseif lower:find("settings") or ic:find("gear") or ic:find("settings") then
-        return Color3.fromRGB(100, 106, 128)
-    else
-        return Color3.fromRGB(131, 136, 158)
-    end
-end
 
 function Tab.new(config, window, parentSection)
     local cfg = type(config) == "table" and config or { Title = tostring(config or "Tab") }
@@ -11905,7 +11884,6 @@ function Tab:UpdateTheme(t)
         if sec.DescText then sec.DescText.Color = txtSub end
 
         for _, ctrl in ipairs(sec.Controls or {}) do
-            if ctrl.RowBg then ctrl.RowBg.Color = elemBg end
             if ctrl.Visual and not ctrl.CustomColor then
                 ctrl.Visual.Color = ctrl.Code and ThemeModule.Resolve(t, "Window.Background") or ctrlBg
             end
@@ -12040,8 +12018,8 @@ ProfileCardModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Layout/ProfileCard.lua
--- WindUI-style sidebar footer player card with click-to-open compact profile info menu.
+-- Library/Onyx/Layout/ProfileCard.lua
+-- Onyx-style sidebar footer player card with click-to-open compact profile info menu.
 
 local PoolModule = Pool or PoolModule
 local index = PoolModule.index
@@ -12680,7 +12658,7 @@ SidebarModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Layout/Sidebar.lua
+-- Library/Onyx/Layout/Sidebar.lua
 -- Navigation container with live interactive Search bar, collapsible sections, and layout sync invariant.
 
 local PoolModule = Pool or PoolModule
@@ -13188,7 +13166,7 @@ WindowModule = (function()
     local Sidebar = SidebarModule
     local Window = WindowModule
 
--- Library/BreezeUI/Layout/Window.lua
+-- Library/Onyx/Layout/Window.lua
 -- Core Window frame, seamless macOS topbar, ResizeIcon, smart viewport clamping, animations, and unified input loop.
 
 local PoolModule = Pool or PoolModule
@@ -13730,7 +13708,7 @@ function Window:_createChrome()
     self.SearchText = sTxt
     self:_register(sTxt)
 
-    -- 7. Bottom Drag Pill (Crisp 168x12 anti-aliased PNG matching WindUI BottomDragFrame)
+    -- 7. Bottom Drag Pill (Crisp 168x12 anti-aliased PNG matching Onyx BottomDragFrame)
     local pill = pool:Get("Image")
     pill.Position = Vector2.new(px + math.floor((sx - 168) * 0.5), py + sy + 2)
     pill.Size = Vector2.new(168, 12)
@@ -15470,15 +15448,15 @@ end)()
 -- ============================================================================
 -- ROOT INIT & PUBLIC EXPORTS
 -- ============================================================================
--- Library/BreezeUI/Init.lua
--- Main entry point and public API export for the BreezeUI Drawing UI Library.
+-- Library/Onyx/Init.lua
+-- Main entry point and public API export for the Onyx Drawing UI Library.
 
 
 
 
 
 
-local BreezeUI = {}
+local Onyx = {}
 
 -- State registries with fail-fast proxies (Rules 2 & 3: single central gate, no silent fallback)
 local rawOptions = {}
@@ -15529,8 +15507,8 @@ local TogglesProxy = setmetatable({}, {
 })
 
 -- Shared properties and submodules
-BreezeUI._windows = {}
-local prevOrphans = type(_G) == "table" and rawget(_G, "__BreezeUI_OrphanWindows")
+Onyx._windows = {}
+local prevOrphans = type(_G) == "table" and rawget(_G, "__Onyx_OrphanWindows")
 if type(prevOrphans) == "table" then
     for _, oldWin in ipairs(prevOrphans) do
         if oldWin and not oldWin.Destroyed and oldWin.Destroy then
@@ -15539,45 +15517,45 @@ if type(prevOrphans) == "table" then
     end
 end
 if type(_G) == "table" and not (table and table.isfrozen and table.isfrozen(_G)) then
-    rawset(_G, "__BreezeUI_OrphanWindows", BreezeUI._windows)
+    rawset(_G, "__Onyx_OrphanWindows", Onyx._windows)
 end
 
-BreezeUI.Options = OptionsProxy
-BreezeUI.Toggles = TogglesProxy
-BreezeUI._rawOptions = rawOptions
-BreezeUI._rawToggles = rawToggles
-BreezeUI._initialDefaults = initialDefaults
-BreezeUI._defaults = { options = {}, toggles = {} }
-BreezeUI._profiles = profiles
+Onyx.Options = OptionsProxy
+Onyx.Toggles = TogglesProxy
+Onyx._rawOptions = rawOptions
+Onyx._rawToggles = rawToggles
+Onyx._initialDefaults = initialDefaults
+Onyx._defaults = { options = {}, toggles = {} }
+Onyx._profiles = profiles
 
-BreezeUI.Pool = PoolModule
-BreezeUI.Meta = MetaModule
-BreezeUI.Geometry = GeometryModule
-BreezeUI.Metrics = MetricsModule
-BreezeUI.Theme = ThemeModule
-BreezeUI.Window = WindowModule
-BreezeUI.Sidebar = SidebarModule
-BreezeUI.Tab = TabModule
-BreezeUI.ContentSection = ContentSectionModule
+Onyx.Pool = PoolModule
+Onyx.Meta = MetaModule
+Onyx.Geometry = GeometryModule
+Onyx.Metrics = MetricsModule
+Onyx.Theme = ThemeModule
+Onyx.Window = WindowModule
+Onyx.Sidebar = SidebarModule
+Onyx.Tab = TabModule
+Onyx.ContentSection = ContentSectionModule
 
-BreezeUI.Clamping = ClampingModule
-BreezeUI.Drag = DragModule
-BreezeUI.Animations = AnimationsModule
-BreezeUI.AnimationEngine = AnimationsModule
-BreezeUI.InputHandler = InputHandlerModule
-BreezeUI.Icons = IconsModule
-BreezeUI.IconSubsystem = IconsModule
-BreezeUI.Settings = SettingsModule
-BreezeUI.NotifySubsystem = NotifyModule
-BreezeUI.DialogSubsystem = DialogModule
-BreezeUI.OverlaySubsystem = OverlayModule
-BreezeUI.ThemeManager = ThemeModule
-BreezeUI.SaveManager = SettingsModule
-BreezeUI.UnloadCallbacks = {}
-BreezeUI._connections = {}
-BreezeUI.Unloaded = false
+Onyx.Clamping = ClampingModule
+Onyx.Drag = DragModule
+Onyx.Animations = AnimationsModule
+Onyx.AnimationEngine = AnimationsModule
+Onyx.InputHandler = InputHandlerModule
+Onyx.Icons = IconsModule
+Onyx.IconSubsystem = IconsModule
+Onyx.Settings = SettingsModule
+Onyx.NotifySubsystem = NotifyModule
+Onyx.DialogSubsystem = DialogModule
+Onyx.OverlaySubsystem = OverlayModule
+Onyx.ThemeManager = ThemeModule
+Onyx.SaveManager = SettingsModule
+Onyx.UnloadCallbacks = {}
+Onyx._connections = {}
+Onyx.Unloaded = false
 
-BreezeUI.Components = {
+Onyx.Components = {
     Toggle = ToggleModule,
     Button = ButtonModule,
     Slider = SliderModule,
@@ -15591,30 +15569,30 @@ BreezeUI.Components = {
     Colorpicker = ColorpickerModule,
 }
 
-BreezeUI.Scale = 1.0
-BreezeUI.Version = "1.6.63"
-BreezeUI.Creator = { AddIcons = IconsModule.AddIcons }
-BreezeUI.FocusedWidget = nil
-BreezeUI.ActiveAnimations = {}
-BreezeUI.TargetFPS = 60
-BreezeUI.IdleTimer = 0
-BreezeUI.IdleTimeout = 1.0
-BreezeUI._activeWindow = nil
-BreezeUI.Destroyed = false
-BreezeUI._destroyed = false
+Onyx.Scale = 1.0
+Onyx.Version = "1.6.63"
+Onyx.Creator = { AddIcons = IconsModule.AddIcons }
+Onyx.FocusedWidget = nil
+Onyx.ActiveAnimations = {}
+Onyx.TargetFPS = 60
+Onyx.IdleTimer = 0
+Onyx.IdleTimeout = 1.0
+Onyx._activeWindow = nil
+Onyx.Destroyed = false
+Onyx._destroyed = false
 
-function BreezeUI:Notify(cfg, title, duration)
+function Onyx:Notify(cfg, title, duration)
     if type(cfg) == "table" and not cfg.Side and self._activeWindow and self._activeWindow.NotifySide then
         cfg.Side = self._activeWindow.NotifySide
     end
     return NotifyModule.Push(cfg, title, duration)
 end
 
-function BreezeUI:Progress(title, message, duration)
+function Onyx:Progress(title, message, duration)
     return NotifyModule.Progress(title, message, duration)
 end
 
-function BreezeUI:Update(dt)
+function Onyx:Update(dt)
     if self._activeWindow and not self._activeWindow.Destroyed then
         self._activeWindow:Update(dt)
     else
@@ -15623,7 +15601,7 @@ function BreezeUI:Update(dt)
     end
 end
 
-function BreezeUI:SetWatermark(text)
+function Onyx:SetWatermark(text)
     if type(text) == "table" then
         self.WatermarkTokens = text
         self.WatermarkText = table.concat(text, " | ")
@@ -15637,28 +15615,28 @@ function BreezeUI:SetWatermark(text)
     end
 end
 
-function BreezeUI:SetWatermarkVisibility(visible)
+function Onyx:SetWatermarkVisibility(visible)
     self.WatermarkVisible = visible == true
     if self._activeWindow and self._activeWindow.SetWatermarkVisibility then
         self._activeWindow:SetWatermarkVisibility(visible)
     end
 end
 
-function BreezeUI:SetKeybindMenuVisible(state)
+function Onyx:SetKeybindMenuVisible(state)
     self.ShowKeybindMenu = state == true
     if self._activeWindow and self._activeWindow.SetKeybindMenuVisible then
         self._activeWindow:SetKeybindMenuVisible(state)
     end
 end
 
-function BreezeUI:SetInputBlocking(state)
+function Onyx:SetInputBlocking(state)
     self.BlockRobloxInput = state == true
     if self._activeWindow and self._activeWindow.SetInputBlocking then
         self._activeWindow:SetInputBlocking(state)
     end
 end
 
-function BreezeUI:Toggle(state)
+function Onyx:Toggle(state)
     local win = self._activeWindow
     if win and not win.Destroyed and win.SetVisible then
         local target = state ~= nil and (state == true) or (not win.Visible)
@@ -15666,15 +15644,15 @@ function BreezeUI:Toggle(state)
     end
 end
 
-function BreezeUI:Popup(cfg)
+function Onyx:Popup(cfg)
     return DialogModule.Show(cfg, self._activeWindow, "Popup")
 end
 
 -- Link lastEnv for Settings
-SettingsModule._lastEnv = BreezeUI
+SettingsModule._lastEnv = Onyx
 
 -- Interaction Locking API
-function BreezeUI:ClaimInteraction(widgetId)
+function Onyx:ClaimInteraction(widgetId)
     if self.FocusedWidget == nil or self.FocusedWidget == widgetId then
         self.FocusedWidget = widgetId
         self.TargetFPS = 60
@@ -15685,41 +15663,41 @@ function BreezeUI:ClaimInteraction(widgetId)
     return false
 end
 
-function BreezeUI:ReleaseInteraction(widgetId)
+function Onyx:ReleaseInteraction(widgetId)
     if self.FocusedWidget == widgetId then
         self.FocusedWidget = nil
         AnimationsModule.CurrentFocusedWidget = nil
     end
 end
 
-function BreezeUI:CanInteract(widgetId)
+function Onyx:CanInteract(widgetId)
     return self.FocusedWidget == nil or self.FocusedWidget == widgetId
 end
 
 -- Clamping & Snapping API
-function BreezeUI:ClampAndSnap(pos, size, customViewport, customInsetTop)
+function Onyx:ClampAndSnap(pos, size, customViewport, customInsetTop)
     return ClampingModule.ClampAndSnap(pos, size, customViewport, customInsetTop)
 end
 
 -- Animation Delegation API
-function BreezeUI:RegisterAnimation(id, animConfig)
+function Onyx:RegisterAnimation(id, animConfig)
     AnimationsModule.RegisterAnimation(id, animConfig)
 end
 
-function BreezeUI:NotifyInput()
+function Onyx:NotifyInput()
     AnimationsModule.NotifyInput()
 end
 
-function BreezeUI:GetActiveAnimationCount()
+function Onyx:GetActiveAnimationCount()
     return AnimationsModule.GetActiveAnimationCount()
 end
 
-function BreezeUI:StepAnimations(dt)
+function Onyx:StepAnimations(dt)
     return AnimationsModule.Step(dt)
 end
 
 -- Theme & Scaling API
-function BreezeUI:SetTheme(themeName)
+function Onyx:SetTheme(themeName)
     ThemeModule.SetCurrent(themeName)
     local theme = type(themeName) == "table" and themeName or ThemeModule.GetTheme(themeName)
     self.CurrentTheme = theme
@@ -15730,7 +15708,7 @@ function BreezeUI:SetTheme(themeName)
     end
 end
 
-function BreezeUI:SetScale(scale)
+function Onyx:SetScale(scale)
     self.Scale = scale
     for _, win in ipairs(self._windows) do
         if not win.Destroyed and win.SetScale then
@@ -15740,12 +15718,12 @@ function BreezeUI:SetScale(scale)
 end
 
 -- Theme enumeration (includes Light theme with dark icon set)
-function BreezeUI:GetThemes()
+function Onyx:GetThemes()
     return ThemeModule.GetThemes()
 end
 
 -- Notify side helper (delegates to NotifyModule)
-function BreezeUI:SetNotifySide(side)
+function Onyx:SetNotifySide(side)
     NotifyModule.SetSide(side)
     if self._activeWindow then
         self._activeWindow.NotifySide = side
@@ -15753,7 +15731,7 @@ function BreezeUI:SetNotifySide(side)
 end
 
 -- Settings tab builder: creates a fully-wired Settings tab on the given window.
-function BreezeUI:SetupSettingsTab(win)
+function Onyx:SetupSettingsTab(win)
     assert(win and not win.Destroyed, "SetupSettingsTab: window must be a live Window instance!")
     return SettingsModule.BuildTab(win)
 end
@@ -15763,7 +15741,7 @@ local str_ui_state = "breeze_ui_state"
 local str_running  = "running:"
 local str_unload   = "unload"
 
-function BreezeUI:CreateWindow(config)
+function Onyx:CreateWindow(config)
     -- Auto-close previous active window first so _cleanupRuntime does not clobber the new session state
     if self._activeWindow and not self._activeWindow.Destroyed then
         self._activeWindow:Destroy()
@@ -15792,7 +15770,7 @@ function BreezeUI:CreateWindow(config)
     return win
 end
 
-function BreezeUI:IsLoaded()
+function Onyx:IsLoaded()
     if self.Unloaded or self.Destroyed then return false end
     local win = self._activeWindow
     if not win or win.Destroyed then return false end
@@ -15803,21 +15781,21 @@ function BreezeUI:IsLoaded()
     return true
 end
 
-function BreezeUI:OnUnload(cb)
+function Onyx:OnUnload(cb)
     assert(type(cb) == "function", "OnUnload requires callback function!")
     table.insert(self.UnloadCallbacks, cb)
 end
 
-function BreezeUI:KeyCode(key)
+function Onyx:KeyCode(key)
     return MetricsModule.KeyCode(key)
 end
 
-function BreezeUI:GiveConnection(conn)
+function Onyx:GiveConnection(conn)
     if conn then table.insert(self._connections, conn) end
     return conn
 end
 
-function BreezeUI:Connect(signal, fn)
+function Onyx:Connect(signal, fn)
     assert(signal and signal.Connect and type(fn) == "function", "Connect requires signal and callback!")
     local conn
     conn = signal:Connect(function(...)
@@ -15827,7 +15805,7 @@ function BreezeUI:Connect(signal, fn)
     return self:GiveConnection(conn)
 end
 
-function BreezeUI:_cleanupRuntime()
+function Onyx:_cleanupRuntime()
     if self.Unloaded then return end
     self.Unloaded = true
     self.Destroyed = true
@@ -15848,7 +15826,7 @@ function BreezeUI:_cleanupRuntime()
 end
 
 -- Destruction
-function BreezeUI:Destroy()
+function Onyx:Destroy()
     self:_cleanupRuntime()
     for _, win in ipairs(self._windows) do
         if win.Destroy and not win.Destroyed then
@@ -15868,33 +15846,29 @@ function BreezeUI:Destroy()
     IconsModule.ClearCache()
 end
 
-function BreezeUI:Unload()
+function Onyx:Unload()
     self:Destroy()
 end
 
 -- Export global library handle for scripts running inside Matcha
-pcall(function()
-    if _G and not table.isfrozen(_G) then
-        _G.BreezeUI = _G.BreezeUI or {}
-        _G.BreezeUI["Library.lua"] = BreezeUI
-        _G.BreezeUI.Library = BreezeUI
-        _G.BreezeUI.ThemeManager = BreezeUI.Theme
-        _G.BreezeUI.SaveManager = BreezeUI.Settings
-        _G.BreezeUI.Options = BreezeUI.Options
-        _G.BreezeUI.Toggles = BreezeUI.Toggles
-        _G.BreezeUI.Get = function()
-            return BreezeUI, BreezeUI.Theme, BreezeUI.Settings
-        end
-        setmetatable(_G.BreezeUI, {
-            __call = function()
-                return BreezeUI, BreezeUI.Theme, BreezeUI.Settings
-            end,
-            __index = BreezeUI,
-        })
-        _G.Onyx = _G.Onyx or _G.BreezeUI
-        _G.Library = BreezeUI
-        _G.WindUI = _G.BreezeUI
+if _G and (not table.isfrozen or not table.isfrozen(_G)) then
+    _G.Onyx = _G.Onyx or {}
+    _G.Onyx["Library.lua"] = Onyx
+    _G.Onyx.Library = Onyx
+    _G.Onyx.ThemeManager = Onyx.Theme
+    _G.Onyx.SaveManager = Onyx.Settings
+    _G.Onyx.Options = Onyx.Options
+    _G.Onyx.Toggles = Onyx.Toggles
+    _G.Onyx.Get = function()
+        return Onyx, Onyx.Theme, Onyx.Settings
     end
-end)
+    setmetatable(_G.Onyx, {
+        __call = function()
+            return Onyx, Onyx.Theme, Onyx.Settings
+        end,
+        __index = Onyx,
+    })
+    _G.Library = Onyx
+end
 
-return BreezeUI
+return Onyx

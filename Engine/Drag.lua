@@ -1,4 +1,4 @@
--- Library/BreezeUI/Engine/Drag.lua
+-- Library/Onyx/Engine/Drag.lua
 -- Obsidian-style window titlebar dragging with interaction isolation and boundary snapping.
 
 local Clamping = require("./Clamping")

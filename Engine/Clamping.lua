@@ -1,4 +1,4 @@
--- Library/BreezeUI/Engine/Clamping.lua
+-- Library/Onyx/Engine/Clamping.lua
 -- Obsidian-style viewport boundary clamping with Roblox topbar inset protection and magnetic snapping.
 
 local Clamping = {

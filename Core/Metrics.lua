@@ -1,4 +1,4 @@
--- Library/BreezeUI/Core/Metrics.lua
+-- Library/Onyx/Core/Metrics.lua
 -- Pure O(1) Monospace text measurement, truncation, and formatting engine.
 -- Eliminates TextBounds and prevents IEEE-754 float residue jitter.
 

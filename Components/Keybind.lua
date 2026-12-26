@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Keybind.lua
--- Keybind component supporting both inline Toggle KeyPicker badges and standalone WindUI section rows.
+-- Library/Onyx/Components/Keybind.lua
+-- Keybind component supporting both inline Toggle KeyPicker badges and standalone Onyx section rows.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

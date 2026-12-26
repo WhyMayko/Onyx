@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Input.lua
--- Responsive WindUI-identical text input with keyboard typing, caret blink, focus outline, Numeric/Finished modes.
+-- Library/Onyx/Components/Input.lua
+-- Responsive Onyx-identical text input with keyboard typing, caret blink, focus outline, Numeric/Finished modes.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

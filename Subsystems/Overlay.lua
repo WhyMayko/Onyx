@@ -1,5 +1,5 @@
--- Library/BreezeUI/Subsystems/Overlay.lua
--- Floating HUD overlays: WindUI OpenButton pill, Obsidian KeybindMenu, and draggable Watermark.
+-- Library/Onyx/Subsystems/Overlay.lua
+-- Floating HUD overlays: Onyx OpenButton pill, Obsidian KeybindMenu, and draggable Watermark.
 
 local PoolModule = require("../Core/Pool")
 local index = PoolModule.index

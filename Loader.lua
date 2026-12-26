@@ -5,11 +5,10 @@ local Loader = {}
 Loader.Repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 
 _G.Onyx = _G.Onyx or {}
-_G.BreezeUI = _G.Onyx
 
 function Loader:Load()
-    if _G.BreezeUI.Library then
-        return _G.BreezeUI.Library, _G.BreezeUI.ThemeManager, _G.BreezeUI.SaveManager
+    if _G.Onyx.Library then
+        return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
     end
 
     local url = Loader.Repo .. "Library.lua"
@@ -19,9 +18,9 @@ function Loader:Load()
     local chunk = assert(loadstring(source, "=Library.lua"), "Loader.lua failed to compile Library.lua!")
     chunk()
 
-    local lib = _G.BreezeUI.Library
+    local lib = _G.Onyx.Library
     assert(type(lib) == "table", "Loader.lua: Library instance not found after executing Library.lua!")
-    return lib, _G.BreezeUI.ThemeManager, _G.BreezeUI.SaveManager
+    return lib, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
 end
 
 _G.Onyx["Loader.lua"] = Loader

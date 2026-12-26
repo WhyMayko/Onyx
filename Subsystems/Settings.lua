@@ -1,4 +1,4 @@
--- Library/BreezeUI/Subsystems/Settings.lua
+-- Library/Onyx/Subsystems/Settings.lua
 -- Native integrated Settings subsystem providing Interface, Behavior, Configuration, and Performance controls.
 
 local ThemeModule = require("../Layout/Theme")
@@ -8,8 +8,8 @@ local Settings = {
     _profiles = {},
     _profilesByFolder = {},
     _lastEnv = nil,
-    _uiRoot = "BreezeUI",
-    _configFolder = "BreezeUI",
+    _uiRoot = "Onyx",
+    _configFolder = "Onyx",
 }
 
 local function ensure_folder_tree(path)
@@ -315,9 +315,9 @@ function Settings.SaveUI(win)
     pcall(function()
         if writefile then
             if isfolder and makefolder then
-                if not isfolder("BreezeUI") then makefolder("BreezeUI") end
+                if not isfolder("Onyx") then makefolder("Onyx") end
             end
-            writefile("BreezeUI/ui_prefs.json", json)
+            writefile("Onyx/ui_prefs.json", json)
         end
     end)
     return true
@@ -328,8 +328,8 @@ function Settings.LoadUI(win)
     local json = Settings._uiPrefs
     if not json then
         pcall(function()
-            if readfile and (not isfile or isfile("BreezeUI/ui_prefs.json")) then
-                json = readfile("BreezeUI/ui_prefs.json")
+            if readfile and (not isfile or isfile("Onyx/ui_prefs.json")) then
+                json = readfile("Onyx/ui_prefs.json")
             end
         end)
     end

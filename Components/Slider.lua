@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Slider.lua
--- 100% WindUI-identical slider component: card container, capsule pill thumb, icons support, and dual layouts.
+-- Library/Onyx/Components/Slider.lua
+-- 100% Onyx-identical slider component: card container, capsule pill thumb, icons support, and dual layouts.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

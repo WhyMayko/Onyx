@@ -1,75 +1,83 @@
--- Library/BreezeUI/Example.lua
--- Complete BreezeUI Showcase covering Elements, Notify, Dialog/Popup, and Settings.
-
-local repo = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/"
+local repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 
 local Library, ThemeManager, SaveManager
-if _G.BreezeUI and _G.BreezeUI.Library then
-    Library, ThemeManager, SaveManager = _G.BreezeUI.Library, _G.BreezeUI.ThemeManager, _G.BreezeUI.SaveManager
+if _G.Onyx and _G.Onyx.Library then
+    Library, ThemeManager, SaveManager = _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
 elseif game and game.HttpGet then
     loadstring(game:HttpGet(repo .. "Loader.lua"))()
-    Library, ThemeManager, SaveManager = _G.BreezeUI()
+    Library, ThemeManager, SaveManager = _G.Onyx()
 end
 
 local function BuildShowcase(customLib)
     local Lib = customLib or Library
-    assert(Lib, "BreezeUI library instance could not be loaded!")
+    assert(Lib, "Onyx library instance could not be loaded!")
+
+    local lp = game and game:GetService("Players").LocalPlayer
+    local role = (type(UI) == "table" and UI.GetValue and UI.GetValue("breeze_role")) or "User"
+    if role == "" then role = "User" end
 
     local Window = Lib:CreateWindow({
-        Title = "BreezeUI",
-        Subtitle = "Showcase",
-        Size = Vector2.new(640, 460),
+        Title = "GalaxHub",
+        Folder = "GalaxHub/OnyxShowcase",
+        Size = Vector2.new(660, 480),
         Theme = "Dark",
+        ShowKeybindMenu = true,
         Profile = {
             Enabled = true,
-            Tag = { Text = "Breeze" },
+            Tag = { Text = role, Icon = "shield", Color = Color3.fromRGB(125, 85, 255) },
             ShowDate = true,
             ShowTime = true,
             ShowUptime = true,
             ShowFPS = true,
+            Fields = {
+                { Label = "Build", Value = "Onyx" },
+            },
         },
     })
 
+    Lib:SetWatermark("GalaxHub | " .. (lp and lp.Name or "Player"))
+    Lib:SetWatermarkVisibility(true)
+
     Window:EditOpenButton({
-        Title = "Open BreezeUI",
+        Title = "Open GalaxHub",
         Draggable = true,
     })
 
     -- ========================================================================
-    -- 1. SECTION: ELEMENTS (Toggles, Sliders, Inputs, Dropdowns, Groups)
+    -- 1. OVERVIEW TAB (Group HStack, Dynamic Show/Hide, Notify, Popup, Display)
     -- ========================================================================
-    local SecElements = Window:Section({ Title = "Elements", Opened = true })
+    local TabOverview = Window:AddTab({ Title = "Overview", Icon = "home" })
 
-    local TabOverview = SecElements:Tab({
-        Title = "Overview",
-        Icon = "home",
-        IconShape = "Square",
-        IconColor = Color3.fromRGB(37, 122, 247),
-    })
-    local CardGroup = TabOverview:Section({ Title = "Group & Dependencies" })
-    local grp = CardGroup:Group()
+    local BoxActions = TabOverview:AddLeftGroupbox("Actions & Overlays")
+    local grp = BoxActions:Group()
     grp:Button({
-        Title = "Notify Toast",
+        Title = "Notify",
         Justify = "Center",
         Callback = function()
-            Lib:Notify({ Title = "BreezeUI", Content = "Notification working cleanly!", Icon = "bell-ring", Duration = 4 })
+            Lib:Notify({
+                Title = "GalaxHub",
+                Content = "Notification working cleanly!",
+                Icon = "bell-ring",
+                Duration = 4,
+            })
         end,
     })
     grp:Button({
-        Title = "Open Popup",
+        Title = "Popup",
         Justify = "Center",
-        Color = Color3.fromRGB(37, 122, 247),
+        Variant = "Primary",
         Callback = function()
             Lib:Popup({
-                Title = "BreezeUI Popup",
-                Content = "Centered popup notice.",
+                Title = "GalaxHub Popup",
+                Content = "Centered modal popup.",
                 Buttons = {
                     { Title = "OK", Variant = "Primary", Callback = function() end },
                 },
             })
         end,
     })
-    local extraSlider = CardGroup:AddSlider("ExtraPower", {
+
+    local extraSlider = BoxActions:AddSlider("ExtraPower", {
         Text = "Extra Power",
         Min = 1,
         Max = 100,
@@ -77,8 +85,8 @@ local function BuildShowcase(customLib)
         Precision = 0,
         Hidden = true,
     })
-    CardGroup:AddDropdown("DynamicMode", {
-        Text = "Mode",
+    BoxActions:AddDropdown("DynamicMode", {
+        Text = "Dynamic Mode",
         Values = { "Standard", "Custom" },
         Default = "Standard",
         Callback = function(val)
@@ -89,222 +97,94 @@ local function BuildShowcase(customLib)
             end
         end,
     })
-
-    local TabCombat = SecElements:Tab({
-        Title = "Combat",
-        Icon = "crosshair",
-        IconShape = "Square",
-        IconColor = Color3.fromRGB(239, 68, 68),
+    BoxActions:AddButton({
+        Title = "Confirm Dialog",
+        Variant = "Danger",
+        Tags = { { Title = "Modal", Color = "Red" } },
+        Callback = function()
+            Window:Dialog({
+                Title = "Reset Settings",
+                Content = "Confirm test dialog action?",
+                Buttons = {
+                    { Title = "Cancel", Variant = "Secondary", Callback = function() end },
+                    { Title = "Confirm", Variant = "Primary", Callback = function() end },
+                },
+            })
+        end,
     })
-    local CardAim = TabCombat:Section({ Title = "Aim & Controls" })
-    local TogAim = CardAim:AddToggle("AimbotEnabled", { Text = "Aimbot", Default = false })
-    TogAim:AddKeyPicker("AimbotKey", { Mode = "Hold", Modes = { "Toggle", "Hold" } })
-    CardAim:AddCheckbox("SilentCheck", { Text = "Silent Aim (Checkbox)", Default = false })
-    CardAim:AddSlider("AimFOV", { Text = "FOV", Min = 30, Max = 180, Default = 90, Precision = 0 })
-    CardAim:AddDropdown("AimTargetPart", {
+
+    local BoxDisplay = TabOverview:AddRightGroupbox("Display & Status")
+    BoxDisplay:Paragraph({
+        Title = "Onyx UI",
+        Desc = "Obsidian-styled interface running on the modular Onyx engine.",
+    })
+    BoxDisplay:Code({
+        Title = "Loader",
+        Code = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Loader.lua"))()',
+    })
+    local prog = BoxDisplay:AddProgressBar("LoadProgress", {
+        Title = "Sync Progress",
+        Value = 65,
+        Max = 100,
+    })
+    BoxDisplay:AddButton({
+        Title = "Advance Progress",
+        Variant = "Success",
+        Callback = function()
+            local nextVal = (prog.Value or 0) + 15
+            if nextVal > 100 then nextVal = 10 end
+            prog:Set(nextVal)
+        end,
+    })
+
+    -- ========================================================================
+    -- 2. COMBAT TAB (Toggles, KeyPicker, Checkbox, Sliders, Dropdowns, Inputs)
+    -- ========================================================================
+    local TabCombat = Window:AddTab({ Title = "Combat", Icon = "crosshair" })
+
+    local BoxAim = TabCombat:AddLeftGroupbox("Aim & Targeting")
+    local TogAim = BoxAim:AddToggle("AimbotEnabled", { Text = "Aimbot", Default = false })
+    TogAim:AddKeyPicker("AimbotKey", { Default = "Q", Mode = "Hold", Modes = { "Toggle", "Hold" } })
+    BoxAim:AddCheckbox("SilentCheck", { Text = "Silent Aim", Default = false })
+    BoxAim:AddSlider("AimFOV", { Text = "FOV", Min = 30, Max = 180, Default = 90, Precision = 0 })
+    BoxAim:AddSlider("Smoothness", { Text = "Smoothness", Min = 0.1, Max = 1.0, Default = 0.35, Step = 0.05, Precision = 2 })
+    BoxAim:AddKeybind("PanicKey", { Text = "Panic Key", Default = "End", Mode = "Toggle" })
+
+    local BoxVisuals = TabCombat:AddRightGroupbox("Visuals & Filters")
+    BoxVisuals:AddDropdown("TargetPart", {
         Text = "Target Part",
         Values = { "Head", "Torso", "HumanoidRootPart" },
         Default = "Head",
+        Search = true,
     })
-    CardAim:AddDropdown("EspFilters", {
-        Text = "Filters (Multi)",
+    BoxVisuals:AddDropdown("EspFilters", {
+        Text = "Filters",
         Values = { "Box", "Tracer", "Name", "Distance" },
         Multi = true,
         AllowNone = true,
     })
-    CardAim:AddColorPicker("EspColor", {
+    BoxVisuals:AddColorPicker("EspColor", {
         Title = "Highlight Color",
-        Default = Color3.fromRGB(0, 145, 255),
+        Default = Color3.fromRGB(125, 85, 255),
         Transparency = 0,
     })
-
-    local TabMisc = SecElements:Tab({
-        Title = "Misc",
-        Icon = "zap",
-        IconShape = "Square",
-        IconColor = Color3.fromRGB(234, 179, 8),
-    })
-    local CardMisc = TabMisc:Section({ Title = "Paragraph, Code & Progress" })
-    CardMisc:Paragraph({
-        Title = "BreezeUI Info",
-        Desc = "Drawing-API library with Theme, Config, Dialog, and Notification subsystems.",
-        Image = "sparkles",
-        Color = "Blue",
-        Buttons = {
-            { Title = "Ping", Callback = function()
-                Lib:Notify({ Title = "Paragraph", Content = "Inline button clicked!", Icon = "sparkles", Duration = 2 })
-            end },
-        },
-    })
-    CardMisc:Code({
-        Title = "BreezeUI Loader",
-        Code = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/Loader.lua"))()',
-    })
-    local pb = CardMisc:AddProgressBar("DemoProgress", {
-        Title = "Task Progress",
-        Value = { Min = 0, Max = 100, Default = 40 },
-        Format = "%d / %d",
-    })
-    CardMisc:AddProgressBar("IndetProgress", {
-        Title = "Syncing State",
-        Indeterminate = true,
-    })
-    CardMisc:AddButton({
-        Text = "Step Progress (+20%)",
-        Size = "Small",
-        IconAlign = "Left",
-        Tags = { { Title = "New", Color = "Blue" } },
-        Callback = function()
-            local nextV = (pb.Value >= 100) and 0 or math.min(100, pb.Value + 20)
-            pb:Set(nextV)
-        end,
-    })
-    CardMisc:AddSlider("WideVolume", {
-        Wide = true,
-        Min = 0,
-        Max = 100,
-        Default = 70,
-        Icons = { From = "volume-1", To = "volume-2" },
-    })
-    CardMisc:AddInput("DemoTextInput", {
-        Text = "Custom Label",
-        Placeholder = "Type here...",
-        ClearTextOnFocus = true,
-    })
-    CardMisc:AddInput("DemoNumInput", {
-        Text = "Numeric (Finished)",
-        Default = "100",
-        Numeric = true,
+    BoxVisuals:AddInput("CustomTag", {
+        Text = "Tag Label",
+        Default = "Enemy",
+        Placeholder = "Enter label...",
         Finished = true,
     })
-    CardMisc:AddKeybind("StandaloneBind", {
-        Title = "Standalone Keybind",
-        Mode = "Toggle",
-        Blacklist = { "Escape" },
-        Callback = function(state)
-            Lib:Notify({ Title = "Keybind", Content = "State: " .. tostring(state), Duration = 2 })
-        end,
-    })
-    CardMisc:AddDropdown("SearchDrop", {
-        Text = "Search & Rich Items",
-        Search = true,
-        Values = {
-            "Alpha",
-            "Beta",
-            { Type = "Divider" },
-            { Title = "Locked Item", Locked = true },
-            "Gamma",
-        },
-        Default = "Alpha",
-    })
-    CardMisc:AddDropdown("PlayerDrop", {
-        Text = "Players",
-        SpecialType = "Player",
-    })
-    CardMisc:Image({
-        Image = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/textures/hue-bar.png",
-        Height = 44,
-        Radius = 8,
-    })
-    CardMisc:Button({
-        Title = "Locked Action",
-        Desc = "Cannot be pressed while locked",
-        Locked = true,
-    })
-    CardMisc:Toggle({
-        Title = "Locked Toggle",
-        Locked = true,
-    })
-
-    local CollapsibleCard = TabMisc:Section({ Title = "Collapsible Section", Box = true, Opened = false })
-    CollapsibleCard:AddToggle("ColToggle", { Text = "Inside Collapsible", Default = false })
-    CollapsibleCard:AddButton({ Text = "Collapsible Action", Callback = function()
-        Lib:Notify({ Title = "Section", Content = "Expanded section clicked!", Duration = 2 })
-    end })
 
     -- ========================================================================
-    -- 2. SECTION: NOTIFY & DIALOGS
+    -- 3. SETTINGS TAB (Onyx 18 Themes + Rainbow, Keybinds, Configs)
     -- ========================================================================
-    local SecTools = Window:Section({ Title = "Subsystems", Opened = false })
-    local TabTools = SecTools:Tab({ Title = "Notify & Dialog", Icon = "bell" })
-    local CardNotif = TabTools:Section({ Title = "Tests" })
-    CardNotif:AddButton({
-        Text = "Notify w/ Buttons",
-        Callback = function()
-            Lib:Notify({
-                Title = "Action Toast",
-                Content = "Click Accept to fire callback.",
-                Icon = "bell",
-                Duration = 7,
-                Buttons = {
-                    { Title = "Accept", Callback = function()
-                        Lib:Notify({ Title = "Accepted", Content = "Callback executed.", Icon = "check", Duration = 2.5 })
-                    end },
-                    { Title = "Ignore", Callback = function() end },
-                },
-            })
-        end,
-    })
-    CardNotif:AddButton({
-        Text = "Progress Notification",
-        Callback = function()
-            local toast = Lib:Progress("Downloading", "Fetching presets...", false)
-            if toast and task and task.spawn and task.wait then
-                task.spawn(function()
-                    for step = 1, 10 do
-                        if toast.Closed then return end
-                        toast:SetProgress(step / 10)
-                        toast:SetContent("Fetching presets... " .. tostring(step * 10) .. "%")
-                        task.wait(0.25)
-                    end
-                    toast:SetTitle("Complete")
-                    toast:SetContent("Presets loaded.")
-                    task.wait(1.0)
-                    toast:Close()
-                end)
-            end
-        end,
-    })
-    CardNotif:AddButton({
-        Text = "Confirm Dialog",
-        Callback = function()
-            Window:Dialog({
-                Title = "Reset Check",
-                Content = "Modal backdrop blocks clicks behind dialog.",
-                Buttons = {
-                    { Title = "Cancel", Variant = "Secondary", Callback = function() end },
-                    { Title = "Confirm", Variant = "Primary", Callback = function()
-                        Lib:Notify({ Title = "Dialog", Content = "Confirmed!", Icon = "check", Duration = 2.5 })
-                    end },
-                },
-            })
-        end,
-    })
-    CardNotif:AddButton({
-        Text = "Toggle Fullscreen",
-        Callback = function() Window:ToggleFullscreen() end,
-    })
-
-    -- ========================================================================
-    -- 3. NATIVE SETTINGS TAB (Start Minimized is below Block Roblox Input and applies next launch)
-    -- ========================================================================
-    if Lib.Settings and Lib.Settings.BuildTab then
-        Lib.Settings.BuildTab(Window)
-    end
+    Lib:SetupSettingsTab(Window)
 
     return Window
 end
 
-local Example = setmetatable({
-    Build = BuildShowcase,
-}, {
-    __call = function(_, customLib)
-        return BuildShowcase(customLib)
-    end,
-})
-
-if game and game.HttpGet then
-    BuildShowcase()
+if _G.Onyx and _G.Onyx.Library and not _G.__ONYX_NO_AUTO_EXAMPLE then
+    return BuildShowcase(_G.Onyx.Library)
 end
 
-return Example
+return BuildShowcase

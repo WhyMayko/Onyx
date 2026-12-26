@@ -1,4 +1,4 @@
--- Library/BreezeUI/Layout/Window.lua
+-- Library/Onyx/Layout/Window.lua
 -- Core Window frame, seamless macOS topbar, ResizeIcon, smart viewport clamping, animations, and unified input loop.
 
 local PoolModule = Pool or require("../Core/Pool")
@@ -540,7 +540,7 @@ function Window:_createChrome()
     self.SearchText = sTxt
     self:_register(sTxt)
 
-    -- 7. Bottom Drag Pill (Crisp 168x12 anti-aliased PNG matching WindUI BottomDragFrame)
+    -- 7. Bottom Drag Pill (Crisp 168x12 anti-aliased PNG matching Onyx BottomDragFrame)
     local pill = pool:Get("Image")
     pill.Position = Vector2.new(px + math.floor((sx - 168) * 0.5), py + sy + 2)
     pill.Size = Vector2.new(168, 12)

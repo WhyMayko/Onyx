@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Code.lua
--- WindUI Code viewer block with multiline layout and Copy-to-Clipboard action.
+-- Library/Onyx/Components/Code.lua
+-- Onyx Code viewer block with multiline layout and Copy-to-Clipboard action.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

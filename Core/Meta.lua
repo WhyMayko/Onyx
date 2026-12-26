@@ -1,4 +1,4 @@
--- Library/BreezeUI/Core/Meta.lua
+-- Library/Onyx/Core/Meta.lua
 -- Weak-table Drawing property cache eliminating DirectX write overhead and Vector2 GC churn.
 
 local meta = {}

@@ -1,5 +1,5 @@
--- Library/BreezeUI/Layout/ProfileCard.lua
--- WindUI-style sidebar footer player card with click-to-open compact profile info menu.
+-- Library/Onyx/Layout/ProfileCard.lua
+-- Onyx-style sidebar footer player card with click-to-open compact profile info menu.
 
 local PoolModule = Pool or require("../Core/Pool")
 local index = PoolModule.index

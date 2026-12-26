@@ -1,5 +1,5 @@
--- Library/BreezeUI/Subsystems/Notify.lua
--- Stackable, pooled WindUI + Obsidian V2 notification and progress toast subsystem.
+-- Library/Onyx/Subsystems/Notify.lua
+-- Stackable, pooled Onyx + Obsidian V2 notification and progress toast subsystem.
 
 local PoolModule = require("../Core/Pool")
 local index = PoolModule.index

@@ -1,4 +1,4 @@
--- Library/BreezeUI/Layout/Sidebar.lua
+-- Library/Onyx/Layout/Sidebar.lua
 -- Navigation container with live interactive Search bar, collapsible sections, and layout sync invariant.
 
 local PoolModule = Pool or require("../Core/Pool")

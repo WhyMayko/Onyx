@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Dropdown.lua
--- Responsive WindUI dropdown with pooled zero-leak popup, viewport clamping/flipping, hover highlight, and System font.
+-- Library/Onyx/Components/Dropdown.lua
+-- Responsive Onyx dropdown with pooled zero-leak popup, viewport clamping/flipping, hover highlight, and System font.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

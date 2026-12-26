@@ -1,4 +1,4 @@
--- Library/BreezeUI/Core/Geometry.lua
+-- Library/Onyx/Core/Geometry.lua
 -- High-level primitive rasterizers using native Square.Corner, hairline borders, and carets.
 
 local PoolModule = Pool or require("./Pool")

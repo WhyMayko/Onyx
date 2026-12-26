@@ -1,5 +1,5 @@
--- Library/BreezeUI/Init.lua
--- Main entry point and public API export for the BreezeUI Drawing UI Library.
+-- Library/Onyx/Init.lua
+-- Main entry point and public API export for the Onyx Drawing UI Library.
 
 local PoolModule = require("./Core/Pool")
 local MetaModule = require("./Core/Meta")
@@ -35,7 +35,7 @@ local ImageModule = require("./Components/Image")
 local ProgressBarModule = require("./Components/ProgressBar")
 local ColorpickerModule = require("./Components/Colorpicker")
 
-local BreezeUI = {}
+local Onyx = {}
 
 -- State registries with fail-fast proxies (Rules 2 & 3: single central gate, no silent fallback)
 local rawOptions = {}
@@ -86,8 +86,8 @@ local TogglesProxy = setmetatable({}, {
 })
 
 -- Shared properties and submodules
-BreezeUI._windows = {}
-local prevOrphans = type(_G) == "table" and rawget(_G, "__BreezeUI_OrphanWindows")
+Onyx._windows = {}
+local prevOrphans = type(_G) == "table" and rawget(_G, "__Onyx_OrphanWindows")
 if type(prevOrphans) == "table" then
     for _, oldWin in ipairs(prevOrphans) do
         if oldWin and not oldWin.Destroyed and oldWin.Destroy then
@@ -96,45 +96,45 @@ if type(prevOrphans) == "table" then
     end
 end
 if type(_G) == "table" and not (table and table.isfrozen and table.isfrozen(_G)) then
-    rawset(_G, "__BreezeUI_OrphanWindows", BreezeUI._windows)
+    rawset(_G, "__Onyx_OrphanWindows", Onyx._windows)
 end
 
-BreezeUI.Options = OptionsProxy
-BreezeUI.Toggles = TogglesProxy
-BreezeUI._rawOptions = rawOptions
-BreezeUI._rawToggles = rawToggles
-BreezeUI._initialDefaults = initialDefaults
-BreezeUI._defaults = { options = {}, toggles = {} }
-BreezeUI._profiles = profiles
+Onyx.Options = OptionsProxy
+Onyx.Toggles = TogglesProxy
+Onyx._rawOptions = rawOptions
+Onyx._rawToggles = rawToggles
+Onyx._initialDefaults = initialDefaults
+Onyx._defaults = { options = {}, toggles = {} }
+Onyx._profiles = profiles
 
-BreezeUI.Pool = PoolModule
-BreezeUI.Meta = MetaModule
-BreezeUI.Geometry = GeometryModule
-BreezeUI.Metrics = MetricsModule
-BreezeUI.Theme = ThemeModule
-BreezeUI.Window = WindowModule
-BreezeUI.Sidebar = SidebarModule
-BreezeUI.Tab = TabModule
-BreezeUI.ContentSection = ContentSectionModule
+Onyx.Pool = PoolModule
+Onyx.Meta = MetaModule
+Onyx.Geometry = GeometryModule
+Onyx.Metrics = MetricsModule
+Onyx.Theme = ThemeModule
+Onyx.Window = WindowModule
+Onyx.Sidebar = SidebarModule
+Onyx.Tab = TabModule
+Onyx.ContentSection = ContentSectionModule
 
-BreezeUI.Clamping = ClampingModule
-BreezeUI.Drag = DragModule
-BreezeUI.Animations = AnimationsModule
-BreezeUI.AnimationEngine = AnimationsModule
-BreezeUI.InputHandler = InputHandlerModule
-BreezeUI.Icons = IconsModule
-BreezeUI.IconSubsystem = IconsModule
-BreezeUI.Settings = SettingsModule
-BreezeUI.NotifySubsystem = NotifyModule
-BreezeUI.DialogSubsystem = DialogModule
-BreezeUI.OverlaySubsystem = OverlayModule
-BreezeUI.ThemeManager = ThemeModule
-BreezeUI.SaveManager = SettingsModule
-BreezeUI.UnloadCallbacks = {}
-BreezeUI._connections = {}
-BreezeUI.Unloaded = false
+Onyx.Clamping = ClampingModule
+Onyx.Drag = DragModule
+Onyx.Animations = AnimationsModule
+Onyx.AnimationEngine = AnimationsModule
+Onyx.InputHandler = InputHandlerModule
+Onyx.Icons = IconsModule
+Onyx.IconSubsystem = IconsModule
+Onyx.Settings = SettingsModule
+Onyx.NotifySubsystem = NotifyModule
+Onyx.DialogSubsystem = DialogModule
+Onyx.OverlaySubsystem = OverlayModule
+Onyx.ThemeManager = ThemeModule
+Onyx.SaveManager = SettingsModule
+Onyx.UnloadCallbacks = {}
+Onyx._connections = {}
+Onyx.Unloaded = false
 
-BreezeUI.Components = {
+Onyx.Components = {
     Toggle = ToggleModule,
     Button = ButtonModule,
     Slider = SliderModule,
@@ -148,30 +148,30 @@ BreezeUI.Components = {
     Colorpicker = ColorpickerModule,
 }
 
-BreezeUI.Scale = 1.0
-BreezeUI.Version = "1.6.63"
-BreezeUI.Creator = { AddIcons = IconsModule.AddIcons }
-BreezeUI.FocusedWidget = nil
-BreezeUI.ActiveAnimations = {}
-BreezeUI.TargetFPS = 60
-BreezeUI.IdleTimer = 0
-BreezeUI.IdleTimeout = 1.0
-BreezeUI._activeWindow = nil
-BreezeUI.Destroyed = false
-BreezeUI._destroyed = false
+Onyx.Scale = 1.0
+Onyx.Version = "1.6.63"
+Onyx.Creator = { AddIcons = IconsModule.AddIcons }
+Onyx.FocusedWidget = nil
+Onyx.ActiveAnimations = {}
+Onyx.TargetFPS = 60
+Onyx.IdleTimer = 0
+Onyx.IdleTimeout = 1.0
+Onyx._activeWindow = nil
+Onyx.Destroyed = false
+Onyx._destroyed = false
 
-function BreezeUI:Notify(cfg, title, duration)
+function Onyx:Notify(cfg, title, duration)
     if type(cfg) == "table" and not cfg.Side and self._activeWindow and self._activeWindow.NotifySide then
         cfg.Side = self._activeWindow.NotifySide
     end
     return NotifyModule.Push(cfg, title, duration)
 end
 
-function BreezeUI:Progress(title, message, duration)
+function Onyx:Progress(title, message, duration)
     return NotifyModule.Progress(title, message, duration)
 end
 
-function BreezeUI:Update(dt)
+function Onyx:Update(dt)
     if self._activeWindow and not self._activeWindow.Destroyed then
         self._activeWindow:Update(dt)
     else
@@ -180,7 +180,7 @@ function BreezeUI:Update(dt)
     end
 end
 
-function BreezeUI:SetWatermark(text)
+function Onyx:SetWatermark(text)
     if type(text) == "table" then
         self.WatermarkTokens = text
         self.WatermarkText = table.concat(text, " | ")
@@ -194,28 +194,28 @@ function BreezeUI:SetWatermark(text)
     end
 end
 
-function BreezeUI:SetWatermarkVisibility(visible)
+function Onyx:SetWatermarkVisibility(visible)
     self.WatermarkVisible = visible == true
     if self._activeWindow and self._activeWindow.SetWatermarkVisibility then
         self._activeWindow:SetWatermarkVisibility(visible)
     end
 end
 
-function BreezeUI:SetKeybindMenuVisible(state)
+function Onyx:SetKeybindMenuVisible(state)
     self.ShowKeybindMenu = state == true
     if self._activeWindow and self._activeWindow.SetKeybindMenuVisible then
         self._activeWindow:SetKeybindMenuVisible(state)
     end
 end
 
-function BreezeUI:SetInputBlocking(state)
+function Onyx:SetInputBlocking(state)
     self.BlockRobloxInput = state == true
     if self._activeWindow and self._activeWindow.SetInputBlocking then
         self._activeWindow:SetInputBlocking(state)
     end
 end
 
-function BreezeUI:Toggle(state)
+function Onyx:Toggle(state)
     local win = self._activeWindow
     if win and not win.Destroyed and win.SetVisible then
         local target = state ~= nil and (state == true) or (not win.Visible)
@@ -223,15 +223,15 @@ function BreezeUI:Toggle(state)
     end
 end
 
-function BreezeUI:Popup(cfg)
+function Onyx:Popup(cfg)
     return DialogModule.Show(cfg, self._activeWindow, "Popup")
 end
 
 -- Link lastEnv for Settings
-SettingsModule._lastEnv = BreezeUI
+SettingsModule._lastEnv = Onyx
 
 -- Interaction Locking API
-function BreezeUI:ClaimInteraction(widgetId)
+function Onyx:ClaimInteraction(widgetId)
     if self.FocusedWidget == nil or self.FocusedWidget == widgetId then
         self.FocusedWidget = widgetId
         self.TargetFPS = 60
@@ -242,41 +242,41 @@ function BreezeUI:ClaimInteraction(widgetId)
     return false
 end
 
-function BreezeUI:ReleaseInteraction(widgetId)
+function Onyx:ReleaseInteraction(widgetId)
     if self.FocusedWidget == widgetId then
         self.FocusedWidget = nil
         AnimationsModule.CurrentFocusedWidget = nil
     end
 end
 
-function BreezeUI:CanInteract(widgetId)
+function Onyx:CanInteract(widgetId)
     return self.FocusedWidget == nil or self.FocusedWidget == widgetId
 end
 
 -- Clamping & Snapping API
-function BreezeUI:ClampAndSnap(pos, size, customViewport, customInsetTop)
+function Onyx:ClampAndSnap(pos, size, customViewport, customInsetTop)
     return ClampingModule.ClampAndSnap(pos, size, customViewport, customInsetTop)
 end
 
 -- Animation Delegation API
-function BreezeUI:RegisterAnimation(id, animConfig)
+function Onyx:RegisterAnimation(id, animConfig)
     AnimationsModule.RegisterAnimation(id, animConfig)
 end
 
-function BreezeUI:NotifyInput()
+function Onyx:NotifyInput()
     AnimationsModule.NotifyInput()
 end
 
-function BreezeUI:GetActiveAnimationCount()
+function Onyx:GetActiveAnimationCount()
     return AnimationsModule.GetActiveAnimationCount()
 end
 
-function BreezeUI:StepAnimations(dt)
+function Onyx:StepAnimations(dt)
     return AnimationsModule.Step(dt)
 end
 
 -- Theme & Scaling API
-function BreezeUI:SetTheme(themeName)
+function Onyx:SetTheme(themeName)
     ThemeModule.SetCurrent(themeName)
     local theme = type(themeName) == "table" and themeName or ThemeModule.GetTheme(themeName)
     self.CurrentTheme = theme
@@ -287,7 +287,7 @@ function BreezeUI:SetTheme(themeName)
     end
 end
 
-function BreezeUI:SetScale(scale)
+function Onyx:SetScale(scale)
     self.Scale = scale
     for _, win in ipairs(self._windows) do
         if not win.Destroyed and win.SetScale then
@@ -297,12 +297,12 @@ function BreezeUI:SetScale(scale)
 end
 
 -- Theme enumeration (includes Light theme with dark icon set)
-function BreezeUI:GetThemes()
+function Onyx:GetThemes()
     return ThemeModule.GetThemes()
 end
 
 -- Notify side helper (delegates to NotifyModule)
-function BreezeUI:SetNotifySide(side)
+function Onyx:SetNotifySide(side)
     NotifyModule.SetSide(side)
     if self._activeWindow then
         self._activeWindow.NotifySide = side
@@ -310,7 +310,7 @@ function BreezeUI:SetNotifySide(side)
 end
 
 -- Settings tab builder: creates a fully-wired Settings tab on the given window.
-function BreezeUI:SetupSettingsTab(win)
+function Onyx:SetupSettingsTab(win)
     assert(win and not win.Destroyed, "SetupSettingsTab: window must be a live Window instance!")
     return SettingsModule.BuildTab(win)
 end
@@ -320,7 +320,7 @@ local str_ui_state = "breeze_ui_state"
 local str_running  = "running:"
 local str_unload   = "unload"
 
-function BreezeUI:CreateWindow(config)
+function Onyx:CreateWindow(config)
     -- Auto-close previous active window first so _cleanupRuntime does not clobber the new session state
     if self._activeWindow and not self._activeWindow.Destroyed then
         self._activeWindow:Destroy()
@@ -349,7 +349,7 @@ function BreezeUI:CreateWindow(config)
     return win
 end
 
-function BreezeUI:IsLoaded()
+function Onyx:IsLoaded()
     if self.Unloaded or self.Destroyed then return false end
     local win = self._activeWindow
     if not win or win.Destroyed then return false end
@@ -360,21 +360,21 @@ function BreezeUI:IsLoaded()
     return true
 end
 
-function BreezeUI:OnUnload(cb)
+function Onyx:OnUnload(cb)
     assert(type(cb) == "function", "OnUnload requires callback function!")
     table.insert(self.UnloadCallbacks, cb)
 end
 
-function BreezeUI:KeyCode(key)
+function Onyx:KeyCode(key)
     return MetricsModule.KeyCode(key)
 end
 
-function BreezeUI:GiveConnection(conn)
+function Onyx:GiveConnection(conn)
     if conn then table.insert(self._connections, conn) end
     return conn
 end
 
-function BreezeUI:Connect(signal, fn)
+function Onyx:Connect(signal, fn)
     assert(signal and signal.Connect and type(fn) == "function", "Connect requires signal and callback!")
     local conn
     conn = signal:Connect(function(...)
@@ -384,7 +384,7 @@ function BreezeUI:Connect(signal, fn)
     return self:GiveConnection(conn)
 end
 
-function BreezeUI:_cleanupRuntime()
+function Onyx:_cleanupRuntime()
     if self.Unloaded then return end
     self.Unloaded = true
     self.Destroyed = true
@@ -405,7 +405,7 @@ function BreezeUI:_cleanupRuntime()
 end
 
 -- Destruction
-function BreezeUI:Destroy()
+function Onyx:Destroy()
     self:_cleanupRuntime()
     for _, win in ipairs(self._windows) do
         if win.Destroy and not win.Destroyed then
@@ -425,33 +425,29 @@ function BreezeUI:Destroy()
     IconsModule.ClearCache()
 end
 
-function BreezeUI:Unload()
+function Onyx:Unload()
     self:Destroy()
 end
 
 -- Export global library handle for scripts running inside Matcha
-pcall(function()
-    if _G and not table.isfrozen(_G) then
-        _G.BreezeUI = _G.BreezeUI or {}
-        _G.BreezeUI["Library.lua"] = BreezeUI
-        _G.BreezeUI.Library = BreezeUI
-        _G.BreezeUI.ThemeManager = BreezeUI.Theme
-        _G.BreezeUI.SaveManager = BreezeUI.Settings
-        _G.BreezeUI.Options = BreezeUI.Options
-        _G.BreezeUI.Toggles = BreezeUI.Toggles
-        _G.BreezeUI.Get = function()
-            return BreezeUI, BreezeUI.Theme, BreezeUI.Settings
-        end
-        setmetatable(_G.BreezeUI, {
-            __call = function()
-                return BreezeUI, BreezeUI.Theme, BreezeUI.Settings
-            end,
-            __index = BreezeUI,
-        })
-        _G.Onyx = _G.Onyx or _G.BreezeUI
-        _G.Library = BreezeUI
-        _G.WindUI = _G.BreezeUI
+if _G and (not table.isfrozen or not table.isfrozen(_G)) then
+    _G.Onyx = _G.Onyx or {}
+    _G.Onyx["Library.lua"] = Onyx
+    _G.Onyx.Library = Onyx
+    _G.Onyx.ThemeManager = Onyx.Theme
+    _G.Onyx.SaveManager = Onyx.Settings
+    _G.Onyx.Options = Onyx.Options
+    _G.Onyx.Toggles = Onyx.Toggles
+    _G.Onyx.Get = function()
+        return Onyx, Onyx.Theme, Onyx.Settings
     end
-end)
+    setmetatable(_G.Onyx, {
+        __call = function()
+            return Onyx, Onyx.Theme, Onyx.Settings
+        end,
+        __index = Onyx,
+    })
+    _G.Library = Onyx
+end
 
-return BreezeUI
+return Onyx

@@ -1,4 +1,4 @@
--- Library/BreezeUI/Engine/Animations.lua
+-- Library/Onyx/Engine/Animations.lua
 -- Threadless exponential decay animation engine and adaptive FPS sleep throttling.
 
 local Animations = {

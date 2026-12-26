@@ -1,5 +1,5 @@
--- Library/BreezeUI/Subsystems/Dialog.lua
--- Reusable modal Dialog and WindUI:Popup subsystem with backdrop blocking and Close confirmation support.
+-- Library/Onyx/Subsystems/Dialog.lua
+-- Reusable modal Dialog and Onyx:Popup subsystem with backdrop blocking and Close confirmation support.
 
 local PoolModule = require("../Core/Pool")
 local index = PoolModule.index

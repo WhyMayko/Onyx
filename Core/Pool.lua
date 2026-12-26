@@ -1,4 +1,4 @@
--- Library/BreezeUI/Core/Pool.lua
+-- Library/Onyx/Core/Pool.lua
 -- Centralized lazy Drawing object pool recycling native primitives across render frames.
 
 local pool = {}
@@ -180,7 +180,7 @@ function pool:GetStats()
     return stats
 end
 
--- Aliases for Obsidian / WindUI compatibility
+-- Aliases for Obsidian / Onyx compatibility
 pool._resetPool = pool.Reset
 pool._get = pool.Get
 pool._hideUnused = pool.HideUnused

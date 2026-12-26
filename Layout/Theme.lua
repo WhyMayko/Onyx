@@ -1,5 +1,5 @@
--- Library/BreezeUI/Layout/Theme.lua
--- Tokenized design system palette, color converters, and theme registry for BreezeUI.
+-- Library/Onyx/Layout/Theme.lua
+-- Tokenized design system palette, color converters, and theme registry for Onyx.
 
 local theme = {}
 theme.__index = theme
@@ -90,7 +90,7 @@ local default_tokens = build_theme({
     ["Button"]             = Color3.fromRGB(33, 33, 33),   -- #212121
 })
 
--- Built-in Theme Palettes (WindUI 1:1 Colors)
+-- Built-in Theme Palettes (Onyx 1:1 Colors)
 local midnight_tokens = build_theme({
     ["Window.Background"]  = Color3.fromRGB(10, 15, 30),   -- #0a0f1e
     ["Window.Border"]      = Color3.fromRGB(30, 58, 138),  -- #1e3a8a
@@ -508,7 +508,7 @@ local cotton_candy_tokens = build_theme({
 })
 
 local mellowsi_tokens = build_theme({
-    ["Window.Background"]  = Color3.fromRGB(28, 16, 2),    -- #1C1002 (WindUI Mellowsi PR #52)
+    ["Window.Background"]  = Color3.fromRGB(28, 16, 2),    -- #1C1002 (Onyx Mellowsi PR #52)
     ["Window.Border"]      = Color3.fromRGB(107, 90, 69),  -- #6B5A45
     ["Sidebar.Divider"]    = Color3.fromRGB(52, 42, 30),   -- #342A1E
     ["PanelBackground"]    = Color3.fromRGB(36, 24, 15),   -- #24180F

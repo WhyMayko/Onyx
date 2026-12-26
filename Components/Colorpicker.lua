@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Colorpicker.lua
--- Interactive HSV + Alpha Colorpicker with PNG overlay maps, Image.Rounding, and WindUI swatch transparency.
+-- Library/Onyx/Components/Colorpicker.lua
+-- Interactive HSV + Alpha Colorpicker with PNG overlay maps, Image.Rounding, and Onyx swatch transparency.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

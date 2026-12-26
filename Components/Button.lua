@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Button.lua
--- WindUI-identical action button with icon support, Justify, Tags badges, color support, and System font.
+-- Library/Onyx/Components/Button.lua
+-- Onyx-identical action button with icon support, Justify, Tags badges, color support, and System font.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")
@@ -10,7 +10,7 @@ local MetricsModule = Metrics or require("../Core/Metrics")
 local Button = {}
 Button.__index = Button
 
--- WindUI tag color palette
+-- Onyx tag color palette
 local tag_colors = {
     Blue   = Color3.fromRGB(37, 122, 247),
     Green  = Color3.fromRGB(34, 197, 94),
@@ -209,7 +209,7 @@ function Button.new(section, config)
             end)
         end
 
-        -- 3. Tags badges (WindUI parity: small colored pill badges after title)
+        -- 3. Tags badges (Onyx parity: small colored pill badges after title)
         local tags = cfg.Tags or {}
         for _, tagDef in ipairs(tags) do
             local tagTitle = tostring(tagDef.Title or tagDef.Text or "")

@@ -1,4 +1,4 @@
--- Library/BreezeUI/Subsystems/Icons.lua
+-- Library/Onyx/Subsystems/Icons.lua
 -- Pure white Lucide PNG icon subsystem with memory cache, name normalization, and deduplicated fetch queue.
 
 local Icons = {
@@ -9,9 +9,9 @@ local Icons = {
     NetworkFetchCount = 0,
     DarkMode = false,
     _subscribers = {},
-    RepoBase = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/icons/light/",
-    DarkRepoBase = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/icons/dark/",
-    TextureBase = "https://raw.githubusercontent.com/WhyMayko/BreezeUI/main/assets/textures/",
+    RepoBase = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/icons/light/",
+    DarkRepoBase = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/icons/dark/",
+    TextureBase = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/textures/",
 }
 
 local aliases = {

@@ -1,4 +1,4 @@
--- Library/BreezeUI/Layout/Tab.lua
+-- Library/Onyx/Layout/Tab.lua
 -- Child navigation tab management, colored badge squares with white PNG icons, responsive resize, clipping & scroll.
 
 local PoolModule = Pool or require("../Core/Pool")
@@ -19,27 +19,6 @@ local str_tab_active = "Tab.ActiveBg"
 local str_tab_hover  = "Tab.HoverBg"
 local str_txt_title  = "Text.Title"
 local str_txt_sec    = "Text.Secondary"
-
-local function get_tab_badge_color(title, icon, customColor)
-    if customColor then return customColor end
-    local lower = (title or ""):lower()
-    local ic = (icon or ""):lower()
-    if lower:find("toggle") or ic:find("check") or ic:find("toggle") then
-        return Color3.fromRGB(16, 197, 80)
-    elseif lower:find("button") or ic:find("cursor") or ic:find("button") then
-        return Color3.fromRGB(37, 122, 247)
-    elseif lower:find("input") or ic:find("edit") or ic:find("input") then
-        return Color3.fromRGB(119, 117, 242)
-    elseif lower:find("slider") or ic:find("slider") or ic:find("transfer") then
-        return Color3.fromRGB(16, 197, 80)
-    elseif lower:find("dropdown") or ic:find("menu") or ic:find("list") then
-        return Color3.fromRGB(236, 162, 1)
-    elseif lower:find("settings") or ic:find("gear") or ic:find("settings") then
-        return Color3.fromRGB(100, 106, 128)
-    else
-        return Color3.fromRGB(131, 136, 158)
-    end
-end
 
 function Tab.new(config, window, parentSection)
     local cfg = type(config) == "table" and config or { Title = tostring(config or "Tab") }
@@ -602,7 +581,6 @@ function Tab:UpdateTheme(t)
         if sec.DescText then sec.DescText.Color = txtSub end
 
         for _, ctrl in ipairs(sec.Controls or {}) do
-            if ctrl.RowBg then ctrl.RowBg.Color = elemBg end
             if ctrl.Visual and not ctrl.CustomColor then
                 ctrl.Visual.Color = ctrl.Code and ThemeModule.Resolve(t, "Window.Background") or ctrlBg
             end

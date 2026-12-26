@@ -1,5 +1,5 @@
--- Library/BreezeUI/Layout/ContentSection.lua
--- Vertical stacking flow container supporting responsive reflow, viewport clipping, and WindUI + Obsidian compatibility.
+-- Library/Onyx/Layout/ContentSection.lua
+-- Vertical stacking flow container supporting responsive reflow, viewport clipping, and Onyx + Obsidian compatibility.
 
 local PoolModule = Pool or require("../Core/Pool")
 local index = PoolModule.index
@@ -687,7 +687,7 @@ function ContentSection:SetVisible(visible)
 end
 
 -- ============================================================================
--- Component Constructors (Dual Obsidian & WindUI Compatibility)
+-- Component Constructors (Dual Obsidian & Onyx Compatibility)
 -- ============================================================================
 
 local function link_control_state(self, ctrl, id, isOption)

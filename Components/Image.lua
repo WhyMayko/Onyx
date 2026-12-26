@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Image.lua
--- WindUI Image display element supporting aspect ratios, rounded frame, and async PNG fetching.
+-- Library/Onyx/Components/Image.lua
+-- Onyx Image display element supporting aspect ratios, rounded frame, and async PNG fetching.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

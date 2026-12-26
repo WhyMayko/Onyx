@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/ProgressBar.lua
--- WindUI ProgressBar component supporting Percent/Value/Fraction display and smooth animated fill.
+-- Library/Onyx/Components/ProgressBar.lua
+-- Onyx ProgressBar component supporting Percent/Value/Fraction display and smooth animated fill.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")

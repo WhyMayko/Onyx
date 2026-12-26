@@ -1,5 +1,5 @@
--- Library/BreezeUI/Components/Paragraph.lua
--- Multiline WindUI Paragraph card with optional icon/thumbnail, accent tint, and inline action buttons.
+-- Library/Onyx/Components/Paragraph.lua
+-- Multiline Onyx Paragraph card with optional icon/thumbnail, accent tint, and inline action buttons.
 
 local ThemeModule = Theme or require("../Layout/Theme")
 local PoolModule = Pool or require("../Core/Pool")
