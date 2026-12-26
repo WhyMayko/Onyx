@@ -215,12 +215,16 @@ end
 
 function SaveManager:Load(name)
 	local Library = self.Library
-	local data = self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))
 
 	if not Library then
 		return false, "library not set"
 	end
 
+	if not name or name == "" then
+		return false, "no name"
+	end
+
+	local data = self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))
 	if not data then
 		return false, "not found"
 	end
@@ -233,7 +237,7 @@ function SaveManager:Load(name)
 		if object.Type == "ColorPicker" and object.SetValueRGB then
 			object:SetValueRGB(Color3.new(values[1], values[2], values[3]), values[4] or 0)
 		elseif object.Set then
-			if values.Key ~= nil or values[2] ~= nil or values.Modifiers ~= nil then
+			if object.Type == "KeyPicker" or object.Type == "Keybind" or values.Key ~= nil or values[2] ~= nil or values.Modifiers ~= nil then
 				object:Set(values)
 			else
 				object:Set(values[1])

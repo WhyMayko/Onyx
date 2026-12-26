@@ -437,12 +437,14 @@ function ThemeManager:CreateThemeManager(groupbox)
 
 		self.DefaultTheme = { Type = "web", Name = "Default" }
 		self:ApplyTheme("Default", "web")
+		self._applyingTheme = true
 		if Library.Options.ThemeManager_ThemeList then
 			Library.Options.ThemeManager_ThemeList:SetValue("Default")
 		end
 		if Library.Options.ThemeManager_CustomThemeList then
 			Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
 		end
+		self._applyingTheme = false
 
 		Library:Notify("Reset default theme to Onyx Default.", 4)
 	end
@@ -488,6 +490,9 @@ function ThemeManager:CreateThemeManager(groupbox)
 
 	if Library.Options.ThemeManager_ThemeList then
 		Library.Options.ThemeManager_ThemeList:OnChanged(function()
+			if self._applyingTheme then
+				return
+			end
 			local themeName = Library.Options.ThemeManager_ThemeList.Value
 			if not themeName then
 				return
@@ -608,6 +613,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 	local themeType, themeName = self:GetDefaultTheme()
 	if themeName then
 		self:ApplyTheme(themeName, themeType)
+		self._applyingTheme = true
 		if themeType == "local" or themeType == "custom" then
 			if Library.Options.ThemeManager_CustomThemeList then
 				Library.Options.ThemeManager_CustomThemeList:SetValue(themeName)
@@ -623,6 +629,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 				Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
 			end
 		end
+		self._applyingTheme = false
 	end
 end
 
