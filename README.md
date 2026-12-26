@@ -1,13 +1,7 @@
-# Onyx
+# Obsidian UI Library
 
-Obsidian-styled Drawing UI library for Matcha / Luau built on the modular BreezeUI core.
-
-## Load
+**Documentation:** https://doc.wabisabi.mom/obsidian-lib/
 
 ```lua
-local repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
-loadstring(game:HttpGet(repo .. "Loader.lua"))()
-local Library, ThemeManager, SaveManager = _G.Onyx()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Obsidian-MatchaV2/refs/heads/main/Example.lua"))()
 ```
-
-See [Example.lua](Example.lua) for a full showcase of all windows, groupboxes, elements, notifications, dialogs, and settings.

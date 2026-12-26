@@ -1,181 +1,139 @@
 local repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 
-local Library, ThemeManager, SaveManager
+local Library, ThemeManager, SaveManager, EssentialsManager
 if _G.Onyx and _G.Onyx.Library then
-    Library, ThemeManager, SaveManager = _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
+    Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
 elseif game and game.HttpGet then
     loadstring(game:HttpGet(repo .. "Loader.lua"))()
-    Library, ThemeManager, SaveManager = _G.Onyx()
+    Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
 end
 
 local function BuildShowcase(customLib)
     local Lib = customLib or Library
     assert(Lib, "Onyx library instance could not be loaded!")
 
-    local lp = game and game:GetService("Players").LocalPlayer
+    local Options = Lib.Options
+    local Toggles = Lib.Toggles
 
     local Window = Lib:CreateWindow({
         Title = "GalaxHub",
-        Folder = "OnyxShowcase",
-        Size = Vector2.new(660, 480),
-        Theme = "Dark",
-        ShowKeybindMenu = true,
+        Footer = "Onyx Showcase",
+        NotifySide = "Right",
+        ShowSearch = true,
         Profile = {
             Enabled = true,
-            Tag = { Text = "Onyx", Icon = "shield", Color = Color3.fromRGB(125, 85, 255) },
+            Tag = { Text = "Onyx", Color = Color3.fromRGB(125, 85, 255) },
             ShowDate = true,
             ShowTime = true,
             ShowUptime = true,
             ShowFPS = true,
             Fields = {
-                { Label = "Version", Value = Lib.Version or "1.0" },
+                { Label = "Version", Value = Lib.Version or "1.0.0" },
             },
         },
     })
 
-    Lib:SetWatermark("Onyx | " .. (lp and lp.Name or "Player"))
+    Lib:SetWatermark("Onyx | Showcase")
     Lib:SetWatermarkVisibility(true)
 
-    Window:EditOpenButton({
-        Title = "Open Onyx",
-        Draggable = true,
-    })
+    local Tabs = {
+        Main = Window:AddTab("Main", "user"),
+        Visuals = Window:AddTab("Visuals", "eye"),
+    }
 
-    -- ========================================================================
-    -- 1. OVERVIEW TAB (Group HStack, Dynamic Show/Hide, Notify, Popup, Display)
-    -- ========================================================================
-    local TabOverview = Window:AddTab({ Title = "Overview", Icon = "home" })
+    local MainLeft = Tabs.Main:AddLeftGroupbox("Controls", "layout-grid")
+    local MainRight = Tabs.Main:AddRightGroupbox("Dropdowns & Inputs", "list")
 
-    local BoxActions = TabOverview:AddLeftGroupbox("Actions & Overlays")
-    local grp = BoxActions:Group()
-    grp:Button({
-        Title = "Notify",
-        Justify = "Center",
-        Callback = function()
-            Lib:Notify({
-                Title = "GalaxHub",
-                Content = "Notification working cleanly!",
-                Icon = "bell-ring",
-                Duration = 4,
-            })
+    MainLeft:AddToggle("MyToggle", {
+        Text = "Auto Aim",
+        Default = true,
+        Tooltip = "Toggle aim assist",
+        Callback = function(value)
+            print("MyToggle:", value)
         end,
     })
-    grp:Button({
-        Title = "Popup",
-        Justify = "Center",
-        Variant = "Primary",
-        Callback = function()
-            Lib:Popup({
-                Title = "GalaxHub Popup",
-                Content = "Centered modal popup.",
+        :AddKeyPicker("AimKey", {
+            Default = "Q",
+            Mode = "Hold",
+            SyncToggleState = false,
+            Text = "Aim Key",
+        })
+        :AddColorPicker("AimColor", {
+            Default = Color3.fromRGB(125, 85, 255),
+            Title = "FOV Color",
+            Transparency = 0,
+        })
+
+    MainLeft:AddCheckbox("MyCheckbox", {
+        Text = "Silent Check",
+        Default = false,
+    })
+
+    MainLeft:AddSlider("MySlider", {
+        Text = "FOV Radius",
+        Default = 90,
+        Min = 10,
+        Max = 360,
+        Rounding = 0,
+        Suffix = "px",
+    })
+
+    MainLeft:AddDivider()
+    MainLeft:AddLabel("Status: Ready")
+
+    local MyButton = MainLeft:AddButton({
+        Text = "Notify",
+        Func = function()
+            Lib:Notify("Notification working cleanly!", "Onyx", 4)
+        end,
+    })
+    MyButton:AddButton({
+        Text = "Dialog",
+        Func = function()
+            Window:AddDialog({
+                Title = "Confirm",
+                Description = "Example modal dialog.",
                 Buttons = {
-                    { Title = "OK", Variant = "Primary", Callback = function() end },
+                    Cancel = { Title = "Cancel", Variant = "Secondary", Callback = function() end },
+                    Confirm = { Title = "OK", Variant = "Primary", Callback = function() end },
                 },
             })
         end,
     })
 
-    local extraSlider = BoxActions:AddSlider("ExtraPower", {
-        Text = "Extra Power",
-        Min = 1,
-        Max = 100,
-        Default = 50,
-        Precision = 0,
-        Hidden = true,
-    })
-    BoxActions:AddDropdown("DynamicMode", {
-        Text = "Dynamic Mode",
-        Values = { "Standard", "Custom" },
-        Default = "Standard",
-        Callback = function(val)
-            if val == "Custom" then
-                extraSlider:Show()
-            else
-                extraSlider:Hide()
-            end
-        end,
-    })
-    BoxActions:AddButton({
-        Title = "Confirm Dialog",
-        Variant = "Danger",
-        Tags = { { Title = "Modal", Color = "Red" } },
-        Callback = function()
-            Window:Dialog({
-                Title = "Reset Settings",
-                Content = "Confirm test dialog action?",
-                Buttons = {
-                    { Title = "Cancel", Variant = "Secondary", Callback = function() end },
-                    { Title = "Confirm", Variant = "Primary", Callback = function() end },
-                },
-            })
-        end,
+    MainRight:AddDropdown("ModeDropdown", {
+        Values = { "Closest", "Lowest HP", "Crosshair" },
+        Default = 1,
+        Text = "Target Mode",
+        Searchable = true,
     })
 
-    local BoxDisplay = TabOverview:AddRightGroupbox("Display & Status")
-    BoxDisplay:Paragraph({
-        Title = "Onyx UI",
-        Desc = "Obsidian-styled interface running on the modular Onyx engine.",
-    })
-    BoxDisplay:Code({
-        Title = "Loader",
-        Code = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Loader.lua"))()',
-    })
-    local prog = BoxDisplay:AddProgressBar("LoadProgress", {
-        Title = "Sync Progress",
-        Value = 65,
-        Max = 100,
-    })
-    BoxDisplay:AddButton({
-        Title = "Advance Progress",
-        Variant = "Success",
-        Callback = function()
-            local nextVal = (prog.Value or 0) + 15
-            if nextVal > 100 then nextVal = 10 end
-            prog:Set(nextVal)
-        end,
-    })
-
-    -- ========================================================================
-    -- 2. COMBAT TAB (Toggles, KeyPicker, Checkbox, Sliders, Dropdowns, Inputs)
-    -- ========================================================================
-    local TabCombat = Window:AddTab({ Title = "Combat", Icon = "crosshair" })
-
-    local BoxAim = TabCombat:AddLeftGroupbox("Aim & Targeting")
-    local TogAim = BoxAim:AddToggle("AimbotEnabled", { Text = "Aimbot", Default = false })
-    TogAim:AddKeyPicker("AimbotKey", { Default = "Q", Mode = "Hold", Modes = { "Toggle", "Hold" } })
-    BoxAim:AddCheckbox("SilentCheck", { Text = "Silent Aim", Default = false })
-    BoxAim:AddSlider("AimFOV", { Text = "FOV", Min = 30, Max = 180, Default = 90, Precision = 0 })
-    BoxAim:AddSlider("Smoothness", { Text = "Smoothness", Min = 0.1, Max = 1.0, Default = 0.35, Step = 0.05, Precision = 2 })
-    BoxAim:AddKeybind("PanicKey", { Text = "Panic Key", Default = "End", Mode = "Toggle" })
-
-    local BoxVisuals = TabCombat:AddRightGroupbox("Visuals & Filters")
-    BoxVisuals:AddDropdown("TargetPart", {
-        Text = "Target Part",
-        Values = { "Head", "Torso", "HumanoidRootPart" },
-        Default = "Head",
-        Search = true,
-    })
-    BoxVisuals:AddDropdown("EspFilters", {
-        Text = "Filters",
+    MainRight:AddDropdown("MultiDropdown", {
         Values = { "Box", "Tracer", "Name", "Distance" },
+        Default = 1,
         Multi = true,
-        AllowNone = true,
+        Text = "ESP Layers",
     })
-    BoxVisuals:AddColorPicker("EspColor", {
-        Title = "Highlight Color",
-        Default = Color3.fromRGB(125, 85, 255),
-        Transparency = 0,
-    })
-    BoxVisuals:AddInput("CustomTag", {
-        Text = "Tag Label",
-        Default = "Enemy",
-        Placeholder = "Enter label...",
+
+    MainRight:AddInput("TagInput", {
+        Default = "Onyx",
+        Text = "Custom Label",
+        Placeholder = "Type here...",
         Finished = true,
     })
 
-    -- ========================================================================
-    -- 3. SETTINGS TAB (Onyx 18 Themes + Rainbow, Keybinds, Configs)
-    -- ========================================================================
+    local VisLeft = Tabs.Visuals:AddLeftGroupbox("Colors", "palette")
+    VisLeft:AddLabel("Box Color"):AddColorPicker("BoxColor", {
+        Default = Color3.fromRGB(255, 255, 255),
+        Title = "Box Color",
+        Transparency = 0,
+    })
+    VisLeft:AddLabel("Panic Key"):AddKeyPicker("PanicKey", {
+        Default = "End",
+        Mode = "Toggle",
+        Text = "Panic Key",
+    })
+
     Lib:SetupSettingsTab(Window)
 
     return Window

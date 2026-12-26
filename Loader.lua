@@ -1,48 +1,66 @@
--- Library/Onyx/Loader.lua
--- Fast single-request entry point for Onyx Drawing UI Library.
-
 local Loader = {}
+
 Loader.Repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
+Loader.CoreModules = {}
 
 _G.Onyx = _G.Onyx or {}
 
-function Loader:Load()
-    if _G.Onyx.Library then
-        return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
+local function loadModule(path)
+    local loaded = _G.Onyx[path]
+    if type(loaded) == "table" then
+        return loaded
     end
 
-    local url = Loader.Repo .. "Library.lua"
-    local source = game:HttpGet(url)
-    assert(type(source) == "string" and source ~= "", "Loader.lua failed to download Library.lua from " .. url .. "!")
+    local source = game:HttpGet(Loader.Repo .. path)
+    assert(type(source) == "string" and source ~= "", "Loader.lua failed to download " .. path .. "!")
 
-    local chunk = assert(loadstring(source, "=Library.lua"), "Loader.lua failed to compile Library.lua!")
-    chunk()
+    local chunk = assert(loadstring(source), "Loader.lua failed to compile " .. path .. "!")
+    local module = chunk()
 
-    local lib = _G.Onyx.Library
-    assert(type(lib) == "table", "Loader.lua: Library instance not found after executing Library.lua!")
-    return lib, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
+    if type(module) ~= "table" then
+        module = _G.Onyx[path]
+    end
+    assert(type(module) == "table", "Loader.lua received no module from " .. path .. "!")
+    _G.Onyx[path] = module
+    return module
+end
+
+function Loader:Load()
+    local library = loadModule("Library.lua")
+    local thememanager = loadModule("addons/ThemeManager.lua")
+    local savemanager = loadModule("addons/SaveManager.lua")
+    local essentialsmanager = loadModule("addons/EssentialsManager.lua")
+
+    library.ThemeManager = thememanager
+    library.SaveManager = savemanager
+    library.EssentialsManager = essentialsmanager
+
+    _G.Onyx["Library.lua"] = library
+    _G.Onyx["addons/ThemeManager.lua"] = thememanager
+    _G.Onyx["addons/SaveManager.lua"] = savemanager
+    _G.Onyx["addons/EssentialsManager.lua"] = essentialsmanager
+
+    _G.Onyx.Library = library
+    _G.Onyx.ThemeManager = thememanager
+    _G.Onyx.SaveManager = savemanager
+    _G.Onyx.EssentialsManager = essentialsmanager
+    _G.Onyx.Options = library.Options
+    _G.Onyx.Toggles = library.Toggles
+
+    return library, thememanager, savemanager, essentialsmanager
 end
 
 _G.Onyx["Loader.lua"] = Loader
-_G.Onyx.Loader = Loader
 _G.Onyx.Get = function()
-    if not _G.Onyx.Library then
-        Loader:Load()
-    end
-    return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
+    return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager, _G.Onyx.EssentialsManager
 end
 
 setmetatable(_G.Onyx, {
     __call = function()
-        if not _G.Onyx.Library then
-            Loader:Load()
-        end
-        return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
+        return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager, _G.Onyx.EssentialsManager
     end,
 })
 
-if game and game.HttpGet then
-    Loader:Load()
-end
+Loader:Load()
 
 return _G.Onyx
