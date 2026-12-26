@@ -1981,6 +1981,10 @@ function Onyx:CreateWindow(options)
         _profileAvatarData = nil,
         _startTime = os.clock(),
         _cornerRadius = tonumber(options.CornerRadius) or Onyx.CornerRadius or 4,
+        Snapping = options.Snapping == true,
+        SnapDistance = tonumber(options.SnapDistance) or 16,
+        SnapMargin = tonumber(options.SnapMargin) or 8,
+        SnapAvoidCoreGui = options.SnapAvoidCoreGui == true,
         IconUrl = imageUrl(options.IconUrl or options.Icon or options.LogoUrl),
         IconData = options.IconData,
         IconReady = options.IconData ~= nil,
@@ -5932,7 +5936,23 @@ function Onyx:CreateWindow(options)
             self:_claimInteraction("WindowDrag")
         end
         if self.DragOffset and self.Mouse1Held then
-            local nx, ny = self:_clampToViewport(mouse.X - self.DragOffset.X, mouse.Y - self.DragOffset.Y, w, h, 8, true)
+            local margin = self.SnapMargin or 8
+            local nx, ny = self:_clampToViewport(mouse.X - self.DragOffset.X, mouse.Y - self.DragOffset.Y, w, h, margin, true)
+            if self.Snapping == true then
+                local cam = workspace and workspace.CurrentCamera
+                local vp = cam and cam.ViewportSize
+                if vp and vp.X > 0 and vp.Y > 0 then
+                    local snap = math.max(0, tonumber(self.SnapDistance) or 16)
+                    local minX = margin
+                    local maxX = math.max(minX, vp.X - w - margin)
+                    local minY = self.SnapAvoidCoreGui and math.max(36, margin) or margin
+                    local maxY = math.max(minY, vp.Y - h - margin)
+                    if math.abs(nx - minX) <= snap then nx = minX
+                    elseif math.abs(nx - maxX) <= snap then nx = maxX end
+                    if math.abs(ny - minY) <= snap then ny = minY
+                    elseif math.abs(ny - maxY) <= snap then ny = maxY end
+                end
+            end
             self.Position = Vector2.new(nx, ny)
             x, y = nx, ny
         elseif self.DragOffset then
@@ -6007,16 +6027,36 @@ function Onyx:CreateWindow(options)
             4
         )
         local tabEntryH = math.floor(40 * scale)
+        local subTabEntryH = math.floor(30 * scale)
         local hasProfile = type(self.Profile) == "table" and self.Profile.Enabled == true
         local maxTabBottom = y + h - bottomH - (hasProfile and math.floor(52 * scale) or 0)
         local tabY = y + topH
         for _, tab in ipairs(self.Tabs) do
             if tabY + tabEntryH > maxTabBottom then break end
             if self:_click(x, tabY, sidebarW, tabEntryH) then
-                self.ActiveTab = tab
-                self:_closeFloating()
+                if tab.HasSubTabs and #tab.SubTabs > 0 then
+                    local childActive = (self.ActiveTab == tab) or (self.ActiveTab and self.ActiveTab.ParentTab == tab)
+                    if childActive then
+                        tab.SubTabExpanded = not tab.SubTabExpanded
+                    else
+                        tab.SubTabExpanded = true
+                        local target = tab.ActiveSubTab or tab.SubTabs[1]
+                        target:Select()
+                    end
+                else
+                    tab:Select()
+                end
             end
             tabY = tabY + tabEntryH
+            if tab.HasSubTabs and tab.SubTabExpanded ~= false and not self.Compact then
+                for _, sub in ipairs(tab.SubTabs) do
+                    if tabY + subTabEntryH > maxTabBottom then break end
+                    if self:_click(x, tabY, sidebarW, subTabEntryH) then
+                        sub:Select()
+                    end
+                    tabY = tabY + subTabEntryH
+                end
+            end
         end
         local chromeZ = 88
         self:_square(x, y, w, topH, Theme.Topbar, true, 1, windowCorner, chromeZ)
@@ -6148,7 +6188,7 @@ function Onyx:CreateWindow(options)
         local chromeTabY = y + topH
         for _, tab in ipairs(self.Tabs) do
             if chromeTabY + tabEntryH > maxTabBottom then break end
-            local active = tab == self.ActiveTab
+            local active = (tab == self.ActiveTab) or (tab.HasSubTabs and self.ActiveTab and self.ActiveTab.ParentTab == tab)
             local over = self:_hover(x, chromeTabY, sidebarW, tabEntryH, tab)
             local sidebarBg = self:_animOrSnap(
                 tab,
@@ -6172,6 +6212,10 @@ function Onyx:CreateWindow(options)
                 end
             else
                 local tabNameMaxW = sidebarW - math.floor(48 * scale)
+                if tab.HasSubTabs and #tab.SubTabs > 0 then
+                    self:_drawIcon(tab.SubTabExpanded ~= false and "chevron-up" or "chevron-down", x + sidebarW - math.floor(14 * scale), iconY, math.floor(12 * scale), active, chromeZ + 4, tabOpacity)
+                    tabNameMaxW = tabNameMaxW - math.floor(18 * scale)
+                end
                 if tab.Badge and tab.Badge ~= "" then
                     local bText = tostring(tab.Badge)
                     local bTextW = TextManager:Measure(bText, 11, Theme.Font, scale)
@@ -6199,6 +6243,34 @@ function Onyx:CreateWindow(options)
                 )
             end
             chromeTabY = chromeTabY + tabEntryH
+            if tab.HasSubTabs and tab.SubTabExpanded ~= false and not self.Compact then
+                for _, sub in ipairs(tab.SubTabs) do
+                    if chromeTabY + subTabEntryH > maxTabBottom then break end
+                    local subActive = (sub == self.ActiveTab)
+                    local subOver = self:_hover(x, chromeTabY, sidebarW, subTabEntryH, sub)
+                    if subActive then
+                        self:_square(x, chromeTabY, sidebarW, subTabEntryH, Theme.Surface, true, 0.75, 0, chromeZ + 2)
+                        self:_square(x + math.floor(14 * scale), chromeTabY + math.floor(6 * scale), 2, subTabEntryH - math.floor(12 * scale), Theme.Accent, true, 1, 1, chromeZ + 4)
+                    end
+                    local subIconX = x + math.floor(28 * scale)
+                    local subIconY = chromeTabY + math.floor(subTabEntryH / 2)
+                    local subOpacity = subActive and 1.0 or (subOver and 0.75 or 0.5)
+                    local subColor = (subActive or subOver) and Theme.Text or Theme.Muted
+                    self:_drawIcon(sub.Icon or sub.Name, subIconX, subIconY, math.floor(13 * scale), subActive, chromeZ + 4, subOpacity)
+                    self:_text(
+                        fitTextToWidth(sub.Name, sidebarW - math.floor(54 * scale), 13, Theme.Font),
+                        x + math.floor(42 * scale),
+                        chromeTabY + math.floor(8 * scale),
+                        subColor,
+                        13,
+                        Drawing.Fonts.Monospace,
+                        false,
+                        true,
+                        chromeZ + 5
+                    )
+                    chromeTabY = chromeTabY + subTabEntryH
+                end
+            end
         end
         self:_renderProfileCard(x, y, h, sidebarW, bottomH, scale, chromeZ)
         if self.ActiveTab then
@@ -6369,6 +6441,18 @@ function Onyx:CreateWindow(options)
         self.Profile = profileConfig
         if profileConfig.Enabled ~= true then
             self._profilePopoverOpen = false
+        end
+    end
+    function Window:SetSnapping(enabled, distance, margin, avoidCoreGui)
+        self.Snapping = enabled == true
+        if distance ~= nil then
+            self.SnapDistance = math.max(0, tonumber(distance) or 16)
+        end
+        if margin ~= nil then
+            self.SnapMargin = math.max(0, tonumber(margin) or 8)
+        end
+        if avoidCoreGui ~= nil then
+            self.SnapAvoidCoreGui = avoidCoreGui == true
         end
     end
     function Window:GetSidebarWidth()
@@ -6600,11 +6684,12 @@ function Onyx:CreateWindow(options)
     end
     Window.Unload = Window.Destroy
 
-    function Window:AddTab(name, icon, config)
+    function Window:_createTabObject(name, icon, config, parentTab)
         local tabName = name
         local tabIcon = icon
         local tabBadge = nil
         local tabBadgeColor = nil
+        local hasSubTabs = false
         if type(name) == "table" then
             config = name
             tabName = name.Name or name.Title or name.Text
@@ -6616,16 +6701,52 @@ function Onyx:CreateWindow(options)
         if type(config) == "table" then
             tabBadge = config.Badge or config.Tag
             tabBadgeColor = config.BadgeColor or config.TagColor
+            hasSubTabs = config.SubTabs == true
         end
-        local Tab = { Name = tabName or "Tab", Icon = tabIcon, Badge = tabBadge, BadgeColor = tabBadgeColor, Sections = {}, _Window = self }
+        local Tab = {
+            Name = tabName or "Tab",
+            Icon = tabIcon,
+            Badge = tabBadge,
+            BadgeColor = tabBadgeColor,
+            Sections = {},
+            HasSubTabs = hasSubTabs and (parentTab == nil),
+            SubTabs = {},
+            ActiveSubTab = nil,
+            SubTabExpanded = true,
+            IsSubTab = parentTab ~= nil,
+            ParentTab = parentTab,
+            _Window = self,
+        }
 
-        if not self.ActiveTab then
-            self.ActiveTab = Tab
+        if parentTab then
+            parentTab.SubTabs[#parentTab.SubTabs + 1] = Tab
+            if not parentTab.ActiveSubTab then
+                parentTab.ActiveSubTab = Tab
+            end
+            if self.ActiveTab == parentTab then
+                self.ActiveTab = Tab
+            end
+        else
+            if not self.ActiveTab then
+                self.ActiveTab = Tab
+            end
+            self.Tabs[#self.Tabs + 1] = Tab
         end
-        self.Tabs[#self.Tabs + 1] = Tab
+
         function Tab:Select()
+            if self.ParentTab then
+                self.ParentTab.ActiveSubTab = self
+                self.ParentTab.SubTabExpanded = true
+            end
             self._Window.ActiveTab = self
             self._Window:_closeFloating()
+        end
+        Tab.Show = Tab.Select
+
+        function Tab:AddSubTab(subName, subIcon, subDesc, subOrder)
+            assert(self.HasSubTabs, string.format("Tab '%s' was not created with SubTabs = true!", tostring(self.Name)))
+            local subCfg = type(subName) == "table" and subName or { Name = subName, Icon = subIcon, Description = subDesc, Order = subOrder }
+            return self._Window:_createTabObject(subCfg, nil, nil, self)
         end
 
         function Tab:AddSection(sectionName, side, icon, config)
@@ -7446,6 +7567,10 @@ function Onyx:CreateWindow(options)
         return Tab
     end
 
+    function Window:AddTab(name, icon, config)
+        return self:_createTabObject(name, icon, config, nil)
+    end
+
     function Window:SelectTab(nameOrTab)
         if type(nameOrTab) == "string" then
             for _, tab in ipairs(self.Tabs) do
@@ -7481,7 +7606,8 @@ function Onyx:CreateWindow(options)
         while Window.Running and not Window.Destroyed do
             local idleTime = tick() - Window._lastActivity
             local hasNotifs = Window.Notifications and #Window.Notifications > 0
-            local sleepTime = (hasNotifs or idleTime <= 0.3) and 0.016 or (idleTime > 1.0 and 0.05 or 0.033)
+            local busy = hasNotifs or Window.DragOffset or Window.ResizeOffset or Window.SearchFocused or Window.TextTarget or Window.ListeningWidget or (idleTime <= 0.3)
+            local sleepTime = busy and 0.016 or (idleTime > 2.0 and 0.066 or (idleTime > 1.0 and 0.05 or 0.033))
             task.wait(sleepTime)
             if not Window.Running or Window.Destroyed then break end
             Window:_updateInput()

@@ -10,7 +10,6 @@ local EssentialsManager = {
 		DPIScale = "100%",
 		MenuKeybind = 0x70,
 		CornerRadius = 4,
-		UITransparency = 100,
 	},
 }
 
@@ -119,7 +118,7 @@ function EssentialsManager:BuildSection(tab)
 	})
 
 	MenuGroup:AddDropdown("DPIDropdown", {
-		Values = { "50%", "75%", "100%", "125%", "150%", "175%", "200%", "225%", "250%" },
+		Values = { "50%", "75%", "100%", "125%", "150%", "175%", "200%" },
 		Default = s.DPIScale or "100%",
 		Text = "DPI Scale",
 		Callback = function(Value)
@@ -133,9 +132,9 @@ function EssentialsManager:BuildSection(tab)
 	})
 
 	MenuGroup:AddSlider("UICornerSlider", {
-		Text = "Corner radius",
+		Text = "Corner Radius",
 		Min = 0,
-		Max = 12,
+		Max = 20,
 		Default = tonumber(s.CornerRadius) or 4,
 		Rounding = 0,
 		HideMax = true,
@@ -145,23 +144,6 @@ function EssentialsManager:BuildSection(tab)
 				Library.ActiveWindow:SetCornerRadius(Value)
 			end
 			Library.CornerRadius = Value
-			self:AutoSave()
-		end,
-	})
-
-	MenuGroup:AddSlider("UITransparencySlider", {
-		Text = "UI transparency",
-		Min = 10,
-		Max = 100,
-		Default = tonumber(s.UITransparency) or 100,
-		Suffix = "%",
-		Rounding = 0,
-		HideMax = true,
-		Callback = function(Value)
-			s.UITransparency = Value
-			if Library.ActiveWindow then
-				Library.ActiveWindow:SetTransparency(Value / 100)
-			end
 			self:AutoSave()
 		end,
 	})
@@ -194,7 +176,6 @@ function EssentialsManager:BuildSection(tab)
 		if s.NotificationSide then Library:SetNotifySide(s.NotificationSide) end
 		if s.MenuKeybind then Library.ActiveWindow.MenuKey = s.MenuKeybind end
 		if s.CornerRadius then Library.ActiveWindow:SetCornerRadius(s.CornerRadius) end
-		if s.UITransparency then Library.ActiveWindow:SetTransparency(s.UITransparency / 100) end
 		if s.DPIScale then
 			local pct = tonumber(tostring(s.DPIScale):match("%d+")) or 100
 			Library.ActiveWindow:SetDPIScale(pct)

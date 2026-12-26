@@ -2,7 +2,6 @@ local repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 
 local Library, ThemeManager, SaveManager, EssentialsManager
 if not _G.__ONYX_NO_AUTO_EXAMPLE and game and game.HttpGet then
-    _G.Onyx = nil
     loadstring(game:HttpGet(repo .. "Loader.lua"))()
     Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
 elseif _G.Onyx and _G.Onyx.Library then
@@ -13,14 +12,14 @@ local function BuildShowcase(customLib)
     local Lib = customLib or Library
     assert(Lib, "Onyx library instance could not be loaded!")
 
-    local Options = Lib.Options
-    local Toggles = Lib.Toggles
-
     local Window = Lib:CreateWindow({
         Title = "Onyx",
         Footer = "Onyx Showcase",
         NotifySide = "Right",
         ShowSearch = true,
+        Snapping = true,
+        SnapDistance = 16,
+        SnapMargin = 8,
         Profile = {
             Enabled = true,
             Tag = { Text = "Onyx", Color = Color3.fromRGB(125, 85, 255) },
@@ -39,9 +38,11 @@ local function BuildShowcase(customLib)
 
     local Tabs = {
         Main = Window:AddTab("Main", "user"),
+        Combat = Window:AddTab({ Name = "Combat", Icon = "crosshair", SubTabs = true }),
         Visuals = Window:AddTab("Visuals", "eye"),
     }
 
+    -- Main Tab (Controls, Addons, DependencyBox, Tabbox, Dropdowns, Inputs)
     local MainLeft = Tabs.Main:AddLeftGroupbox("Controls", "layout-grid")
     local MainRight = Tabs.Main:AddRightGroupbox("Dropdowns & Inputs", "list")
 
@@ -49,9 +50,6 @@ local function BuildShowcase(customLib)
         Text = "Auto Aim",
         Default = true,
         Tooltip = "Toggle aim assist",
-        Callback = function(value)
-            print("MyToggle:", value)
-        end,
     })
         :AddKeyPicker("AimKey", {
             Default = "Q",
@@ -70,7 +68,8 @@ local function BuildShowcase(customLib)
         Default = false,
     })
 
-    MainLeft:AddSlider("MySlider", {
+    local DepBox = MainLeft:AddDependencyBox()
+    DepBox:AddSlider("MySlider", {
         Text = "FOV Radius",
         Default = 90,
         Min = 10,
@@ -78,6 +77,7 @@ local function BuildShowcase(customLib)
         Rounding = 0,
         Suffix = "px",
     })
+    DepBox:SetupDependencies({ { Lib.Toggles.MyToggle, true } })
 
     MainLeft:AddDivider()
     MainLeft:AddLabel("Status: Ready")
@@ -123,6 +123,19 @@ local function BuildShowcase(customLib)
         Finished = true,
     })
 
+    local RightTabbox = Tabs.Main:AddRightTabbox()
+    local Tb1 = RightTabbox:AddTab("General")
+    local Tb2 = RightTabbox:AddTab("Advanced")
+    Tb1:AddToggle("TbToggle1", { Text = "Fast Mode", Default = true })
+    Tb2:AddSlider("TbSlider1", { Text = "Smooth", Default = 5, Min = 1, Max = 20, Rounding = 0 })
+
+    -- Combat SubTabs
+    local SubAim = Tabs.Combat:AddSubTab("Aimbot", "target")
+    local SubTrig = Tabs.Combat:AddSubTab("Trigger", "zap")
+    SubAim:AddLeftGroupbox("Targeting", "crosshair"):AddToggle("SubAimToggle", { Text = "Lock Target", Default = false })
+    SubTrig:AddLeftGroupbox("Triggerbot", "zap"):AddSlider("TriggerDelay", { Text = "Delay", Default = 40, Min = 0, Max = 250, Rounding = 0, Suffix = "ms" })
+
+    -- Visuals Tab
     local VisLeft = Tabs.Visuals:AddLeftGroupbox("Colors", "palette")
     VisLeft:AddLabel("Box Color"):AddColorPicker("BoxColor", {
         Default = Color3.fromRGB(255, 255, 255),

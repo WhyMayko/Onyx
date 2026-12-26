@@ -1,16 +1,10 @@
 local Loader = {}
 
 Loader.Repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
-Loader.CoreModules = {}
 
 _G.Onyx = _G.Onyx or {}
 
 local function loadModule(path)
-    local loaded = _G.Onyx[path]
-    if type(loaded) == "table" then
-        return loaded
-    end
-
     local source = game:HttpGet(Loader.Repo .. path)
     assert(type(source) == "string" and source ~= "", "Loader.lua failed to download " .. path .. "!")
 
@@ -26,6 +20,11 @@ local function loadModule(path)
 end
 
 function Loader:Load()
+    if _G.OnyxActiveWindow and type(_G.OnyxActiveWindow.Destroy) == "function" then
+        _G.OnyxActiveWindow:Destroy()
+        _G.OnyxActiveWindow = nil
+    end
+
     local library = loadModule("Library.lua")
     local thememanager = loadModule("addons/ThemeManager.lua")
     local savemanager = loadModule("addons/SaveManager.lua")
