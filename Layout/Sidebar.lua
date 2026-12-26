@@ -203,17 +203,16 @@ function Sidebar:_initDivider()
     local div = pool:Get("Square")
     local winPos = self.Window and self.Window.Position or Vector2.new(0, 0)
     local winSize = self.Window and self.Window.Size or Vector2.new(620, 440)
-    local topH = self.Window and self.Window.HeaderHeight or 44
     local divX = winPos.X + self.Width
-    local divY = winPos.Y + topH
-    local divH = math.max(0, winSize.Y - topH - 1)
+    local divY = winPos.Y
+    local divH = math.max(0, winSize.Y - 1)
     local divCol = ThemeModule.Get("Sidebar.Divider")
 
     div.Position = Vector2.new(divX, divY)
     div.Size = Vector2.new(1, divH)
     div.Color = divCol
     div.Filled = true
-    div.ZIndex = index(3)
+    div.ZIndex = index(4)
     div.Visible = true
     self.Divider = div
 
@@ -222,7 +221,25 @@ function Sidebar:_initDivider()
     end
 end
 
-function Sidebar:RefreshSearchDisplay() end
+function Sidebar:RefreshSearchDisplay()
+    local win = self.Window
+    if not win or not win.SearchText then return end
+    local t = win.ThemeTokens
+    if #self.SearchQuery > 0 then
+        local caret = (self.SearchFocused and math.floor(os.clock() * 2) % 2 == 0) and "|" or ""
+        win.SearchText.Text = self.SearchQuery .. caret
+        win.SearchText.Color = ThemeModule.Resolve(t, str_title)
+    elseif self.SearchFocused then
+        win.SearchText.Text = (math.floor(os.clock() * 2) % 2 == 0) and "|" or ""
+        win.SearchText.Color = ThemeModule.Resolve(t, str_title)
+    else
+        win.SearchText.Text = "Search"
+        win.SearchText.Color = ThemeModule.Resolve(t, str_muted)
+    end
+    if win.SearchBorder then
+        win.SearchBorder.Color = ThemeModule.Resolve(t, self.SearchFocused and "Accent.Blue" or "Card.Border")
+    end
+end
 
 local function tab_matches_query(tab, q)
     if tostring(tab.Title or ""):lower():find(q, 1, true) then
@@ -389,10 +406,9 @@ end
 
 function Sidebar:SetPosition(pos)
     local winPos = pos or (self.Window and self.Window.Position) or Vector2.new(0, 0)
-    local topH = self.Window and self.Window.HeaderHeight or 44
 
     if self.Divider then
-        self.Divider.Position = Vector2.new(winPos.X + self.Width, winPos.Y + topH)
+        self.Divider.Position = Vector2.new(winPos.X + self.Width, winPos.Y)
     end
 
     self:RecalculateLayout()
@@ -401,8 +417,7 @@ end
 
 function Sidebar:SetSize(size)
     local winSize = self.Window and self.Window.Size or Vector2.new(620, 440)
-    local topH = self.Window and self.Window.HeaderHeight or 44
-    local divH = math.max(0, winSize.Y - topH - 1)
+    local divH = math.max(0, winSize.Y - 1)
 
     if self.Divider then
         self.Divider.Size = Vector2.new(1, divH)

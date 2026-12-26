@@ -78,8 +78,8 @@ function Window.new(config)
 
     local self = setmetatable({
         Env = env,
-        Title = tostring(config.Title),
-        Subtitle = config.Subtitle or (config.Author and tostring(config.Author)) or "BreezeUI",
+        Title = "GalaxHub",
+        Subtitle = "",
         Folder = config.Folder,
         Icon = config.Icon,
         Position = initialPos,
@@ -442,11 +442,19 @@ function Window:_createChrome()
         if self.CloseBtnIcon and png then self.CloseBtnIcon.Data = png end
     end)
 
-    -- 5. Optional Brand Logo (only shown when config.Icon is explicitly provided)
+    -- 5. Optional Brand Logo + Centered "GalaxHub" Title inside SidebarWidth Header Zone
     local showLogo = self.Icon ~= nil and self.Icon ~= "" and self.Icon ~= false
+    local iconW = showLogo and 18 or 0
+    local iconGap = showLogo and 6 or 0
+    local titleMaxW = math.max(40, self.SidebarWidth - 20 - iconW - iconGap)
+    local fitTitle = MetricsModule.Fit(tostring(self.Title), titleMaxW, 14)
+    local titleW = MetricsModule.Measure(fitTitle, 14)
+    local totalHeaderW = iconW + iconGap + titleW
+    local headerStartX = math.max(10, math.floor((self.SidebarWidth - totalHeaderW) * 0.5))
+
     local logo = pool:Get("Image")
-    logo.Position = Vector2.new(px + 14, py + 14)
-    logo.Size = Vector2.new(16, 16)
+    logo.Position = Vector2.new(px + headerStartX, py + math.floor((self.HeaderHeight - 18) * 0.5))
+    logo.Size = Vector2.new(18, 18)
     logo.Transparency = 1.0
     logo.ZIndex = index(4)
     logo.Visible = showLogo
@@ -462,18 +470,13 @@ function Window:_createChrome()
         end)
     end
 
-    -- 6. Window Title (Obsidian left-aligned title + subtitle)
-    local titleOffset = showLogo and 36 or 14
+    -- 6. Window Title ("GalaxHub", compact without Welcome subtitle)
+    local titleOffset = headerStartX + iconW + iconGap
     local titleText = pool:Get("Text")
-    local maxTitleW = math.max(80, sx - 160)
-    local fullTitle = (self.Subtitle and self.Subtitle ~= "" and self.Subtitle ~= "BreezeUI")
-        and (self.Title .. "  |  " .. self.Subtitle)
-        or tostring(self.Title)
-    local fitTitle = MetricsModule.Fit(fullTitle, maxTitleW, 13)
-    titleText.Position = Vector2.new(px + titleOffset, py + 15)
+    titleText.Position = Vector2.new(px + titleOffset, py + math.floor((self.HeaderHeight - 14) * 0.5))
     titleText.Text = fitTitle
     titleText.Color = textCol
-    titleText.Size = 13
+    titleText.Size = 14
     titleText.Font = fontUI
     titleText.Outline = false
     titleText.ZIndex = index(4)
@@ -481,8 +484,61 @@ function Window:_createChrome()
     self.TitleText = titleText
     self.HeaderText = titleText
     self.TitleOffset = titleOffset
-    self.TitleEndOffset = titleOffset + MetricsModule.Measure(fitTitle, 13)
+    self.TitleEndOffset = titleOffset + titleW
     self:_register(titleText)
+
+    -- 6b. Obsidian Topbar Search Box (between Sidebar divider and Minimize/Close buttons)
+    local searchX = px + self.SidebarWidth + 8
+    local searchY = py + 8
+    local searchW = math.max(60, sx - self.SidebarWidth - 74)
+    local searchH = self.HeaderHeight - 16
+
+    local sBox = pool:Get("Square")
+    sBox.Position = Vector2.new(searchX, searchY)
+    sBox.Size = Vector2.new(searchW, searchH)
+    sBox.Color = ThemeModule.Resolve(self.ThemeTokens, "Card.Background")
+    sBox.Filled = true
+    sBox.Corner = 4
+    sBox.ZIndex = index(4)
+    sBox.Visible = true
+    self.SearchBox = sBox
+    self:_register(sBox)
+
+    local sBorder = pool:Get("Square")
+    sBorder.Position = Vector2.new(searchX, searchY)
+    sBorder.Size = Vector2.new(searchW, searchH)
+    sBorder.Color = ThemeModule.Resolve(self.ThemeTokens, "Card.Border")
+    sBorder.Filled = false
+    sBorder.Thickness = 1
+    sBorder.Corner = 4
+    sBorder.ZIndex = index(5)
+    sBorder.Visible = true
+    self.SearchBorder = sBorder
+    self:_register(sBorder)
+
+    local sIco = pool:Get("Image")
+    sIco.Position = Vector2.new(searchX + 9, searchY + math.floor((searchH - 13) * 0.5))
+    sIco.Size = Vector2.new(13, 13)
+    sIco.Transparency = 0.65
+    sIco.ZIndex = index(6)
+    sIco.Visible = true
+    self.SearchIcon = sIco
+    self:_register(sIco)
+    IconsModule.Get("search", function(png)
+        if self.SearchIcon and png then self.SearchIcon.Data = png end
+    end)
+
+    local sTxt = pool:Get("Text")
+    sTxt.Position = Vector2.new(searchX + 28, searchY + math.floor((searchH - 12) * 0.5))
+    sTxt.Text = "Search"
+    sTxt.Font = fontUI
+    sTxt.Outline = false
+    sTxt.Size = 12
+    sTxt.Color = ThemeModule.Resolve(self.ThemeTokens, str_txt_muted)
+    sTxt.ZIndex = index(6)
+    sTxt.Visible = true
+    self.SearchText = sTxt
+    self:_register(sTxt)
 
     -- 7. Bottom Drag Pill (Crisp 168x12 anti-aliased PNG matching WindUI BottomDragFrame)
     local pill = pool:Get("Image")
@@ -670,8 +726,20 @@ function Window:SetPosition(newPos)
     if self.CloseBtn then self.CloseBtn.Position = Vector2.new(px + sx - 32, py + 11) end
     if self.CloseBtnBorder then self.CloseBtnBorder.Position = Vector2.new(px + sx - 32, py + 11) end
     if self.CloseBtnIcon then self.CloseBtnIcon.Position = Vector2.new(px + sx - 27, py + 16) end
-    if self.HeaderIcon then self.HeaderIcon.Position = Vector2.new(px + 14, py + 14) end
-    if self.TitleText then self.TitleText.Position = Vector2.new(px + (self.TitleOffset or 14), py + 15) end
+    if self.HeaderIcon then
+        local iconOff = math.max(10, (self.TitleOffset or 14) - 24)
+        self.HeaderIcon.Position = Vector2.new(px + iconOff, py + math.floor((self.HeaderHeight - 18) * 0.5))
+    end
+    if self.TitleText then
+        self.TitleText.Position = Vector2.new(px + (self.TitleOffset or 14), py + math.floor((self.HeaderHeight - 14) * 0.5))
+    end
+    local searchX = px + self.SidebarWidth + 8
+    local searchY = py + 8
+    local searchH = self.HeaderHeight - 16
+    if self.SearchBox then self.SearchBox.Position = Vector2.new(searchX, searchY) end
+    if self.SearchBorder then self.SearchBorder.Position = Vector2.new(searchX, searchY) end
+    if self.SearchIcon then self.SearchIcon.Position = Vector2.new(searchX + 9, searchY + math.floor((searchH - 13) * 0.5)) end
+    if self.SearchText then self.SearchText.Position = Vector2.new(searchX + 28, searchY + math.floor((searchH - 12) * 0.5)) end
     if self.BottomDragPill then
         self.BottomDragPill.Position = Vector2.new(px + math.floor((sx - 168) * 0.5), py + sy + 2)
     end
@@ -734,6 +802,19 @@ function Window:SetSize(newSize, ignoreMaxClamp)
     if self.CloseBtnIcon then self.CloseBtnIcon.Position = Vector2.new(px + clampedW - 27, py + 16) end
 
     self:_refreshTitleText()
+
+    local searchW = math.max(60, clampedW - self.SidebarWidth - 74)
+    local searchH = self.HeaderHeight - 16
+    if self.SearchBox then
+        self.SearchBox.Position = Vector2.new(px + self.SidebarWidth + 8, py + 8)
+        self.SearchBox.Size = Vector2.new(searchW, searchH)
+    end
+    if self.SearchBorder then
+        self.SearchBorder.Position = Vector2.new(px + self.SidebarWidth + 8, py + 8)
+        self.SearchBorder.Size = Vector2.new(searchW, searchH)
+    end
+    if self.SearchIcon then self.SearchIcon.Position = Vector2.new(px + self.SidebarWidth + 17, py + 8 + math.floor((searchH - 13) * 0.5)) end
+    if self.SearchText then self.SearchText.Position = Vector2.new(px + self.SidebarWidth + 36, py + 8 + math.floor((searchH - 12) * 0.5)) end
 
     if self.BottomDragPill then
         self.BottomDragPill.Position = Vector2.new(px + math.floor((clampedW - 168) * 0.5), py + sy + 2)
@@ -809,6 +890,10 @@ function Window:ToggleMinimize()
     if self.SidebarBg then self.SidebarBg.Visible = isShown end
     if self.TopbarDivider then self.TopbarDivider.Visible = isShown end
     if self.MainPanelBg then self.MainPanelBg.Visible = isShown end
+    if self.SearchBox then self.SearchBox.Visible = isShown end
+    if self.SearchBorder then self.SearchBorder.Visible = isShown end
+    if self.SearchIcon then self.SearchIcon.Visible = isShown end
+    if self.SearchText then self.SearchText.Visible = isShown end
     if self.BottomDragPill then self.BottomDragPill.Visible = isShown end
     if self.ResizeIcon then self.ResizeIcon.Visible = isShown and self.CanResize end
 
@@ -907,6 +992,10 @@ function Window:SetVisible(visible)
     if self.MinBtnIcon then self.MinBtnIcon.Visible = visible and not dis.Minimize end
     if self.HeaderIcon then self.HeaderIcon.Visible = visible and (self.Icon ~= nil and self.Icon ~= "" and self.Icon ~= false) end
     if self.TitleText then self.TitleText.Visible = visible end
+    if self.SearchBox then self.SearchBox.Visible = bodyVis end
+    if self.SearchBorder then self.SearchBorder.Visible = bodyVis end
+    if self.SearchIcon then self.SearchIcon.Visible = bodyVis end
+    if self.SearchText then self.SearchText.Visible = bodyVis end
     if self.BottomDragPill then self.BottomDragPill.Visible = bodyVis end
     if self.ResizeIcon then self.ResizeIcon.Visible = bodyVis and self.CanResize end
 
@@ -952,13 +1041,21 @@ end
 
 function Window:_refreshTitleText()
     if not self.TitleText then return end
-    local maxTitleW = math.max(60, self.Size.X - 160)
-    local fullTitle = (self.Subtitle and self.Subtitle ~= "" and self.Subtitle ~= "BreezeUI")
-        and (self.Title .. "  |  " .. self.Subtitle)
-        or tostring(self.Title)
-    local fitTitle = MetricsModule.Fit(fullTitle, maxTitleW, 13)
+    local showLogo = self.Icon ~= nil and self.Icon ~= "" and self.Icon ~= false
+    local iconW = showLogo and 18 or 0
+    local iconGap = showLogo and 6 or 0
+    local titleMaxW = math.max(40, self.SidebarWidth - 20 - iconW - iconGap)
+    local fitTitle = MetricsModule.Fit(tostring(self.Title), titleMaxW, 14)
+    local titleW = MetricsModule.Measure(fitTitle, 14)
+    local totalHeaderW = iconW + iconGap + titleW
+    local headerStartX = math.max(10, math.floor((self.SidebarWidth - totalHeaderW) * 0.5))
+    self.TitleOffset = headerStartX + iconW + iconGap
     self.TitleText.Text = fitTitle
-    self.TitleEndOffset = (self.TitleOffset or 14) + MetricsModule.Measure(fitTitle, 13)
+    self.TitleText.Position = Vector2.new(self.Position.X + self.TitleOffset, self.Position.Y + math.floor((self.HeaderHeight - 14) * 0.5))
+    if self.HeaderIcon then
+        self.HeaderIcon.Position = Vector2.new(self.Position.X + headerStartX, self.Position.Y + math.floor((self.HeaderHeight - 18) * 0.5))
+    end
+    self.TitleEndOffset = self.TitleOffset + titleW
     self:_syncTagPositions()
 end
 
@@ -1251,6 +1348,15 @@ function Window:UpdateTheme(newTheme, skipLayout)
     if self.MinBtnBorder then self.MinBtnBorder.Color = ctrlBorderCol end
     if self.CloseBtn then self.CloseBtn.Color = ctrlBgCol end
     if self.CloseBtnBorder then self.CloseBtnBorder.Color = ctrlBorderCol end
+    if self.SearchBox then self.SearchBox.Color = ThemeModule.Resolve(t, "Card.Background") end
+    if self.SearchBorder then
+        local focused = self.Sidebar and self.Sidebar.SearchFocused
+        self.SearchBorder.Color = ThemeModule.Resolve(t, focused and "Accent.Blue" or "Card.Border")
+    end
+    if self.SearchText then
+        local q = self.Sidebar and self.Sidebar.SearchQuery or ""
+        self.SearchText.Color = (q ~= "") and textCol or ThemeModule.Resolve(t, str_txt_muted)
+    end
     if self.VerticalDivider then
         self.VerticalDivider.Color = ThemeModule.Resolve(t, "Sidebar.Divider")
     end
@@ -1822,11 +1928,26 @@ function Window:Update(rawDt)
         self:ReleaseInteraction("WindowScroll")
     end
 
-    -- 3. Window Dragging (WindUI 1:1: Topbar OR Bottom Drag Pill; disabled in Fullscreen via DragModule:Set(false))
+    -- 3. Window Dragging & Obsidian Topbar Search
+    local sb = self.Sidebar
+    local searchX = px + self.SidebarWidth + 8
+    local searchY = py + 8
+    local searchW = math.max(60, sx - self.SidebarWidth - 74)
+    local searchH = self.HeaderHeight - 16
+    local overSearch = (not self.Minimized) and (mx >= searchX and mx <= searchX + searchW and my >= searchY and my <= searchY + searchH)
+    if m1Clicked and sb then
+        if overSearch then
+            sb:FocusSearch()
+            return
+        elseif sb.SearchFocused then
+            sb:BlurSearch()
+        end
+    end
+
     local canDragNow = (self.Draggable ~= false) and (not self.DragModule or self.DragModule.CanDraggable ~= false)
     local pillX = px + math.floor((sx - 168) * 0.5)
     local isBottomPill = canDragNow and (not self.Minimized) and mx >= pillX - 6 and mx <= pillX + 174 and my >= py + sy and my <= py + sy + 16
-    local isHeader = canDragNow and mx >= px + 8 and mx <= px + sx - 66 and my >= py and my <= py + self.HeaderHeight
+    local isHeader = canDragNow and (not overSearch) and mx >= px + 8 and mx <= px + sx - 66 and my >= py and my <= py + self.HeaderHeight
 
     if self.BottomDragPill and not self.Minimized then
         AnimationsModule.TweenProp(self.BottomDragPill, "Transparency", (isBottomPill or self.IsDragging) and 0.72 or 0.25)
