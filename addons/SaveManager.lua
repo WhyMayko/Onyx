@@ -9,6 +9,7 @@ local SaveManager = {
 local SettingsFolder = "Onyx/Settings"
 local ConfigFolder = SettingsFolder .. "/Configs"
 local DefaultConfigFile = SettingsFolder .. "/DefaultConfig.txt"
+local CommunityRepo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/community/"
 local SubFolder
 
 local HttpService = game:GetService("HttpService")
@@ -164,13 +165,14 @@ local _configurableTypes = {
 	Dropdown = true,
 	ColorPicker = true,
 	KeyPicker = true,
+	Keybind = true,
 	Input = true,
 }
 
-function SaveManager:Save(name)
+function SaveManager:Save(name, overrideData)
 	local Library = self.Library
 
-	if not Library then
+	if not Library and type(overrideData) ~= "table" then
 		return false, "library not set"
 	end
 
@@ -178,26 +180,26 @@ function SaveManager:Save(name)
 		return false, "no name"
 	end
 
-	local data = {}
+	local data = type(overrideData) == "table" and overrideData or {}
 
-	for index, option in pairs(Library.Options or {}) do
-		if option.Widget and option.Widget.isAddon then continue end
-		if self:IsAllowedIndex(index) and option.Get and _configurableTypes[option.Type] then
-			if option.Type == "KeyPicker" or option.Type == "Keybind" then
-				data[index] = { Key = option:Get(), Mode = option.Mode, Modifiers = option.Modifiers }
-			elseif option.Type == "ColorPicker" then
-				local color, trans = option:Get()
-				data[index] = { color.R, color.G, color.B, trans or 0 }
-			else
-				data[index] = { option:Get() }
+	if type(overrideData) ~= "table" then
+		for index, option in pairs(Library.Options or {}) do
+			if self:IsAllowedIndex(index) and option.Get and _configurableTypes[option.Type] then
+				if option.Type == "KeyPicker" or option.Type == "Keybind" then
+					data[index] = { Key = option:Get(), Mode = option.Mode, Modifiers = option.Modifiers }
+				elseif option.Type == "ColorPicker" then
+					local color, trans = option:Get()
+					data[index] = { color.R, color.G, color.B, trans or 0 }
+				else
+					data[index] = { option:Get() }
+				end
 			end
 		end
-	end
 
-	for index, toggle in pairs(Library.Toggles or {}) do
-		if toggle.Widget and toggle.Widget.isAddon then continue end
-		if self:IsAllowedIndex(index) and toggle.Get and _configurableTypes[toggle.Type] then
-			data[index] = { toggle:Get() }
+		for index, toggle in pairs(Library.Toggles or {}) do
+			if self:IsAllowedIndex(index) and toggle.Get and _configurableTypes[toggle.Type] then
+				data[index] = { toggle:Get() }
+			end
 		end
 	end
 
@@ -223,20 +225,38 @@ function SaveManager:Load(name)
 		return false, "not found"
 	end
 
-	for index, values in pairs(data) do
-		local object = self:IsAllowedIndex(index) and ((Library.Options or {})[index] or (Library.Toggles or {})[index])
-		if object and object.Widget and object.Widget.isAddon then continue end
+	local function applyEntry(index, values)
+		if not self:IsAllowedIndex(index) then return end
+		local object = (Library.Options or {})[index] or (Library.Toggles or {})[index]
+		if not object then return end
 
-		if object then
-			if object.Type == "ColorPicker" and object.SetValueRGB then
-				object:SetValueRGB(Color3.new(values[1], values[2], values[3]), values[4] or 0)
-			elseif object.Set then
-				if values.Key ~= nil or values[2] ~= nil or values.Modifiers ~= nil then
-					object:Set(values)
-				else
-					object:Set(values[1])
-				end
+		if object.Type == "ColorPicker" and object.SetValueRGB then
+			object:SetValueRGB(Color3.new(values[1], values[2], values[3]), values[4] or 0)
+		elseif object.Set then
+			if values.Key ~= nil or values[2] ~= nil or values.Modifiers ~= nil then
+				object:Set(values)
+			else
+				object:Set(values[1])
 			end
+		end
+	end
+
+	if self.UseLoadingOrder and type(self.LoadingOrder) == "table" then
+		local applied = {}
+		for _, index in ipairs(self.LoadingOrder) do
+			if data[index] ~= nil then
+				applyEntry(index, data[index])
+				applied[index] = true
+			end
+		end
+		for index, values in pairs(data) do
+			if not applied[index] then
+				applyEntry(index, values)
+			end
+		end
+	else
+		for index, values in pairs(data) do
+			applyEntry(index, values)
 		end
 	end
 
@@ -261,19 +281,21 @@ end
 
 function SaveManager:RefreshConfigList()
 	ensureFolder(ConfigFolder)
+	local fresh = {}
 
 	for _, path in ipairs(listfiles(ConfigFolder) or {}) do
 		local pathText = tostring(path)
 		local baseName = pathText:match("([^/\\]+)$") or pathText
 		if baseName:sub(1, 2) ~= "__" and baseName:match("%.txt$") then
-			local data = readTable(pathText)
+			local ok, data = pcall(readTable, pathText)
 			local name = baseName:gsub("%.txt$", "")
-			if data then
-				self._data[name] = data
+			if ok and data then
+				fresh[name] = data
 			end
 		end
 	end
 
+	self._data = fresh
 	local names = {}
 
 	for name in pairs(self._data) do
@@ -486,8 +508,6 @@ end
 _G.Onyx = _G.Onyx or {}
 _G.Onyx["addons/SaveManager.lua"] = SaveManager
 _G.Onyx.SaveManager = SaveManager
-
-local CommunityRepo = "https://raw.githubusercontent.com/WhyMayko/Onyx-MatchaV2/refs/heads/main/community/"
 
 _G.community = _G.community or {}
 

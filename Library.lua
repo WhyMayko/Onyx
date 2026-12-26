@@ -35,6 +35,14 @@ Onyx.DPIScale = 100
 Onyx.ShowToggleFrameInKeybinds = true
 Onyx.Font = Drawing.Fonts.Monospace
 
+local BLACK = Color3.new(0, 0, 0)
+local WHITE = Color3.new(1, 1, 1)
+local HUE_SEGMENTS = 48
+local HUE_COLORS = {}
+for i = 0, HUE_SEGMENTS - 1 do
+    HUE_COLORS[i] = Color3.fromHSV(i / HUE_SEGMENTS, 1, 1)
+end
+
 local Theme
 local Layers = {
     Window = 1000,
@@ -93,16 +101,16 @@ function TextManager:RenderInput(window, value, placeholder, x, y, width, option
     local showPlaceholder = empty and options.ShowPlaceholderWhenFocused ~= false
     local text = showPlaceholder and tostring(placeholder or "") or (empty and "" or tostring(value))
     local size = options.Size or Onyx.FontSize or 14
-    local fitted = self:Fit(text, width, size, nil, window:GetScale())
+    local scale = window:GetScale()
+    local fitted = self:Fit(text, width, size, nil, scale)
     local color = options.Disabled and options.DisabledColor or (showPlaceholder and options.PlaceholderColor or options.Color)
-        local scale = window:GetScale()
     local textWidth = self:Measure(fitted, size, nil, scale)
     local align = tostring(options.Align or options.align or "Left"):lower()
     local tx = align == "right" and x + width - textWidth - math.floor(2 * scale) or (align == "center" or align == "centre") and x + (width - textWidth) / 2 or x
     window:_text(fitted, tx, y, color, size, Drawing.Fonts.Monospace, false, options.Outline ~= false, options.ZIndex or 1)
     if options.Focused and not options.Disabled and math.floor(tick() * 2) % 2 == 0 then
         local caretX = tx + math.min(width, empty and 2 or textWidth + 2)
-        local caretH = math.floor(size * window:GetScale() + 0.5)
+        local caretH = math.floor(size * scale + 0.5)
         window:_line(caretX, y + 1, caretX, y + caretH + 1, color, 1, (options.ZIndex or 1) + 1)
     end
     return fitted
@@ -269,25 +277,62 @@ function DialogManager:Dialog(options)
 		assert(false, "DialogManager: no active window!")
 	end
 
+	local rawButtons = options.FooterButtons or options.Buttons or options.buttons or {}
+	local normalizedButtons = {}
+	if #rawButtons > 0 then
+		for index, button in ipairs(rawButtons) do
+			if type(button) == "table" then
+				normalizedButtons[#normalizedButtons + 1] = {
+					Id = button.Id or button.Index or button.Title or button.Text or tostring(index),
+					Text = button.Title or button.Text or button.Id or "OK",
+					Callback = button.Callback or button.Func,
+					Variant = button.Variant,
+					Primary = button.Primary == true,
+					Risky = button.Risky == true,
+					Disabled = button.Disabled == true,
+					Close = button.Close ~= false,
+					Order = tonumber(button.Order) or index,
+				}
+			end
+		end
+	else
+		local idx = 0
+		for key, button in pairs(rawButtons) do
+			if type(button) == "table" then
+				idx = idx + 1
+				normalizedButtons[#normalizedButtons + 1] = {
+					Id = button.Id or button.Index or tostring(key),
+					Text = button.Title or button.Text or tostring(key),
+					Callback = button.Callback or button.Func,
+					Variant = button.Variant,
+					Primary = button.Primary == true,
+					Risky = button.Risky == true,
+					Disabled = button.Disabled == true,
+					Close = button.Close ~= false,
+					Order = tonumber(button.Order) or idx,
+				}
+			end
+		end
+	end
+	if #normalizedButtons == 0 then
+		normalizedButtons = { { Id = "OK", Text = "OK", Callback = function() end, Primary = true, Order = 1 } }
+	end
+	table.sort(normalizedButtons, function(left, right)
+		return (left.Order or 0) < (right.Order or 0)
+	end)
+
 	local dialog = {
 		id = options.Index or options.Id or options.id,
 		title = options.Title or options.title or "Dialog",
 		message = options.Description or options.Message or options.message or "",
-		buttons = options.Buttons or options.buttons or {},
+		buttons = normalizedButtons,
+		_dirtySort = false,
 		width = options.Width or options.width or 320,
-		closable = options.Closable ~= false,
+		closable = options.OutsideClickDismiss ~= nil and (options.OutsideClickDismiss == true) or (options.Closable ~= false),
 		closed = false,
 		onClose = options.OnClose or options.onClose,
 		z = 200,
 	}
-
-	if #dialog.buttons == 0 then
-		dialog.buttons = { { Text = "OK", Callback = function() end, Primary = true } }
-	end
-	for index, button in ipairs(dialog.buttons) do
-		button.Id = button.Id or button.Index or button.Text or tostring(index)
-		button.Order = tonumber(button.Order) or index
-	end
 
 	win.Dialogs = win.Dialogs or {}
 	win.Dialogs[#win.Dialogs + 1] = dialog
@@ -316,7 +361,7 @@ function DialogManager:Dialog(options)
 		info = type(info) == "table" and info or { Text = tostring(info or id) }
 		local button = {
 			Id = tostring(id),
-			Text = info.Text or tostring(id),
+			Text = info.Title or info.Text or tostring(id),
 			Callback = info.Callback or info.Func,
 			Variant = info.Variant,
 			Primary = info.Primary == true,
@@ -326,6 +371,7 @@ function DialogManager:Dialog(options)
 			Order = tonumber(info.Order) or (#self.buttons + 1),
 		}
 		self.buttons[#self.buttons + 1] = button
+		self._dirtySort = true
 		return button
 	end
 
@@ -355,6 +401,7 @@ function DialogManager:Dialog(options)
 		for _, button in ipairs(self.buttons) do
 			if tostring(button.Id) == tostring(id) then
 				button.Order = order
+				self._dirtySort = true
 				return true
 			end
 		end
@@ -402,14 +449,17 @@ function DialogManager:RenderDialogs(window)
 
 	for dialogIndex, dialog in ipairs(window.Dialogs) do
 		local z = Layers.Dialog + (dialogIndex - 1) * 16
-		table.sort(dialog.buttons, function(left, right)
-			return (left.Order or 0) < (right.Order or 0)
-		end)
+		if dialog._dirtySort then
+			table.sort(dialog.buttons, function(left, right)
+				return (left.Order or 0) < (right.Order or 0)
+			end)
+			dialog._dirtySort = false
+		end
 		local dw = math.floor(dialog.width * scale)
 		local dh = math.floor(math.max(120, 80 + #dialog.buttons * 10) * scale)
 		local dx = math.floor((vp.X - dw) / 2)
 		local dy = math.floor((vp.Y - dh) / 2)
-		local backdropColor = window:_anim(dialog, "dialog.backdrop", Color3.new(0, 0, 0), 14)
+		local backdropColor = window:_anim(dialog, "dialog.backdrop", BLACK, 14)
 		local panelColor = window:_anim(dialog, "dialog.panel", window.Theme.Background, 14)
 		local panelOutline = window:_anim(dialog, "dialog.outline", window.Theme.Outline, 14)
 
@@ -439,22 +489,20 @@ function DialogManager:RenderDialogs(window)
 		local totalBtnW = 0
 
 		for i, btn in ipairs(dialog.buttons) do
-			local bw = math.max(math.floor(60 * scale), math.floor(TM:Measure(btn.Text or "OK", 14, window.Theme.Font, scale) + math.floor(24 * scale)))
+			local btnLabel = btn.Title or btn.Text or "OK"
+			local bw = math.max(math.floor(60 * scale), math.floor(TM:Measure(btnLabel, 14, window.Theme.Font, scale) + math.floor(24 * scale)))
 			btnWidths[i] = bw
 			totalBtnW = totalBtnW + bw + (i > 1 and btnGap or 0)
 		end
 
-		local btnStartX = dx + math.floor((dw - totalBtnW) / 2)
+		local bx = dx + math.floor((dw - totalBtnW) / 2)
 		if dialog == topDialog and window.Mouse1Clicked and not window:_over(dx, dy, dw, dh) then
 			if dialog.closable then dialog:Destroy() end
 			window.Mouse1Clicked = false
 		end
 		for i, btn in ipairs(dialog.buttons) do
-			local bx = btnStartX
-			for j = 1, i - 1 do
-				bx = bx + btnWidths[j] + btnGap
-			end
 			local bw = btnWidths[i]
+			local btnLabel = btn.Title or btn.Text or "OK"
 			local variant = tostring(btn.Variant or (btn.Risky and "Destructive" or (btn.Primary and "Primary" or "Secondary")))
 			local primary = variant == "Primary"
 			local destructive = variant == "Destructive"
@@ -474,7 +522,7 @@ function DialogManager:RenderDialogs(window)
 			window:_square(bx, btnY, bw, btnH, animatedButton, true, 1, 5, z + 4)
 			window:_square(bx, btnY, bw, btnH, animatedOutline, false, 1, 5, z + 5)
 			window:_text(
-				TM:Fit(btn.Text or "OK", bw - math.floor(12 * scale), 14, window.Theme.Font, scale),
+				TM:Fit(btnLabel, bw - math.floor(12 * scale), 14, window.Theme.Font, scale),
 				bx + math.floor(bw / 2), btnY + math.floor(6 * scale),
 				textColor,
 				14, Drawing.Fonts.Monospace, true, false, z + 6
@@ -490,6 +538,7 @@ function DialogManager:RenderDialogs(window)
 				end
 				window.Mouse1Clicked = false
 			end
+			bx = bx + bw + btnGap
 		end
 	end
 end
@@ -536,14 +585,25 @@ function NotificationManager:Notify(message, title, duration)
 	notif.destroy = function()
 		notif.closed = true
 	end
+	notif.Destroy = notif.destroy
 
 	notif.setTitle = function(text)
 		notif.title = text or ""
+		notif._cacheKey = nil
+	end
+	notif.ChangeTitle = function(_, text)
+		notif.setTitle(text)
 	end
 
 	notif.setMessage = function(text)
 		notif.message = text or ""
+		notif._cacheKey = nil
 	end
+	notif.ChangeDescription = function(_, text)
+		notif.setMessage(text)
+	end
+	notif._isNotification = true
+	notif.hitbox = { x = 0, y = 0, w = 0, h = 0 }
 
 	notif.onClick = function(cb)
 		notif._onClick = cb
@@ -604,45 +664,53 @@ function NotificationManager:RenderNotifications(window)
 		local fullText = notif.title and notif.title ~= "" and (notif.title .. "\n" .. notif.message)
 			or notif.message
 		local msgWidth = notifW - pad * 2
-		local lines = {}
-		local maxLines = 6
+		local cacheKey = tostring(scale) .. "\0" .. tostring(notifW) .. "\0" .. fullText
+		local lines = notif._lines
+		local widestW = notif._widestW
+		if notif._cacheKey ~= cacheKey or not lines then
+			lines = {}
+			local maxLines = 6
 
-		local function pushLine(line)
-			if #lines >= maxLines then return end
-			lines[#lines + 1] = line
-		end
+			local function pushLine(line)
+				if #lines >= maxLines then return end
+				lines[#lines + 1] = line
+			end
 
-		for rawLine in (fullText .. "\n"):gmatch("(.-)\n") do
-			if rawLine == "" then
-				pushLine("")
-			else
-				local current = ""
-				for word in rawLine:gmatch("%S+") do
-					local nextLine = current == "" and word or (current .. " " .. word)
-					if TM:Measure(nextLine, scaledTextSize, window.Theme.Font) <= msgWidth then
-						current = nextLine
-					else
-						if current ~= "" then
-							pushLine(current)
-							current = word
+			for rawLine in (fullText .. "\n"):gmatch("(.-)\n") do
+				if rawLine == "" then
+					pushLine("")
+				else
+					local current = ""
+					for word in rawLine:gmatch("%S+") do
+						local nextLine = current == "" and word or (current .. " " .. word)
+						if TM:Measure(nextLine, scaledTextSize, window.Theme.Font) <= msgWidth then
+							current = nextLine
 						else
-							pushLine(word)
-							current = ""
+							if current ~= "" then
+								pushLine(current)
+								current = word
+							else
+								pushLine(word)
+								current = ""
+							end
 						end
 					end
-				end
-				if current ~= "" and #lines < maxLines then
-					pushLine(current)
+					if current ~= "" and #lines < maxLines then
+						pushLine(current)
+					end
 				end
 			end
-		end
 
-		local widestW = 0
-		for _, line in ipairs(lines) do
-			local lw = TM:Measure(line, scaledTextSize, window.Theme.Font)
-			if lw > widestW then
-				widestW = lw
+			widestW = 0
+			for _, line in ipairs(lines) do
+				local lw = TM:Measure(line, scaledTextSize, window.Theme.Font)
+				if lw > widestW then
+					widestW = lw
+				end
 			end
+			notif._lines = lines
+			notif._widestW = widestW
+			notif._cacheKey = cacheKey
 		end
 		local currentNotifW = math.max(math.floor(60 * scale), math.min(notifW, math.floor(widestW + pad * 2 + math.floor(10 * scale))))
 		local notifH = pad * 2 + (#lines * lineH) + math.floor(7 * scale)
@@ -656,9 +724,10 @@ function NotificationManager:RenderNotifications(window)
 		local x = hiddenX + (finalX - hiddenX) * slide
 		local y = startY + stackY
 		local safeDuration = math.max(notif.duration, 0.001)
-		local remaining = clamp((notif.expires - now) / safeDuration, 0, 1)
+		local barFill = notif.progress ~= nil and clamp(notif.progress, 0, 1) or clamp((notif.expires - now) / safeDuration, 0, 1)
 
-		notif.hitbox = { x = x, y = y, w = currentNotifW, h = notifH }
+		local hb = notif.hitbox
+		hb.x, hb.y, hb.w, hb.h = x, y, currentNotifW, notifH
 		local over = window:_hover(x, y, currentNotifW, notifH, notif)
 		if over and window.Mouse1Clicked then
 			if notif._onClick then
@@ -691,8 +760,8 @@ function NotificationManager:RenderNotifications(window)
 		local barY = y + notifH - barH - math.floor(4 * scale)
 		local accentColor = notif.accent or window.Accent or window.Theme.Accent
 		window:_square(x + barPad, barY, barW, barH, window.Theme.Main, true, 0.6, 1, Layers.Notification + 2)
-		if remaining > 0 then
-			window:_square(x + barPad, barY, math.max(2, math.floor(barW * remaining + 0.5)), barH, accentColor, true, 1, 1, Layers.Notification + 4)
+		if barFill > 0 then
+			window:_square(x + barPad, barY, math.max(2, math.floor(barW * barFill + 0.5)), barH, accentColor, true, 1, 1, Layers.Notification + 4)
 		end
 		stackY = stackY + notifH + math.floor(10 * scale)
 	end
@@ -879,14 +948,7 @@ local function makeHandle(widget)
         elseif widget.type == "dropdown" then
             return widget.value
         elseif widget.type == "multidropdown" then
-            local result = {}
-
-            for _, v in ipairs(widget.options) do
-                if widget.selected[v] then
-                    result[#result + 1] = v
-                end
-            end
-            return result
+            return widget.selected
         elseif widget.type == "colorpicker" then
             return widget.value, widget.transparency
         elseif widget.type == "keybind" then
@@ -922,12 +984,26 @@ local function makeHandle(widget)
         elseif widget.type == "multidropdown" then
             widget.selected = {}
 
-            if value then
-                for _, v in ipairs(value) do
-                    widget.selected[v] = true
+            if type(value) == "table" then
+                if #value > 0 then
+                    for _, v in ipairs(value) do
+                        widget.selected[v] = true
+                    end
+                else
+                    for k, v in pairs(value) do
+                        if v == true then
+                            widget.selected[k] = true
+                        end
+                    end
                 end
+            elseif value ~= nil then
+                widget.selected[value] = true
             end
             _fire(widget, widget.selected)
+        elseif widget.type == "colorpicker" then
+            if value ~= nil then
+                handle:SetValueRGB(value, widget.transparency)
+            end
         elseif widget.type == "textbox" or widget.type == "keybox" then
             widget.value = tostring(value or "")
             _fire(widget, widget.value)
@@ -1313,7 +1389,7 @@ function Onyx:SetNotifySide(side)
 end
 function Onyx:SetDPIScale(percent)
     percent = tonumber(percent) or 100
-    percent = math.floor(clamp(percent, 50, 200) + 0.5)
+    percent = math.floor(clamp(percent, 50, 250) + 0.5)
     self.DPIScale = percent
     if self.ActiveWindow and self.ActiveWindow.SetDPIScale then
         self.ActiveWindow:SetDPIScale(percent)
@@ -1421,7 +1497,14 @@ local function dependencyVisible(widget)
     for _, dependency in ipairs(box.dependencies or {}) do
         local source = dependency[1]
         local expected = dependency[2]
-        local value = source and source.Get and source:Get() or source and source.Value
+        local value
+        if source then
+            if source.Get then
+                value = source:Get()
+            else
+                value = source.Value
+            end
+        end
         if value ~= expected then return false end
     end
     return true
@@ -1586,6 +1669,7 @@ local function isImageData(data)
 end
 
 local wrapCache = {}
+local wrapCacheCount = 0
 local function wrapTextLines(text, maxWidth, size, maxLines, font)
     text = tostring(text or "")
     if text == "" then return { "" } end
@@ -1595,6 +1679,10 @@ local function wrapTextLines(text, maxWidth, size, maxLines, font)
     local cached = wrapCache[wrapKey]
     if cached ~= nil then
         return cached
+    end
+    if wrapCacheCount >= 512 then
+        wrapCache = {}
+        wrapCacheCount = 0
     end
     local lines = {}
     local function push(line)
@@ -1638,6 +1726,7 @@ local function wrapTextLines(text, maxWidth, size, maxLines, font)
         lines[1] = ""
     end
     wrapCache[wrapKey] = lines
+    wrapCacheCount = wrapCacheCount + 1
     return lines
 end
 local function widestLineWidth(lines, size, font)
@@ -1705,10 +1794,10 @@ local function imageUrl(value)
 end
 local function parsePngDimensions(data)
     if data and type(data) == "string" and data:sub(2, 4) == "PNG" and #data >= 24 then
-        local ok, w, h = pcall(function()
-            return string.unpack(">I4", data:sub(17, 20)), string.unpack(">I4", data:sub(21, 24))
-        end)
-        if ok and w and h and w > 0 and h > 0 then
+        local b1, b2, b3, b4, b5, b6, b7, b8 = string.byte(data, 17, 24)
+        local w = b1 * 16777216 + b2 * 65536 + b3 * 256 + b4
+        local h = b5 * 16777216 + b6 * 65536 + b7 * 256 + b8
+        if w > 0 and h > 0 then
             return w, h
         end
     end
@@ -1792,20 +1881,24 @@ function Onyx:CreateWindow(options)
     options = options or {}
     local mouse = getMouse()
     assert(mouse, "CreateWindow: no LocalPlayer or mouse available!")
-    local optSize = options.Size
-    local resolvedSize = Vector2.new(720, 600)
-    if type(optSize) == "table" and optSize.X ~= nil then
-        resolvedSize = optSize
-    elseif type(optSize) == "table" and #optSize >= 2 then
-        resolvedSize = Vector2.new(optSize[1], optSize[2])
+    local function resolveVec2(val, fallback)
+        if val == nil then return fallback end
+        local kind = typeof(val)
+        if kind == "Vector2" then
+            return val
+        elseif kind == "UDim2" then
+            return Vector2.new(val.X.Offset, val.Y.Offset)
+        elseif type(val) == "table" then
+            if val.X ~= nil and val.Y ~= nil then
+                return Vector2.new(val.X, val.Y)
+            elseif #val >= 2 then
+                return Vector2.new(val[1], val[2])
+            end
+        end
+        return fallback
     end
-    local optMinSize = options.MinSize or options.MinimumSize
-    local resolvedMinSize = Vector2.new(480, 360)
-    if type(optMinSize) == "table" and optMinSize.X ~= nil then
-        resolvedMinSize = optMinSize
-    elseif type(optMinSize) == "table" and #optMinSize >= 2 then
-        resolvedMinSize = Vector2.new(optMinSize[1], optMinSize[2])
-    end
+    local resolvedSize = resolveVec2(options.Size, Vector2.new(720, 600))
+    local resolvedMinSize = resolveVec2(options.MinSize or options.MinimumSize, Vector2.new(480, 360))
     local camera = workspace.CurrentCamera
     local viewport = camera and camera.ViewportSize
     if viewport and viewport.X > 0 and viewport.Y > 0 then
@@ -1817,7 +1910,7 @@ function Onyx:CreateWindow(options)
 
     local keybindMenuOptions = options.KeybindMenu or {}
     local initialDPIScale = tonumber(Onyx.DPIScale) or 100
-    local initialScale = clamp(initialDPIScale / 100, 0.5, 2)
+    local initialScale = clamp(initialDPIScale / 100, 0.5, 2.5)
     local Window = {
         Title = options.Title or "Onyx",
         Footer = options.Footer or "",
@@ -1843,10 +1936,11 @@ function Onyx:CreateWindow(options)
         DPIScale = initialDPIScale,
         UITransparency = clamp(tonumber(options.Transparency) or 1, 0.1, 1),
         Resizable = options.Resizable ~= false,
-        MenuKey = options.ToggleKeybind or options.MenuKey or 0x70,
+        MenuKey = keyCodeFromName(options.ToggleKeybind or options.MenuKey) or 0x70,
         Position = (function()
-            local initX = options.X
-            local initY = options.Y
+            local posVec = resolveVec2(options.Position, nil)
+            local initX = options.X or (posVec and posVec.X)
+            local initY = options.Y or (posVec and posVec.Y)
             if options.Center == true or options.AutoCenter == true or (initX == nil and initY == nil and options.Center ~= false) then
                 local cam = workspace.CurrentCamera
                 local vp = cam and cam.ViewportSize
@@ -1855,7 +1949,7 @@ function Onyx:CreateWindow(options)
                     initY = math.floor((vp.Y - resolvedSize.Y * initialScale) / 2)
                 end
             end
-            return Vector2.new(initX or options.X or 180, initY or options.Y or 130)
+            return Vector2.new(initX or 180, initY or 130)
         end)(),
         Accent = options.Accent or Theme.Accent,
         SearchPlaceholder = options.SearchPlaceholder or "Search",
@@ -1931,7 +2025,6 @@ function Onyx:CreateWindow(options)
         _lastActivity = tick(),
         _lastMouseX = mouse.X,
         _lastMouseY = mouse.Y,
-        _cornerRadius = Onyx.CornerRadius or 0,
         Options = Onyx.Options,
         Toggles = Onyx.Toggles,
     }
@@ -2114,7 +2207,10 @@ function Onyx:CreateWindow(options)
     end
     function Window:_zIndex(z, default)
         local base = z or default or 1
-        return base >= 1000 and base or (base + Layers.Window)
+        if base >= Layers.Window then
+            return base
+        end
+        return Layers.Window + math.max(0, base)
     end
     function Window:_uiTransparency(value)
         return (value or 1) * self.UITransparency
@@ -2142,11 +2238,10 @@ function Onyx:CreateWindow(options)
         return object
     end
     function Window:_drawDropShadow(x, y, w, h, corner, z)
-        local shadowColor = Color3.fromRGB(0, 0, 0)
-        local shadowZ = math.max(1, (z or 1) - 1)
-        self:_square(x - 3, y - 3, w + 6, h + 6, shadowColor, false, 0.08, (corner or 0) + 2, shadowZ)
-        self:_square(x - 2, y - 2, w + 4, h + 4, shadowColor, false, 0.15, (corner or 0) + 1, shadowZ)
-        self:_square(x - 1, y - 1, w + 2, h + 2, shadowColor, false, 0.25, corner or 0, shadowZ)
+        local shadowZ = math.max(0, (z or 1) - 1)
+        self:_square(x - 3, y - 3, w + 6, h + 6, BLACK, false, 0.08, (corner or 0) + 2, shadowZ)
+        self:_square(x - 2, y - 2, w + 4, h + 4, BLACK, false, 0.15, (corner or 0) + 1, shadowZ)
+        self:_square(x - 1, y - 1, w + 2, h + 2, BLACK, false, 0.25, corner or 0, shadowZ)
     end
         function Window:_text(text, x, y, color, size, font, center, outline, z)
         local content = tostring(text or "")
@@ -2235,7 +2330,7 @@ function Onyx:CreateWindow(options)
         setDrawingValue(object, meta, "Data", data)
         setDrawingPosition(object, meta, x, y)
         setDrawingSize(object, meta, w, h)
-        setDrawingValue(object, meta, "Color", Color3.fromRGB(255, 255, 255))
+        setDrawingValue(object, meta, "Color", WHITE)
         setDrawingValue(object, meta, "Rounding", rounding or 0)
         setDrawingValue(object, meta, "Transparency", self:_uiTransparency(transparency))
         setDrawingValue(object, meta, "ZIndex", self:_zIndex(z, 6))
@@ -2501,10 +2596,14 @@ function Onyx:CreateWindow(options)
         if shouldBlock == self.LastRobloxInputBlocked then
             return nil
         end
-        setrobloxinput(not shouldBlock)
+        if type(setrobloxinput) == "function" then
+            setrobloxinput(not shouldBlock)
+        end
         task.spawn(function()
             task.wait(0.1)
-            pcall(mouse1click)
+            if type(mouse1click) == "function" then
+                mouse1click()
+            end
         end)
         self.Mouse1Clicked = false
         self.Mouse1Held = false
@@ -2677,9 +2776,22 @@ function Onyx:CreateWindow(options)
         if type(iskeypressed) == "function" and iskeypressed(0x11) and self:_keyPressed(0x5A) then
             return "clear"
         end
+        local shiftHeld = iskeypressed(0x10) or iskeypressed(0xA1)
+        if self:_keyPressed(0xBD) then return shiftHeld and "_" or "-" end
+        if self:_keyPressed(0xBE) then return "." end
+        if self:_keyPressed(0xBF) then return "/" end
+        if self:_keyPressed(0xBA) then return shiftHeld and ":" or ";" end
+        if self:_keyPressed(0x6D) then return "-" end
+        if self:_keyPressed(0x6E) then return "." end
+        for key = 0x60, 0x69 do
+            if self:_keyPressed(key) then
+                return tostring(key - 0x60)
+            end
+        end
         for key, char in pairs(TextChars) do
             if self:_keyPressed(key) then
-                if iskeypressed(0x10) or iskeypressed(0xA1) then
+                if shiftHeld then
+                    if key == 51 then return "#" end
                     return string.upper(char)
                 end
                 return char
@@ -2741,9 +2853,6 @@ function Onyx:CreateWindow(options)
                     object.Visible = visible
                 end
             end
-        end
-        if self._titleIconDrawing then
-            self._titleIconDrawing.Visible = visible and self.IconReady == true
         end
     end
     function Window:_clearInteraction()
@@ -3003,9 +3112,8 @@ function Onyx:CreateWindow(options)
         end
         local function processWidget(widget)
             if widget.type == "sectiontabs" then
-                local active = widget.tabs[widget.active or 1]
-                if active then
-                    for _, child in ipairs(active.widgets) do
+                for _, tab in ipairs(widget.tabs or {}) do
+                    for _, child in ipairs(tab.widgets or {}) do
                         processWidget(child)
                     end
                 end
@@ -3047,46 +3155,52 @@ function Onyx:CreateWindow(options)
                 local resolvedKey = keyCodeFromName(widget.value)
                 local keyHeld = false
                 if isrbxactive() then
-                    if resolvedKey == 4 then
-                        keyHeld = type(ismouse3pressed) == "function" and ismouse3pressed() == true
-                            or type(iskeypressed) == "function" and iskeypressed(4) == true
+                    if resolvedKey == 1 then
+                        keyHeld = self.Mouse1Held == true
+                    elseif resolvedKey == 2 then
+                        keyHeld = self.Mouse2Held == true
+                    elseif resolvedKey == 4 then
+                        keyHeld = self.Mouse3Held == true
                     elseif resolvedKey == 5 then
-                        keyHeld = type(ismouse4pressed) == "function" and ismouse4pressed() == true
-                            or type(iskeypressed) == "function" and iskeypressed(5) == true
+                        keyHeld = self.Mouse4Held == true
                     elseif resolvedKey == 6 then
-                        keyHeld = type(ismouse5pressed) == "function" and ismouse5pressed() == true
-                            or type(iskeypressed) == "function" and iskeypressed(6) == true
+                        keyHeld = self.Mouse5Held == true
                     else
                         keyHeld = resolvedKey ~= nil and iskeypressed(resolvedKey) == true
                     end
                 end
                 local wasHeld = widget._prevHeld == true
                 local mode = tostring(widget.mode or "Hold")
+                local syncParent = widget.syncToggleState == true and widget.parent and _isToggle(widget.parent)
                 if mode == "Hold" then
                     if widget._state ~= keyHeld then
                         widget._state = keyHeld
+                        if syncParent then
+                            widget.parent.value = keyHeld
+                            self:_syncToggleKeypickerAddons(widget.parent)
+                            _fire(widget.parent, keyHeld)
+                        end
                         safeCall(widget.callback, keyHeld)
                     end
                 elseif mode == "Toggle" then
                     if keyHeld and not wasHeld then
                         widget._state = not widget._state
-                        if widget.parent and _isToggle(widget.parent) then
+                        if syncParent then
                             widget.parent.value = widget._state
                             self:_syncToggleKeypickerAddons(widget.parent)
                             _fire(widget.parent, widget.parent.value)
-                        else
-                            safeCall(widget.callback, widget._state)
                         end
+                        safeCall(widget.callback, widget._state)
                     end
                 elseif mode == "Always" then
+                    local prevState = widget._state == true
                     widget._state = true
-                    if widget.parent and _isToggle(widget.parent) then
-                        if widget.parent.value ~= true then
-                            widget.parent.value = true
-                            self:_syncToggleKeypickerAddons(widget.parent)
-                            _fire(widget.parent, true)
-                        end
-                    else
+                    if syncParent and widget.parent.value ~= true then
+                        widget.parent.value = true
+                        self:_syncToggleKeypickerAddons(widget.parent)
+                        _fire(widget.parent, true)
+                    end
+                    if not prevState then
                         safeCall(widget.callback, true)
                     end
                     keyHeld = true
@@ -3175,12 +3289,6 @@ function Onyx:CreateWindow(options)
             local addon = makeKeybindAddon(name, info, owner)
             addon.parent = owner
             addon.mode = info.Mode or "Toggle"
-            if _isToggle(owner) then
-                addon.callback = function(v)
-                    if type(v) == "boolean" then owner.value = v else owner.value = not owner.value end
-                    _fire(owner, owner.value)
-                end
-            end
             owner.addons[#owner.addons + 1] = addon
             if keybindGetters then
                 return Window:_widgetHandle(addon, {
@@ -3370,10 +3478,11 @@ function Onyx:CreateWindow(options)
     end
     function Window:_sectionHeight(section)
         local scale = self:GetScale()
-        local height = math.floor(49 * scale)
-        if section.Name and section.Name:sub(1, 2) == "__" then
-            height = math.floor(14 * scale)
+        local isHiddenHeader = section.Name and section.Name:sub(1, 2) == "__"
+        if section.collapsed and not isHiddenHeader then
+            return math.floor(36 * scale)
         end
+        local height = isHiddenHeader and math.floor(14 * scale) or math.floor(49 * scale)
         local count = 0
         for _, widget in ipairs(section.widgets) do
             if self:_matchesSearch(widget, section) then
@@ -3388,6 +3497,9 @@ function Onyx:CreateWindow(options)
     end
 
     function Window:_sectionVisible(section)
+        if section.destroyed or section.visible == false then
+            return false
+        end
         for _, widget in ipairs(section.widgets) do
             if self:_matchesSearch(widget, section) then
                 return true
@@ -3541,7 +3653,7 @@ function Onyx:CreateWindow(options)
         local thumbR = math.floor(switchH / 2) - math.floor(2 * scale)
         local targetTrack = widget.value and self.Accent or Theme.Surface
         local targetBorder = widget.value and self.Accent or Theme.Outline
-        local targetThumb = Color3.fromRGB(255, 255, 255)
+        local targetThumb = WHITE
         local thumbMinX = switchX + thumbR + math.floor(3 * scale)
         local thumbMaxX = switchX + switchW - thumbR - math.floor(3 * scale)
         local thumbProgress =
@@ -4462,14 +4574,7 @@ function Onyx:CreateWindow(options)
         scrollState.Left = clamp(scrollState.Left or 0, 0, scrollMax.Left)
         scrollState.Right = clamp(scrollState.Right or 0, 0, scrollMax.Right)
         for _, layout in ipairs(layouts) do
-            if layout.isFull then
-                local maxScroll = math.max(scrollMax.Left or 0, scrollMax.Right or 0)
-                if maxScroll > 0 then
-                    layout.w = math.max(80, fullW - scrollSlot)
-                else
-                    layout.w = fullW
-                end
-            elseif (scrollMax[layout.side] or 0) > 0 then
+            if (scrollMax[layout.side] or 0) > 0 then
                 layout.w = math.max(40, columnW - scrollSlot)
             else
                 layout.w = columnW
@@ -4588,6 +4693,9 @@ function Onyx:CreateWindow(options)
                     )
                 end
                 local headerH = (section.Name and section.Name:sub(1, 2) ~= "__") and math.floor(42 * scale) or math.floor(14 * scale)
+                if section.collapsed and section.Name and section.Name:sub(1, 2) ~= "__" then
+                    continue
+                end
                 local gap = math.floor(8 * scale)
                 local wy = sy + headerH
                 local visibleCount = 0
@@ -4665,7 +4773,7 @@ function Onyx:CreateWindow(options)
         local itemH = math.floor(21 * scale)
         local height = visibleCount * itemH + math.floor(4 * scale)
         info.h = height
-        info.x, info.y = self:_clampToViewport(info.x, info.y, info.w, height, 6, true)
+        info.x, info.y = self:_clampToViewport(info.x, info.y, info.w, height, 8, true)
         widget._dropdownScroll = math.max(0, math.min(widget._dropdownScroll or 0, totalCount - visibleCount))
         local scrollOffset = widget._dropdownScroll
         local visualDropdownScroll = self:_anim(widget, "dropdown.scroll.offset", scrollOffset, 18)
@@ -4791,20 +4899,13 @@ function Onyx:CreateWindow(options)
                             selectedCount = selectedCount + 1
                         end
                     end
-                    local minLimit = widget.min or 1
+                    local minLimit = widget.min or 0
                     local maxLimit = widget.max or math.huge
                     if isSelected and selectedCount <= minLimit then
                     elseif not isSelected and selectedCount >= maxLimit then
                     else
-                        widget.selected[option] = not isSelected
-                        local list = {}
-
-                        for _, item in ipairs(widget.options) do
-                            if widget.selected[item] then
-                                list[#list + 1] = item
-                            end
-                        end
-                        _fire(widget, list)
+                        widget.selected[option] = isSelected and nil or true
+                        _fire(widget, widget.selected)
                     end
                 else
                     if selected and widget.allowNull == true then
@@ -4845,7 +4946,7 @@ function Onyx:CreateWindow(options)
         end
         local scale = self:GetScale()
         local info = widget.popup
-        info.x, info.y = self:_clampToViewport(info.x, info.y, info.w, info.h, math.floor(6 * scale), true)
+        info.x, info.y = self:_clampToViewport(info.x, info.y, info.w, info.h, 8, true)
         local x, y, z = info.x, info.y, info.z
         local pad = math.floor(6 * scale)
         local titleH = widget.title and math.floor(16 * scale) or 0
@@ -4926,14 +5027,13 @@ function Onyx:CreateWindow(options)
         if not widget.sat or not widget.vib then
             widget.sat, widget.vib = 0, 0
         end
-        self:_circle(mapX + widget.sat * mapSize, mapY + (1 - widget.vib) * mapSize, math.floor(4 * scale), Color3.fromRGB(255, 255, 255), true, 1, z + 7)
+        self:_circle(mapX + widget.sat * mapSize, mapY + (1 - widget.vib) * mapSize, math.floor(4 * scale), WHITE, true, 1, z + 7)
         self:_square(hueX, svY, barW, svSize, Theme.Background, true, 1, 3, z + 2)
-        local hueSegments = 96
-        for i = 0, hueSegments - 1 do
-            local y0 = hueInnerY + math.floor(i * barInnerH / hueSegments)
-            local y1 = hueInnerY + math.floor((i + 1) * barInnerH / hueSegments)
+        for i = 0, HUE_SEGMENTS - 1 do
+            local y0 = hueInnerY + math.floor(i * barInnerH / HUE_SEGMENTS)
+            local y1 = hueInnerY + math.floor((i + 1) * barInnerH / HUE_SEGMENTS)
             local segH = math.max(1, y1 - y0)
-            self:_square(hueInnerX, y0, barInnerW, segH, Color3.fromHSV(i / hueSegments, 1, 1), true, 1, 0, z + 3)
+            self:_square(hueInnerX, y0, barInnerW, segH, HUE_COLORS[i], true, 1, 0, z + 3)
         end
         self:_square(hueX, svY, barW, svSize, Theme.Background, false, 1, 3, z + 4)
         self:_square(hueX - 1, svY - 1, barW + 2, svSize + 2, Theme.Outline, false, 1, 3, z + 5)
@@ -4959,7 +5059,7 @@ function Onyx:CreateWindow(options)
                     end
                 end
             end
-            local alphaSegments = 96
+            local alphaSegments = 48
             for i = 0, alphaSegments - 1 do
                 local alpha = 1 - (i / (alphaSegments - 1))
                 local y0 = hueInnerY + math.floor(i * barInnerH / alphaSegments)
@@ -4982,19 +5082,7 @@ function Onyx:CreateWindow(options)
         local rgbBoxX = x + pad + boxW + math.floor(8 * scale)
         local hexCenterX = hexBoxX + boxW / 2
         local rgbCenterX = rgbBoxX + boxW / 2
-        local hexHovered = self:_hover(hexBoxX, infoY, boxW, boxH, widget)
-        local rgbHovered = self:_hover(rgbBoxX, infoY, boxW, boxH, widget)
-        if hexHovered and self:_click(hexBoxX, infoY, boxW, boxH, widget) and setclipboard then
-            pcall(setclipboard, tostring(displayHex))
-            self:Notify(string.format("Copied hex %s to clipboard!", displayHex), "ColorPicker", 2)
-        end
-        if rgbHovered and self:_click(rgbBoxX, infoY, boxW, boxH, widget) and setclipboard then
-            pcall(setclipboard, tostring(displayRgb))
-            self:Notify(string.format("Copied RGB %s to clipboard!", displayRgb), "ColorPicker", 2)
-        end
-        self:_square(hexBoxX, infoY, boxW, boxH, hexHovered and Theme.Surface or Theme.Main, true, 1, 3, z + 2)
-        self:_square(hexBoxX, infoY, boxW, boxH, hexHovered and Theme.Text or Theme.Outline, false, 1, 3, z + 3)
-        local displayColor = Color3.fromHSV(widget.hue, widget.sat or 0, widget.vib or 0)
+        local displayColor = Color3.fromHSV(widget.hue or 0, widget.sat or 0, widget.vib or 0)
         local displayHex = colorToHexAlpha(
             displayColor,
             widget.transparencyEnabled and widget.transparency or nil
@@ -5007,6 +5095,18 @@ function Onyx:CreateWindow(options)
             },
             ", "
         )
+        local hexHovered = self:_hover(hexBoxX, infoY, boxW, boxH, widget)
+        local rgbHovered = self:_hover(rgbBoxX, infoY, boxW, boxH, widget)
+        if hexHovered and self:_click(hexBoxX, infoY, boxW, boxH, widget) and setclipboard then
+            pcall(setclipboard, tostring(displayHex))
+            self:Notify(string.format("Copied hex %s to clipboard!", displayHex), "ColorPicker", 2)
+        end
+        if rgbHovered and self:_click(rgbBoxX, infoY, boxW, boxH, widget) and setclipboard then
+            pcall(setclipboard, tostring(displayRgb))
+            self:Notify(string.format("Copied RGB %s to clipboard!", displayRgb), "ColorPicker", 2)
+        end
+        self:_square(hexBoxX, infoY, boxW, boxH, hexHovered and Theme.Surface or Theme.Main, true, 1, 3, z + 2)
+        self:_square(hexBoxX, infoY, boxW, boxH, hexHovered and Theme.Text or Theme.Outline, false, 1, 3, z + 3)
         self:_text(
             fitTextToWidth(displayHex, boxW - math.floor(12 * scale), boxTextSize, Theme.Font),
             hexCenterX,
@@ -5049,8 +5149,8 @@ function Onyx:CreateWindow(options)
                 if keyName and keyName ~= "None" and keyName ~= "" then
                     local mode = tostring(widget.mode or "Hold")
                     local active = mode == "Always"
-                        or (widget.parent ~= nil and widget.parent.value == true)
-                        or (widget.parent == nil and widget._state == true)
+                        or (widget.syncToggleState == true and widget.parent ~= nil and widget.parent.value == true)
+                        or (widget._state == true)
                     rows[#rows + 1] = {
                         text = TextManager:FormatKeybind(widget.value, widget.label or "Keybind", mode),
                         toggle = (mode == "Toggle") and Onyx.ShowToggleFrameInKeybinds,
@@ -5069,9 +5169,8 @@ function Onyx:CreateWindow(options)
                     }
                 end
             elseif widget.type == "sectiontabs" then
-                local active = widget.tabs[widget.active or 1]
-                if active then
-                    for _, child in ipairs(active.widgets) do
+                for _, tab in ipairs(widget.tabs or {}) do
+                    for _, child in ipairs(tab.widgets or {}) do
                         push(child)
                     end
                 end
@@ -5107,7 +5206,7 @@ function Onyx:CreateWindow(options)
             self.KeybindMenuY = viewport and math.floor((viewport.Y - height) / 2) or 120
         end
         local x, y = self.KeybindMenuX, self.KeybindMenuY
-        x, y = self:_clampToViewport(x, y, width, height, 6, true)
+        x, y = self:_clampToViewport(x, y, width, height, 8, true)
         local overDrag = self:_hover(x, y, width, dragH, "KeybindMenuDrag")
         if overDrag and self:_click(x, y, width, dragH, "KeybindMenuDrag") then
             self.KeybindMenuDrag = { offsetX = mouse.X - x, offsetY = mouse.Y - y }
@@ -5116,7 +5215,7 @@ function Onyx:CreateWindow(options)
         if self.KeybindMenuDrag and self.Mouse1Held then
             x = mouse.X - self.KeybindMenuDrag.offsetX
             y = mouse.Y - self.KeybindMenuDrag.offsetY
-            x, y = self:_clampToViewport(x, y, width, height, 6, true)
+            x, y = self:_clampToViewport(x, y, width, height, 8, true)
             self.KeybindMenuX, self.KeybindMenuY = x, y
         elseif self.KeybindMenuDrag then
             self.KeybindMenuDrag = nil
@@ -5238,7 +5337,7 @@ function Onyx:CreateWindow(options)
         end
         h = math.floor(6 * scale) + #modes * rowH
         popup.h = h
-        x, y = self:_clampToViewport(x, y, w, h, 4, true)
+        x, y = self:_clampToViewport(x, y, w, h, 8, true)
         popup.x, popup.y = x, y
         if (self.Mouse1Clicked or self.Mouse2Clicked) and not self.BlockClicks and not self:_over(x, y, w, h) then
             self:_releaseInteraction(target)
@@ -5304,9 +5403,12 @@ function Onyx:CreateWindow(options)
                     self:_claimInteraction(label)
                 end
 
-                self:_drawDropShadow(bgX, bgY, tw, th, 4, -5)
-                self:_square(bgX, bgY, tw, th, Theme.Topbar, true, 0.95, 4, -3)
-                self:_square(bgX, bgY, tw, th, Theme.SoftOutline, false, 1, 4, -2)
+                bgX, bgY = self:_clampToViewport(math.floor((label.px or 100) - tw / 2), math.floor((label.py or 100) - th / 2), tw, th, 8, true)
+                label.px, label.py = bgX + tw / 2, bgY + th / 2
+
+                self:_drawDropShadow(bgX, bgY, tw, th, 4, 11)
+                self:_square(bgX, bgY, tw, th, Theme.Topbar, true, 0.95, 4, 11)
+                self:_square(bgX, bgY, tw, th, Theme.SoftOutline, false, 1, 4, 12)
                 local textSize = 14
                 local scaledTextSize = math.floor(textSize * scale + 0.5)
                 local yOfs = _yOfs(scale)
@@ -5319,7 +5421,7 @@ function Onyx:CreateWindow(options)
                     Drawing.Fonts.Monospace,
                     false,
                     true,
-                    -1
+                    13
                 )
             end
         end
@@ -5370,29 +5472,31 @@ function Onyx:CreateWindow(options)
                     button.doffY = mouse.Y - button.py
                     self:_claimInteraction(button)
                 end
+                x, y = self:_clampToViewport(math.floor((button.px or 100) - width / 2), math.floor((button.py or 140) - height / 2), width, height, 8, true)
+                button.px, button.py = x + width / 2, y + height / 2
                 local active = button.pressed or self:_hover(x, y, width, height, button)
-                self:_drawDropShadow(x, y, width, height, 5, -5)
-                self:_square(x, y, width, height, active and Theme.Surface2 or Theme.Topbar, true, 0.95, 5, -3)
-                self:_square(x, y, width, height, active and (Theme.Accent or Theme.Text) or Theme.SoftOutline, false, 1, 5, -2)
+                self:_drawDropShadow(x, y, width, height, 5, 11)
+                self:_square(x, y, width, height, active and Theme.Surface2 or Theme.Topbar, true, 0.95, 5, 11)
+                self:_square(x, y, width, height, active and (Theme.Accent or Theme.Text) or Theme.SoftOutline, false, 1, 5, 12)
                 local textY = y + math.floor(height / 2) - math.floor(scaledTextSize / 2) - _yOfs(scale)
                 if hasIcon and not hasText then
                     local iconX = x + math.floor(width / 2)
-                    self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, -1)
+                    self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, 13)
                 elseif hasIcon and hasText then
                     local startContentX = x + math.floor((width - contentW) / 2)
                     if button.iconPosition == "Right" then
-                        self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.Monospace, false, true, -1)
+                        self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.Monospace, false, true, 13)
                         local iconX = startContentX + textW + iconGap + math.floor(iconSize / 2)
-                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, -1)
+                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, 13)
                     else
                         local iconX = startContentX + math.floor(iconSize / 2)
-                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, -1)
+                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, 13)
                         local textX = startContentX + iconSize + iconGap
-                        self:_text(text, textX, textY, Theme.Text, textSize, Drawing.Fonts.Monospace, false, true, -1)
+                        self:_text(text, textX, textY, Theme.Text, textSize, Drawing.Fonts.Monospace, false, true, 13)
                     end
                 elseif hasText then
                     local startContentX = x + math.floor((width - contentW) / 2)
-                    self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.Monospace, false, true, -1)
+                    self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.Monospace, false, true, 13)
                 end
             end
         end
@@ -5422,20 +5526,22 @@ function Onyx:CreateWindow(options)
                     menu.doffY = mouse.Y - y
                     self:_claimInteraction(menu)
                 end
-                self:_drawDropShadow(x, y, width, height, 6, -6)
-                self:_square(x, y, width, height, Theme.Background, true, 0.96, 6, -4)
-                self:_square(x, y, width, height, Theme.Outline, false, 1, 6, -3)
-                self:_square(x, y, width, headerHeight, Theme.Topbar, true, 1, 6, -2)
-                self:_text(tostring(menu.title or "Menu"), x + math.floor(10 * scale), y + math.floor(8 * scale) - _yOfs(scale), Theme.Text, 14, Drawing.Fonts.Monospace, false, true, -1)
+                x, y = self:_clampToViewport(math.floor(menu.x or 130), math.floor(menu.y or 180), width, height, 8, true)
+                menu.x, menu.y = x, y
+                self:_drawDropShadow(x, y, width, height, 6, 11)
+                self:_square(x, y, width, height, Theme.Background, true, 0.96, 6, 11)
+                self:_square(x, y, width, height, Theme.Outline, false, 1, 6, 12)
+                self:_square(x, y, width, headerHeight, Theme.Topbar, true, 1, 6, 13)
+                self:_text(tostring(menu.title or "Menu"), x + math.floor(10 * scale), y + math.floor(8 * scale) - _yOfs(scale), Theme.Text, 14, Drawing.Fonts.Monospace, false, true, 14)
                 for index, item in ipairs(menu.items) do
                     if item.visible ~= false and not item.destroyed then
                         local rowY = y + headerHeight + math.floor(4 * scale) + (index - 1) * rowHeight
                         local hovered = self:_hover(x + 4, rowY, width - 8, rowHeight, item)
                         if item.kind == "button" and hovered then
-                            self:_square(x + 4, rowY, width - 8, rowHeight, Theme.PopupHover, true, 1, 3, -2)
+                            self:_square(x + 4, rowY, width - 8, rowHeight, Theme.PopupHover, true, 1, 3, 13)
                             if self:_click(x + 4, rowY, width - 8, rowHeight, item) and type(item.callback) == "function" then pcall(item.callback, item, menu) end
                         end
-                        self:_text(tostring(item.text or ""), x + math.floor(10 * scale), rowY + math.floor(6 * scale) - _yOfs(scale), item.kind == "value" and Theme.Muted or Theme.Text, 13, Drawing.Fonts.Monospace, false, true, -1)
+                        self:_text(tostring(item.text or ""), x + math.floor(10 * scale), rowY + math.floor(6 * scale) - _yOfs(scale), item.kind == "value" and Theme.Muted or Theme.Text, 13, Drawing.Fonts.Monospace, false, true, 14)
                     end
                 end
             end
@@ -5454,14 +5560,14 @@ function Onyx:CreateWindow(options)
         local th = math.floor(24 * scale)
         local px = wm.px or 20
         local py = wm.py or 20
-        px, py = self:_clampToViewport(px, py, tw, th, 4, true)
+        px, py = self:_clampToViewport(px, py, tw, th, 8, true)
         wm.px, wm.py = px, py
 
         if wm.dragging then
             if self.Mouse1Held then
                 wm.px = mouse.X - wm.doffX
                 wm.py = mouse.Y - wm.doffY
-                px, py = self:_clampToViewport(wm.px, wm.py, tw, th, 4, true)
+                px, py = self:_clampToViewport(wm.px, wm.py, tw, th, 8, true)
                 wm.px, wm.py = px, py
             else
                 wm.dragging = false
@@ -5474,7 +5580,7 @@ function Onyx:CreateWindow(options)
             self:_claimInteraction("Watermark")
         end
 
-        local z = 500
+        local z = 120
         self:_drawDropShadow(px, py, tw, th, 3, z)
         self:_square(px, py, tw, th, Theme.Topbar, true, 0.95, 3, z)
         self:_square(px, py, tw, th, Theme.SoftOutline, false, 1, 3, z + 1)
@@ -5547,7 +5653,7 @@ function Onyx:CreateWindow(options)
         self:_square(cardX, cardY, cardW, cardH, Theme.Outline, false, 1, 4, chromeZ + 4)
 
         local avSize = math.floor(26 * scale)
-        local avX = cardX + math.floor(7 * scale)
+        local avX = self.Compact and (cardX + math.floor((cardW - avSize) * 0.5)) or (cardX + math.floor(7 * scale))
         local avY = cardY + math.floor((cardH - avSize) * 0.5)
         self:_square(avX, avY, avSize, avSize, Theme.Surface2, true, 1, math.floor(avSize * 0.5), chromeZ + 4)
         if prof.Avatar ~= false and self._profileAvatarData and self._profileAvatarData ~= "" then
@@ -5556,10 +5662,12 @@ function Onyx:CreateWindow(options)
             self:_text(string.sub(displayName, 1, 1):upper(), avX + math.floor(avSize * 0.35), avY + math.floor(6 * scale), Theme.Text, 13, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
         end
 
-        local tx = avX + avSize + math.floor(8 * scale)
-        local maxTW = math.max(30, cardW - avSize - math.floor(22 * scale))
-        self:_text(fitTextToWidth(displayName, maxTW, 13, Theme.Font), tx, cardY + math.floor(7 * scale), Theme.Text, 13, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
-        self:_text(fitTextToWidth(handle, maxTW, 11, Theme.Font), tx, cardY + math.floor(22 * scale), Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
+        if not self.Compact then
+            local tx = avX + avSize + math.floor(8 * scale)
+            local maxTW = math.max(30, cardW - avSize - math.floor(22 * scale))
+            self:_text(fitTextToWidth(displayName, maxTW, 13, Theme.Font), tx, cardY + math.floor(7 * scale), Theme.Text, 13, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
+            self:_text(fitTextToWidth(handle, maxTW, 11, Theme.Font), tx, cardY + math.floor(22 * scale), Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
+        end
 
         if self:_click(cardX, cardY, cardW, cardH, "ProfileCard") then
             if type(prof.Callback) == "function" then
@@ -5569,17 +5677,16 @@ function Onyx:CreateWindow(options)
                 self._profilePopoverOpen = not self._profilePopoverOpen
             end
         elseif self.Mouse1Clicked and self._profilePopoverOpen then
-            local popH = math.floor(150 * scale)
-            local popY = cardY - popH - math.floor(6 * scale)
-            if not hovered and not self:_over(cardX, popY, cardW, popH) then
+            local pr = self._profilePopoverRect
+            if not hovered and (not pr or not self:_over(pr.x, pr.y, pr.w, pr.h)) then
                 self._profilePopoverOpen = false
             end
         end
 
         if prof.Popover ~= false and self._profilePopoverOpen then
             local rows = {}
-            if prof.ShowDate ~= false then table.insert(rows, { "Date", os.date("%d/%m/%Y") }) end
-            if prof.ShowTime ~= false then table.insert(rows, { "Time", os.date("%H:%M:%S") }) end
+            if prof.ShowDate ~= false and os.date then table.insert(rows, { "Date", os.date("%d/%m/%Y") }) end
+            if prof.ShowTime ~= false and os.date then table.insert(rows, { "Time", os.date("%H:%M:%S") }) end
             if prof.ShowUptime ~= false then
                 local up = math.max(0, math.floor(os.clock() - (self._startTime or os.clock())))
                 table.insert(rows, { "Uptime", string.format("%02d:%02d:%02d", math.floor(up / 3600), math.floor((up % 3600) / 60), up % 60) })
@@ -5592,28 +5699,30 @@ function Onyx:CreateWindow(options)
                 table.insert(rows, { tostring(f.Label or ""), tostring(f.Value or "") })
             end
             local rowH = math.floor(17 * scale)
+            local popW = math.max(cardW, math.floor(188 * scale))
             local popH = math.floor(54 * scale) + (#rows * rowH)
-            local popY = math.max(8, cardY - popH - math.floor(6 * scale))
+            local popX, popY = self:_clampToViewport(cardX, cardY - popH - math.floor(6 * scale), popW, popH, 8, true)
+            self._profilePopoverRect = { x = popX, y = popY, w = popW, h = popH }
             local pz = Layers.Popup + 10
-            self:_square(cardX, popY, cardW, popH, Theme.Main, true, 1, 4, pz)
-            self:_square(cardX, popY, cardW, popH, Theme.Outline, false, 1, 4, pz + 1)
-            self:_text(fitTextToWidth(displayName, cardW - 16, 13, Theme.Font), cardX + 8, popY + 8, Theme.Text, 13, Drawing.Fonts.Monospace, false, false, pz + 2)
-            self:_text(fitTextToWidth(handle, cardW - 16, 11, Theme.Font), cardX + 8, popY + 23, Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
+            self:_square(popX, popY, popW, popH, Theme.Main, true, 1, 4, pz)
+            self:_square(popX, popY, popW, popH, Theme.Outline, false, 1, 4, pz + 1)
+            self:_text(fitTextToWidth(displayName, popW - 16, 13, Theme.Font), popX + 8, popY + 8, Theme.Text, 13, Drawing.Fonts.Monospace, false, false, pz + 2)
+            self:_text(fitTextToWidth(handle, popW - 16, 11, Theme.Font), popX + 8, popY + 23, Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
             local tagCfg = prof.Tag
             local tagStr = type(tagCfg) == "table" and tagCfg.Text or (type(tagCfg) == "string" and tagCfg ~= "" and tagCfg or nil)
             if tagStr then
                 local tagW = estimateTextWidth(tagStr, 11, Theme.Font) + 12
                 local tagCol = (type(tagCfg) == "table" and tagCfg.Color) or Theme.Accent
-                local tagTxtCol = (type(tagCfg) == "table" and tagCfg.TextColor) or Color3.fromRGB(255, 255, 255)
-                self:_square(cardX + cardW - tagW - 8, popY + 10, tagW, 18, tagCol, true, 1, 4, pz + 2)
-                self:_text(tagStr, cardX + cardW - tagW - 2, popY + 12, tagTxtCol, 11, Drawing.Fonts.Monospace, false, false, pz + 3)
+                local tagTxtCol = (type(tagCfg) == "table" and tagCfg.TextColor) or WHITE
+                self:_square(popX + popW - tagW - 8, popY + 10, tagW, 18, tagCol, true, 1, 4, pz + 2)
+                self:_text(tagStr, popX + popW - tagW - 2, popY + 12, tagTxtCol, 11, Drawing.Fonts.Monospace, false, false, pz + 3)
             end
-            self:_line(cardX + 8, popY + 42, cardX + cardW - 8, popY + 42, Theme.Outline, 1, pz + 2)
+            self:_line(popX + 8, popY + 42, popX + popW - 8, popY + 42, Theme.Outline, 1, pz + 2)
             local ry = popY + 48
             for _, r in ipairs(rows) do
-                self:_text(r[1], cardX + 8, ry, Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
+                self:_text(r[1], popX + 8, ry, Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
                 local vw = estimateTextWidth(r[2], 11, Theme.Font)
-                self:_text(r[2], cardX + cardW - vw - 8, ry, Theme.Text, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
+                self:_text(r[2], popX + popW - vw - 8, ry, Theme.Text, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
                 ry = ry + rowH
             end
         end
@@ -5632,7 +5741,7 @@ function Onyx:CreateWindow(options)
         local lines = wrapTextLines(text, maxTextW, 14, 8, Theme.Font)
         local w = math.floor(widestLineWidth(lines, 14, Theme.Font) + pad * 2 + math.floor(26 * scale))
         local h = pad * 2 + #lines * lineH
-        local x, y = self:_placeNearMouse(w, h, math.floor(12 * scale), math.floor(14 * scale), 6, true)
+        local x, y = self:_placeNearMouse(w, h, math.floor(12 * scale), math.floor(14 * scale), 8, true)
         self:_square(x, y, w, h, Theme.Background, true, 1, 3, Layers.Tooltip)
         self:_square(x, y, w, h, Theme.SoftOutline, false, 1, 3, Layers.Tooltip + 1)
         for i, line in ipairs(lines) do
@@ -5732,7 +5841,7 @@ function Onyx:CreateWindow(options)
         self._renderingMainWindow = true
         local x, y = self.Position.X, self.Position.Y
         local w, h = self.Size.X, self.Size.Y
-        local prevX, prevY = x, y
+        local prevX, prevY, prevW, prevH = x, y, w, h
         local scale = self:GetScale()
         self._scaleChanged = self._lastScale ~= nil and self._lastScale ~= scale
         self._lastScale = scale
@@ -5779,7 +5888,7 @@ function Onyx:CreateWindow(options)
                 local nextW = math.max(minSizeX, mouse.X - x + self.ResizeOffset.X)
                 local nextH = math.max(minSizeY, mouse.Y - y + self.ResizeOffset.Y)
                 self.Size = Vector2.new(math.floor(nextW + 0.5), math.floor(nextH + 0.5))
-                local dpiScale = clamp((self.DPIScale or 100) / 100, 0.5, 2)
+                local dpiScale = clamp((self.DPIScale or 100) / 100, 0.5, 2.5)
                 self.LogicalSize = Vector2.new(self.Size.X / dpiScale, self.Size.Y / dpiScale)
                 w, h = self.Size.X, self.Size.Y
             elseif self.ResizeOffset then
@@ -5790,19 +5899,21 @@ function Onyx:CreateWindow(options)
 
         self:_shiftWindowVisible(x - prevX, y - prevY)
 
-        layout = self:_windowLayout(x, y, w, h, scale)
-        sidebarW = layout.sidebarW
-        topH = layout.topH
-        bottomH = layout.bottomH
-        dragSize = layout.dragSize
-        dragX = layout.dragX
-        dragY = layout.dragY
-        searchX = layout.searchX
-        searchY = layout.searchY
-        searchW = layout.searchW
-        searchH = layout.searchH
-        searchVisible = layout.searchVisible
-        self.SearchHitbox = searchVisible and { x = searchX, y = searchY, w = searchW, h = searchH } or nil
+        if x ~= prevX or y ~= prevY or w ~= prevW or h ~= prevH then
+            layout = self:_windowLayout(x, y, w, h, scale)
+            sidebarW = layout.sidebarW
+            topH = layout.topH
+            bottomH = layout.bottomH
+            dragSize = layout.dragSize
+            dragX = layout.dragX
+            dragY = layout.dragY
+            searchX = layout.searchX
+            searchY = layout.searchY
+            searchW = layout.searchW
+            searchH = layout.searchH
+            searchVisible = layout.searchVisible
+            self.SearchHitbox = searchVisible and { x = searchX, y = searchY, w = searchW, h = searchH } or nil
+        end
 
         local windowCorner =
             math.min(20, math.max(0, math.floor(self._cornerRadius or Onyx.CornerRadius or 0)))
@@ -5823,8 +5934,11 @@ function Onyx:CreateWindow(options)
             4
         )
         local tabEntryH = math.floor(40 * scale)
+        local hasProfile = type(self.Profile) == "table" and self.Profile.Enabled == true
+        local maxTabBottom = y + h - bottomH - (hasProfile and math.floor(52 * scale) or 0)
         local tabY = y + topH
         for _, tab in ipairs(self.Tabs) do
+            if tabY + tabEntryH > maxTabBottom then break end
             if self:_click(x, tabY, sidebarW, tabEntryH) then
                 self.ActiveTab = tab
                 self:_closeFloating()
@@ -5894,10 +6008,6 @@ function Onyx:CreateWindow(options)
         end
         local totalW = iconW + gap + chromeTitleW
         local startX = x + math.floor((sidebarW - totalW) / 2)
-        if self._titleIconDrawing then
-            pcall(function() self._titleIconDrawing:Remove() end)
-            self._titleIconDrawing = nil
-        end
         if iconW > 0 and self.IconData and self.IconData ~= "" then
             self:_image(
                 self.IconData,
@@ -5963,8 +6073,6 @@ function Onyx:CreateWindow(options)
         end
         self:_drawIcon("move", dragX, dragY, dragSize, self.DragOffset ~= nil, chromeZ + 5)
         local chromeTabY = y + topH
-        local hasProfile = type(self.Profile) == "table" and self.Profile.Enabled == true
-        local maxTabBottom = y + h - bottomH - (hasProfile and math.floor(52 * scale) or 0)
         for _, tab in ipairs(self.Tabs) do
             if chromeTabY + tabEntryH > maxTabBottom then break end
             local active = tab == self.ActiveTab
@@ -5978,39 +6086,45 @@ function Onyx:CreateWindow(options)
             if active then
                 self:_square(x, chromeTabY, sidebarW, tabEntryH, sidebarBg, true, 1, 0, chromeZ + 2)
             end
-            local iconX = x + math.floor(18 * scale)
+            local iconX = self.Compact and (x + math.floor(sidebarW / 2)) or (x + math.floor(18 * scale))
             local iconY = chromeTabY + math.floor(tabEntryH / 2)
             local tabIconSize = math.max(12, math.floor(16 * scale))
             local targetOpacity = active and 1.0 or (over and 0.75 or 0.5)
             local tabOpacity = self:_anim(tab, "sidebar.opacity", targetOpacity, 16)
             local tabColor = self:_animOrSnap(tab, "sidebar.text", (active or over) and Theme.Text or Theme.Muted, 16)
             self:_drawIcon(tab.Icon or tab.Name, iconX, iconY, tabIconSize, active, chromeZ + 4, tabOpacity)
-            local tabNameMaxW = sidebarW - math.floor(48 * scale)
-            if tab.Badge and tab.Badge ~= "" then
-                local bText = tostring(tab.Badge)
-                local bTextW = TextManager:Measure(bText, 11, Theme.Font, scale)
-                local bPad = math.floor(4 * scale)
-                local bW = bTextW + bPad * 2
-                local bH = math.floor(14 * scale)
-                local bX = x + sidebarW - bW - math.floor(8 * scale)
-                local bY = chromeTabY + math.floor((tabEntryH - bH) / 2)
-                local bCol = tab.BadgeColor or Theme.Accent
-                self:_square(bX, bY, bW, bH, bCol, true, 0.25, 3, chromeZ + 4)
-                self:_square(bX, bY, bW, bH, bCol, false, 0.7, 3, chromeZ + 5)
-                self:_text(bText, bX + bPad, bY + math.floor(1 * scale) - _yOfs(scale), bCol, 11, Drawing.Fonts.Monospace, false, true, chromeZ + 6)
-                tabNameMaxW = tabNameMaxW - bW - math.floor(6 * scale)
+            if self.Compact then
+                if over then
+                    self.TooltipText = tab.Name
+                end
+            else
+                local tabNameMaxW = sidebarW - math.floor(48 * scale)
+                if tab.Badge and tab.Badge ~= "" then
+                    local bText = tostring(tab.Badge)
+                    local bTextW = TextManager:Measure(bText, 11, Theme.Font, scale)
+                    local bPad = math.floor(4 * scale)
+                    local bW = bTextW + bPad * 2
+                    local bH = math.floor(14 * scale)
+                    local bX = x + sidebarW - bW - math.floor(8 * scale)
+                    local bY = chromeTabY + math.floor((tabEntryH - bH) / 2)
+                    local bCol = tab.BadgeColor or Theme.Accent
+                    self:_square(bX, bY, bW, bH, bCol, true, 0.25, 3, chromeZ + 4)
+                    self:_square(bX, bY, bW, bH, bCol, false, 0.7, 3, chromeZ + 5)
+                    self:_text(bText, bX + bPad, bY + math.floor(1 * scale) - _yOfs(scale), bCol, 11, Drawing.Fonts.Monospace, false, true, chromeZ + 6)
+                    tabNameMaxW = tabNameMaxW - bW - math.floor(6 * scale)
+                end
+                self:_text(
+                    fitTextToWidth(tab.Name, tabNameMaxW, 16, Theme.Font),
+                    x + math.floor(38 * scale),
+                    chromeTabY + math.floor(12 * scale),
+                    tabColor,
+                    16,
+                    Drawing.Fonts.Monospace,
+                    false,
+                    true,
+                    chromeZ + 5
+                )
             end
-            self:_text(
-                fitTextToWidth(tab.Name, tabNameMaxW, 16, Theme.Font),
-                x + math.floor(38 * scale),
-                chromeTabY + math.floor(12 * scale),
-                tabColor,
-                16,
-                Drawing.Fonts.Monospace,
-                false,
-                true,
-                chromeZ + 5
-            )
             chromeTabY = chromeTabY + tabEntryH
         end
         self:_renderProfileCard(x, y, h, sidebarW, bottomH, scale, chromeZ)
@@ -6221,15 +6335,15 @@ function Onyx:CreateWindow(options)
     end
     function Window:SetDPIScale(percent)
         percent = tonumber(percent) or 100
-        percent = math.floor(clamp(percent, 50, 200) + 0.5)
+        percent = math.floor(clamp(percent, 50, 250) + 0.5)
         local oldSize = self.Size or self.LogicalSize or Vector2.new(820, 600)
         local center = Vector2.new(self.Position.X + oldSize.X / 2, self.Position.Y + oldSize.Y / 2)
-        local oldScale = clamp((self.DPIScale or 100) / 100, 0.5, 2)
+        local oldScale = clamp((self.DPIScale or 100) / 100, 0.5, 2.5)
         local logical = self.LogicalSize
         if not logical then
             logical = Vector2.new(oldSize.X / oldScale, oldSize.Y / oldScale)
         end
-        local scale = clamp(percent / 100, 0.5, 2)
+        local scale = clamp(percent / 100, 0.5, 2.5)
         local newSize = Vector2.new(
             math.max(math.floor((self.MinSize and self.MinSize.X or 480) * scale + 0.5), math.floor(logical.X * scale + 0.5)),
             math.max(math.floor((self.MinSize and self.MinSize.Y or 360) * scale + 0.5), math.floor(logical.Y * scale + 0.5))
@@ -6368,38 +6482,27 @@ function Onyx:CreateWindow(options)
         self.Open = false
         self:_clearInteraction()
 
-        pcall(function()
+        if type(setrobloxinput) == "function" then
             setrobloxinput(true)
-        end)
+        end
         self.LastRobloxInputBlocked = nil
 
         if type(self.Signals) == "table" then
             for _, conn in ipairs(self.Signals) do
-                if type(conn) == "table" and type(conn.Disconnect) == "function" then
-                    pcall(function() conn:Disconnect() end)
-                elseif type(conn) == "userdata" and type(conn.Disconnect) == "function" then
-                    pcall(function() conn:Disconnect() end)
+                if (type(conn) == "table" or type(conn) == "userdata") and type(conn.Disconnect) == "function" then
+                    conn:Disconnect()
                 end
             end
             self.Signals = {}
         end
 
-        if self._titleIconDrawing then
-            pcall(function()
-                self._titleIconDrawing.Visible = false
-                self._titleIconDrawing:Remove()
-            end)
-            self._titleIconDrawing = nil
-            self._titleIconLastData = nil
-        end
-
         for _, list in pairs(self.Pool) do
             for _, object in ipairs(list) do
-                pcall(function()
+                if object then
                     object.Visible = false
                     object:Remove()
-                end)
-                drawingMeta[object] = nil
+                    drawingMeta[object] = nil
+                end
             end
         end
         self.Pool = { Square = {}, Text = {}, Line = {}, Circle = {}, Image = {} }
@@ -6511,6 +6614,7 @@ function Onyx:CreateWindow(options)
             function Section:AddLabel(text, doesWrap, idx)
                 local _, info = infoArgs(text)
                 local id = idx or (info and (info.Index or info.Idx)) or text
+                local wrap = info and (info.DoesWrap ~= false) or (doesWrap ~= false)
                 local widget = register({
                     type = "label",
                     id = id,
@@ -6518,7 +6622,7 @@ function Onyx:CreateWindow(options)
                     tooltip = info and info.Tooltip,
                     visible = not (info and info.Visible == false),
                     size = info and info.Size or 14,
-                    doesWrap = info and info.DoesWrap ~= false,
+                    doesWrap = wrap,
                 })
                 local handle = Window:_widgetHandle(widget)
                 return handle
@@ -6612,7 +6716,7 @@ function Onyx:CreateWindow(options)
                         tooltip = subInfo.Tooltip,
                         disabled = subInfo.Disabled == true,
                         visible = subInfo.Visible ~= false,
-                        _doubleConfirm = true,
+                        _doubleConfirm = subInfo.DoubleClick == true or nil,
                         _confirmPending = false,
                     }
                     register({ type = "buttonpair", left = widget, right = rightWidget, visible = true })
@@ -6633,6 +6737,8 @@ function Onyx:CreateWindow(options)
                     tooltip = leftInfo.Tooltip,
                     disabled = leftInfo.Disabled == true,
                     visible = leftInfo.Visible ~= false,
+                    _doubleConfirm = leftInfo.DoubleClick == true or nil,
+                    _confirmPending = false,
                 }
                 local rightWidget = {
                     type = "button",
@@ -6641,7 +6747,7 @@ function Onyx:CreateWindow(options)
                     tooltip = rightInfo.Tooltip,
                     disabled = rightInfo.Disabled == true,
                     visible = rightInfo.Visible ~= false,
-                    _doubleConfirm = true,
+                    _doubleConfirm = rightInfo.DoubleClick == true or nil,
                     _confirmPending = false,
                 }
                 register({ type = "buttonpair", left = leftWidget, right = rightWidget, visible = true })
@@ -6651,78 +6757,22 @@ function Onyx:CreateWindow(options)
             function Section:AddTabbox(tabNames)
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
                 local Tabbox = { Widget = widget, Tabs = widget.tabs }
-                local function addChild(tab, child)
-                    if child.visible == nil then
-                        child.visible = true
-                    end
-                    tab.widgets[#tab.widgets + 1] = child
-                    return child
-                end
                 local function attachTabApi(tab)
-                    function tab:AddLabel(text)
-                        local _, info = infoArgs(text)
-                        local child = addChild(
-                            tab,
-                            {
-                                type = "label",
-                                text = info and (info.Text or info.Label) or text or "",
-                                tooltip = info and info.Tooltip,
-                                visible = not (info and info.Visible == false),
-                            }
-                        )
-                        return Window:_widgetHandle(child)
-                    end
-                    function tab:AddButton(label, callback)
-                        local _, info = infoArgs(label, callback)
-                        local child = addChild(
-                            tab,
-                            {
-                                type = "button",
-                                label = info and (info.Text or info.Label) or label or "Button",
-                                callback = info and (info.Callback or info.Func) or callback,
-                                tooltip = info and info.Tooltip,
-                                disabled = info and info.Disabled == true,
-                                visible = not (info and info.Visible == false),
-                            }
-                        )
-                        return Window:_widgetHandle(child)
-                    end
-                    function tab:AddToggle(label, default, callback, keybind)
-                        local _, info = infoArgs(label, default)
-                        local child = addChild(
-                            tab,
-                            {
-                                type = "toggle",
-                                label = info and (info.Text or info.Label) or label or "Toggle",
-                                value = info and info.Default == true or default == true,
-                                _default = info and info.Default == true or default == true,
-                                callback = info and info.Callback or callback,
-                                changed = info and info.Changed or nil,
-                                keybind = info and info.Keybind or keybind,
-                                tooltip = info and info.Tooltip,
-                                listening = false,
-                                disabled = info and info.Disabled == true,
-                                visible = not (info and info.Visible == false),
-                            }
-                        )
-                        return Window:_widgetHandle(child, {
-                            Get = function()
-                                return child.value
-                            end,
-                            Set = function(_, value)
-                                child.value = value == true
-                                _fire(child, child.value)
-                            end,
-                            SetValue = function(selfHandle, value)
-                                return selfHandle:Set(value)
-                            end,
-                            SetKey = function(_, key)
-                                child.keybind = key
-                            end,
-                        })
-                    end
-                    tab.AddCheckbox = tab.AddToggle
-                    return tab
+                    return setmetatable(tab, {
+                        __index = function(_, key)
+                            local method = Section[key]
+                            if type(method) ~= "function" then return nil end
+                            return function(_, ...)
+                                local prevLen = #Section.widgets
+                                local r1, r2 = method(Section, ...)
+                                while #Section.widgets > prevLen do
+                                    local moved = table.remove(Section.widgets, prevLen + 1)
+                                    tab.widgets[#tab.widgets + 1] = moved
+                                end
+                                return r1, r2
+                            end
+                        end,
+                    })
                 end
                 function Tabbox:AddTab(name)
                     local tab =
@@ -7026,11 +7076,22 @@ function Onyx:CreateWindow(options)
                 optionsList = optionsList or {}
                 local selected = {}
 
-                if default then
+                if default ~= nil then
                     if type(default) == "table" then
-                        for _, value in ipairs(default) do
-                            selected[value] = true
+                        if #default > 0 then
+                            for _, value in ipairs(default) do
+                                local resolved = (type(value) == "number" and optionsList[value]) or value
+                                selected[resolved] = true
+                            end
+                        else
+                            for k, v in pairs(default) do
+                                if v == true then
+                                    selected[k] = true
+                                end
+                            end
                         end
+                    elseif type(default) == "number" and optionsList[default] ~= nil then
+                        selected[optionsList[default]] = true
                     else
                         selected[default] = true
                     end
@@ -7044,7 +7105,7 @@ function Onyx:CreateWindow(options)
                     options = optionsList,
                     selected = selected,
                     _default = default,
-                    min = config.Min or 1,
+                    min = config.Min or 0,
                     max = config.Max or math.huge,
                     maxVisible = config.MaxVisible or config.MaxVisibleDropdownItems or 6,
                     callback = callback,
@@ -7414,7 +7475,7 @@ function Onyx:CreateWindow(options)
                 Window:_render()
             end)
             if not ok then
-                pcall(function() Window:_hideUnused() end)
+                Window:_hideUnused()
                 if Window._lastRenderError ~= err then
                     warn("[Onyx] Render error: " .. tostring(err))
                     Window._lastRenderError = err
@@ -7519,10 +7580,8 @@ function Onyx:Unload()
 
     if type(self.Signals) == "table" then
         for _, conn in ipairs(self.Signals) do
-            if type(conn) == "table" and type(conn.Disconnect) == "function" then
-                pcall(function() conn:Disconnect() end)
-            elseif type(conn) == "userdata" and type(conn.Disconnect) == "function" then
-                pcall(function() conn:Disconnect() end)
+            if (type(conn) == "table" or type(conn) == "userdata") and type(conn.Disconnect) == "function" then
+                conn:Disconnect()
             end
         end
         self.Signals = {}
@@ -7542,10 +7601,9 @@ function Onyx:Unload()
         _G.OnyxActiveWindow = nil
     end
 
-
-    pcall(function()
+    if type(setrobloxinput) == "function" then
         setrobloxinput(true)
-    end)
+    end
 
     if type(self.Options) == "table" then
         table.clear(self.Options)

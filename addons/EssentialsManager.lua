@@ -15,8 +15,12 @@ local EssentialsManager = {
 }
 
 local function ensureFolder(path)
-	if not isfolder(path) then
-		makefolder(path)
+	local current = ""
+	for part in tostring(path):gmatch("[^/\\]+") do
+		current = current == "" and part or (current .. "/" .. part)
+		if not isfolder(current) then
+			makefolder(current)
+		end
 	end
 end
 
@@ -185,7 +189,10 @@ function EssentialsManager:BuildSection(tab)
 	Library.ToggleKeybind = Library.Options.MenuKeybind
 
 	if Library.ActiveWindow then
-		if s.KeybindMenuOpen then Library.ActiveWindow:SetKeybindMenuVisible(true) end
+		Library.ActiveWindow:SetKeybindMenuVisible(s.KeybindMenuOpen == true)
+		Library.ActiveWindow:SetInputBlocking(s.InputBlock ~= false)
+		if s.NotificationSide then Library:SetNotifySide(s.NotificationSide) end
+		if s.MenuKeybind then Library.ActiveWindow.MenuKey = s.MenuKeybind end
 		if s.CornerRadius then Library.ActiveWindow:SetCornerRadius(s.CornerRadius) end
 		if s.UITransparency then Library.ActiveWindow:SetTransparency(s.UITransparency / 100) end
 		if s.DPIScale then

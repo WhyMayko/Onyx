@@ -58,6 +58,7 @@ local HttpService = game:GetService("HttpService")
 local SettingsFolder = "Onyx/Settings"
 local ThemeFolder = SettingsFolder .. "/Themes"
 local DefaultThemeFile = SettingsFolder .. "/DefaultTheme.txt"
+local CommunityRepo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/community/"
 
 local function ensureFolder(path)
 	local current = ""
@@ -182,11 +183,6 @@ local function currentThemeSnapshot(Library, name)
 	return theme
 end
 
-for index, entry in ipairs(BuiltInThemes) do
-	entry.index = index
-	ThemeManager.BuiltInThemes[entry.name] = entry
-end
-
 function ThemeManager:SetLibrary(library)
 	self.Library = library
 end
@@ -197,6 +193,8 @@ function ThemeManager:SetFolder(folder)
 	SettingsFolder = folder
 	ThemeFolder = SettingsFolder .. "/Themes"
 	DefaultThemeFile = SettingsFolder .. "/DefaultTheme.txt"
+	ensureFolder(ThemeFolder)
+	self.Folder = folder
 end
 
 function ThemeManager:ThemeUpdate()
@@ -272,10 +270,10 @@ function ThemeManager:ApplyTheme(name, themeType)
 	return true
 end
 
-function ThemeManager:SaveCustomTheme(name)
+function ThemeManager:SaveCustomTheme(name, overrideData)
 	local Library = self.Library
 
-	if not Library then
+	if not Library and type(overrideData) ~= "table" then
 		return false, "library not set"
 	end
 
@@ -283,17 +281,23 @@ function ThemeManager:SaveCustomTheme(name)
 		return false, "no name"
 	end
 
-	local existingTheme = self.CustomThemes[name] or {}
-	local theme = currentThemeSnapshot(Library, name)
+	local theme
+	if type(overrideData) == "table" then
+		theme = overrideData
+		theme.name = theme.name or name
+	else
+		local existingTheme = self.CustomThemes[name] or {}
+		theme = currentThemeSnapshot(Library, name)
 
-	theme.WindowIcon = existingTheme.WindowIcon or (Library.ActiveWindow and Library.ActiveWindow.IconUrl)
-	theme.WindowTitle = existingTheme.WindowTitle
-	theme.WindowFooter = existingTheme.WindowFooter
+		theme.WindowIcon = existingTheme.WindowIcon or (Library.ActiveWindow and Library.ActiveWindow.IconUrl)
+		theme.WindowTitle = existingTheme.WindowTitle
+		theme.WindowFooter = existingTheme.WindowFooter
 
-	for _, field in ipairs(ThemeFields) do
-		local option = Library.Options and Library.Options[field]
-		if option and option.Get then
-			theme[field] = colorToHex(option:Get()) or theme[field]
+		for _, field in ipairs(ThemeFields) do
+			local option = Library.Options and Library.Options[field]
+			if option and option.Get then
+				theme[field] = colorToHex(option:Get()) or theme[field]
+			end
 		end
 	end
 
@@ -322,18 +326,20 @@ end
 
 function ThemeManager:ReloadCustomThemes()
 	ensureFolder(ThemeFolder)
+	local fresh = {}
 
 	for _, path in ipairs(listfiles(ThemeFolder) or {}) do
 		local pathText = tostring(path)
 		local baseName = pathText:match("([^/\\]+)$") or pathText
 		if baseName:match("%.txt$") then
-			local data = readTable(pathText)
-			if data and data.name then
-				self.CustomThemes[data.name] = data
+			local ok, data = pcall(readTable, pathText)
+			if ok and data and data.name then
+				fresh[data.name] = data
 			end
 		end
 	end
 
+	self.CustomThemes = fresh
 	local names = {}
 
 	for name in pairs(self.CustomThemes) do
@@ -410,18 +416,6 @@ function ThemeManager:ResetDefault()
 	return true, "web", "Default"
 end
 
-function ThemeManager:SetFolder(folder)
-	SettingsFolder = tostring(folder or "Onyx/Settings")
-	ThemeFolder = SettingsFolder .. "/Themes"
-	DefaultThemeFile = SettingsFolder .. "/DefaultTheme.txt"
-	ensureFolder(ThemeFolder)
-	self.Folder = folder
-end
-
-function ThemeManager:SetLibrary(library)
-	self.Library = library
-end
-
 function ThemeManager:CreateGroupBox(tab, iconName)
 	assert(tab, "ThemeManager:CreateGroupBox requires a Tab!")
 	return tab:AddLeftGroupbox("Themes", iconName or "palette")
@@ -434,40 +428,23 @@ function ThemeManager:CreateThemeManager(groupbox)
 	ensureFolder(ThemeFolder)
 
 	local function resetDefaultTheme()
-		if not isfile(DefaultThemeFile) then
-			Library:Notify("No default theme is set.", 4)
-			return
+		if isfile(DefaultThemeFile) then
+			local ok, err = pcall(delfile, DefaultThemeFile)
+			if not ok then
+				assert(false, "ThemeManager resetDefaultTheme: failed to delete " .. DefaultThemeFile .. ": " .. tostring(err) .. "!")
+			end
 		end
 
-		local ok, err = pcall(delfile, DefaultThemeFile)
-		if not ok then
-			assert(false, "ThemeManager resetDefaultTheme: failed to delete " .. DefaultThemeFile .. ": " .. tostring(err) .. "!")
+		self.DefaultTheme = { Type = "web", Name = "Default" }
+		self:ApplyTheme("Default", "web")
+		if Library.Options.ThemeManager_ThemeList then
+			Library.Options.ThemeManager_ThemeList:SetValue("Default")
+		end
+		if Library.Options.ThemeManager_CustomThemeList then
+			Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
 		end
 
 		Library:Notify("Reset default theme to Onyx Default.", 4)
-	end
-
-	local themeType, themeName = self:GetDefaultTheme()
-	if themeName then
-		self:ApplyTheme(themeName, themeType)
-
-		if themeType == "custom" or themeType == "local" then
-			if Library.Options.ThemeManager_CustomThemeList then
-				Library.Options.ThemeManager_CustomThemeList:SetValue(themeName)
-			end
-			if Library.Options.ThemeManager_ThemeList then
-				Library.Options.ThemeManager_ThemeList:SetValue(nil)
-			end
-		else
-			if Library.Options.ThemeManager_ThemeList then
-				Library.Options.ThemeManager_ThemeList:SetValue(themeName)
-			end
-			if Library.Options.ThemeManager_CustomThemeList then
-				Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
-			end
-		end
-
-		Library:Notify(string.format("Loaded default theme: %q", tostring(themeName)), 4)
 	end
 
 	local function refreshCustomThemeList()
@@ -628,7 +605,25 @@ function ThemeManager:CreateThemeManager(groupbox)
 		end
 	end
 
-	self:LoadDefault()
+	local themeType, themeName = self:GetDefaultTheme()
+	if themeName then
+		self:ApplyTheme(themeName, themeType)
+		if themeType == "local" or themeType == "custom" then
+			if Library.Options.ThemeManager_CustomThemeList then
+				Library.Options.ThemeManager_CustomThemeList:SetValue(themeName)
+			end
+			if Library.Options.ThemeManager_ThemeList then
+				Library.Options.ThemeManager_ThemeList:SetValue(nil)
+			end
+		else
+			if Library.Options.ThemeManager_ThemeList then
+				Library.Options.ThemeManager_ThemeList:SetValue(themeName)
+			end
+			if Library.Options.ThemeManager_CustomThemeList then
+				Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
+			end
+		end
+	end
 end
 
 function ThemeManager:ApplyToTab(tab, iconName)
@@ -676,8 +671,6 @@ _G.Onyx = _G.Onyx or {}
 _G.Onyx["addons/ThemeManager.lua"] = ThemeManager
 _G.Onyx.ThemeManager = ThemeManager
 
-local CommunityRepo = "https://raw.githubusercontent.com/WhyMayko/Onyx-MatchaV2/refs/heads/main/community/"
-
 _G.community = _G.community or {}
 
 _G.community.loadTheme = function(name)
@@ -698,9 +691,8 @@ _G.community.loadTheme = function(name)
 			warn("community.loadTheme: failed to save file")
 			return
 		end
-		local HttpService = game:GetService("HttpService")
-		local data = HttpService:JSONDecode(source)
-		if type(data) == "table" then
+		local okDec, data = pcall(function() return HttpService:JSONDecode(source) end)
+		if okDec and type(data) == "table" then
 			data.name = data.name or name
 			ThemeManager.CustomThemes[data.name] = data
 			ThemeManager:ApplyTheme(data.name, "local")
