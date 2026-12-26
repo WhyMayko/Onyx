@@ -1,6 +1,13 @@
 local Onyx = {}
+local Players = game:GetService("Players")
 Onyx.Repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 local drawingMeta = setmetatable({}, { __mode = "k" })
+
+local function clamp(value, minValue, maxValue)
+    if value < minValue then return minValue end
+    if value > maxValue then return maxValue end
+    return value
+end
 
 Onyx.Version = "1.0.0"
 Onyx.ImageCache = Onyx.ImageCache or {}
@@ -111,16 +118,6 @@ local function now()
 		return tick()
 	end
 	return os.clock()
-end
-
-local function clamp(value, minValue, maxValue)
-	if value < minValue then
-		return minValue
-	end
-	if value > maxValue then
-		return maxValue
-	end
-	return value
 end
 
 local function colorComponents(color)
@@ -500,11 +497,6 @@ end
 local NotificationManager = {}
 
 local slideTime = 0.3
-local function clamp(value, minValue, maxValue)
-    if value < minValue then return minValue end
-    if value > maxValue then return maxValue end
-    return value
-end
 
 function NotificationManager:SetLibrary(library)
 	self.Library = library
@@ -750,15 +742,6 @@ Onyx.AnimationManager = AnimationManager
 Onyx.DialogManager = DialogManager
 Onyx.NotificationManager = NotificationManager
 
-local function clamp(value, minValue, maxValue)
-    if value < minValue then
-        return minValue
-    end
-    if value > maxValue then
-        return maxValue
-    end
-    return value
-end
 local function safeCall(callback, ...)
     if type(callback) ~= "function" then
         return
@@ -1498,6 +1481,48 @@ local KeyAliasMap = {
     M5 = 6,
     MOUSE5 = 6,
     MOUSEBUTTON5 = 6,
+    BACK = 8,
+    BACKSPACE = 8,
+    TAB = 9,
+    ENTER = 13,
+    RETURN = 13,
+    SHIFT = 16,
+    LSHIFT = 16,
+    LEFTSHIFT = 16,
+    RSHIFT = 16,
+    RIGHTSHIFT = 16,
+    CTRL = 17,
+    CONTROL = 17,
+    LCTRL = 17,
+    LEFTCONTROL = 17,
+    RCTRL = 17,
+    RIGHTCONTROL = 17,
+    ALT = 18,
+    LALT = 18,
+    LEFTALT = 18,
+    RALT = 18,
+    RIGHTALT = 18,
+    PAUSE = 19,
+    CAPS = 20,
+    CAPSLOCK = 20,
+    ESC = 27,
+    ESCAPE = 27,
+    SPACE = 32,
+    PAGEUP = 33,
+    PGUP = 33,
+    PAGEDOWN = 34,
+    PGDN = 34,
+    END = 35,
+    HOME = 36,
+    LEFT = 37,
+    UP = 38,
+    RIGHT = 39,
+    DOWN = 40,
+    PRINTSCREEN = 44,
+    INSERT = 45,
+    INS = 45,
+    DELETE = 46,
+    DEL = 46,
 }
 local function keyCodeFromName(key)
     if key == nil or key == false or key == "" or key == "None" then
@@ -1527,7 +1552,7 @@ local function keyCodeFromName(key)
             return byte
         end
     end
-    return key
+    return nil
 end
 
 local function isImageData(data)
@@ -1689,11 +1714,10 @@ local function thumbnailImageUrl(data)
 end
 
 local function getMouse()
-    local players = game:GetService("Players")
-    if not players or not players.LocalPlayer then
+    if not Players or not Players.LocalPlayer then
         return nil
     end
-    return players.LocalPlayer:GetMouse()
+    return Players.LocalPlayer:GetMouse()
 end
 
 local DefaultKeybindModePopupModes = { "Always", "Toggle", "Hold", "Press" }
@@ -1900,8 +1924,9 @@ function Onyx:CreateWindow(options)
 
     Onyx.ActiveWindow = Window
     local ImageLoading = {}
-    local function RequestImage(url, callback)
+    local function RequestImage(url, callback, onFail)
         if not url or url == "" then
+            if type(onFail) == "function" then onFail() end
             return nil
         end
         local cached = Onyx.ImageCache[url]
@@ -1916,14 +1941,21 @@ function Onyx:CreateWindow(options)
         end
         if ImageLoading[url] then
             if type(callback) == "function" then
-                ImageLoading[url][#ImageLoading[url] + 1] = callback
+                ImageLoading[url].ok[#ImageLoading[url].ok + 1] = callback
+            end
+            if type(onFail) == "function" then
+                ImageLoading[url].fail[#ImageLoading[url].fail + 1] = onFail
             end
             return nil
         end
-        ImageLoading[url] = {}
+        local entry = { ok = {}, fail = {} }
+        ImageLoading[url] = entry
 
         if type(callback) == "function" then
-            ImageLoading[url][#ImageLoading[url] + 1] = callback
+            entry.ok[#entry.ok + 1] = callback
+        end
+        if type(onFail) == "function" then
+            entry.fail[#entry.fail + 1] = onFail
         end
         task.spawn(function()
             local ok, data = pcall(function()
@@ -1942,9 +1974,13 @@ function Onyx:CreateWindow(options)
             end
             if ok and isImageData(data) then
                 Onyx.ImageCache[url] = data
-                for _, cb in ipairs(ImageLoading[url]) do
-                    local ok, err = pcall(cb, data)
-                    if not ok then assert(false, "ImageLoading callback: " .. tostring(err) .. "!") end
+                for _, cb in ipairs(entry.ok) do
+                    local okCb, err = pcall(cb, data)
+                    if not okCb then assert(false, "ImageLoading callback: " .. tostring(err) .. "!") end
+                end
+            else
+                for _, cb in ipairs(entry.fail) do
+                    pcall(cb)
                 end
             end
             ImageLoading[url] = nil
@@ -2185,6 +2221,7 @@ function Onyx:CreateWindow(options)
         setDrawingValue(object, meta, "Data", data)
         setDrawingPosition(object, meta, x, y)
         setDrawingSize(object, meta, w, h)
+        setDrawingValue(object, meta, "Color", Color3.fromRGB(255, 255, 255))
         setDrawingValue(object, meta, "Rounding", rounding or 0)
         setDrawingValue(object, meta, "Transparency", self:_uiTransparency(transparency))
         setDrawingValue(object, meta, "ZIndex", self:_zIndex(z, 6))
@@ -2477,12 +2514,20 @@ function Onyx:CreateWindow(options)
             if cached then
                 IconData[name] = cached
                 data = cached
-            elseif not self._iconRequests[name] then
-                self._iconRequests[name] = true
-                RequestImage(url, function(downloaded)
-                    IconData[name] = downloaded
-                    self._iconRequests[name] = nil
-                end)
+            else
+                local state = self._iconRequests[name]
+                local nowT = os.clock()
+                local canRequest = (state == nil) or (type(state) == "table" and not state.pending and state.tries < 3 and nowT >= state.retryAt)
+                if canRequest then
+                    local tries = (type(state) == "table" and state.tries or 0) + 1
+                    self._iconRequests[name] = { pending = true, tries = tries, retryAt = 0 }
+                    RequestImage(url, function(downloaded)
+                        IconData[name] = downloaded
+                        self._iconRequests[name] = nil
+                    end, function()
+                        self._iconRequests[name] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
+                    end)
+                end
             end
         end
         if not data then return false end
@@ -3106,21 +3151,23 @@ function Onyx:CreateWindow(options)
     local function makeAddKeyPickerClosure(widget, keybindGetters)
         return function(_, name, info)
             info = info or {}
+            local owner = widget.parent or widget
             if info.Mode == "Press" then
-                assert(widget.type == "label", "KeyPicker with mode 'Press' can only be applied on Labels!")
+                assert(owner.type == "label", "KeyPicker with mode 'Press' can only be applied on Labels!")
                 info.SyncToggleState = false
                 info.Modes = { "Press" }
             end
-            widget.addons = widget.addons or {}
-            local addon = makeKeybindAddon(name, info, widget)
+            owner.addons = owner.addons or {}
+            local addon = makeKeybindAddon(name, info, owner)
+            addon.parent = owner
             addon.mode = info.Mode or "Toggle"
-            if _isToggle(widget) then
+            if _isToggle(owner) then
                 addon.callback = function(v)
-                    if type(v) == "boolean" then widget.value = v else widget.value = not widget.value end
-                    _fire(widget, widget.value)
+                    if type(v) == "boolean" then owner.value = v else owner.value = not owner.value end
+                    _fire(owner, owner.value)
                 end
             end
-            widget.addons[#widget.addons + 1] = addon
+            owner.addons[#owner.addons + 1] = addon
             if keybindGetters then
                 return Window:_widgetHandle(addon, {
                     Get = function()
@@ -3164,9 +3211,11 @@ function Onyx:CreateWindow(options)
 
     local function makeAddColorPickerClosure(widget, colorpickerGetters)
         return function(_, name, info)
-            widget.addons = widget.addons or {}
+            local owner = widget.parent or widget
+            owner.addons = owner.addons or {}
             local addon = makeColorPickerAddon(name, info)
-            widget.addons[#widget.addons + 1] = addon
+            addon.parent = owner
+            owner.addons[#owner.addons + 1] = addon
             if colorpickerGetters then
                 return Window:_widgetHandle(addon, {
                     Get = function()
@@ -5453,14 +5502,14 @@ function Onyx:CreateWindow(options)
             return
         end
         prof = type(prof) == "table" and prof or {}
-        local lp = players and players.LocalPlayer
+        local lp = Players and Players.LocalPlayer
         local displayName = (lp and lp.DisplayName and lp.DisplayName ~= "" and lp.DisplayName) or (lp and lp.Name) or "Player"
         local handle = "@" .. ((lp and lp.Name) or "Player")
 
         if lp and lp.UserId and lp.UserId > 0 and not self._profileAvatarRequested then
             self._profileAvatarRequested = true
             local url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(lp.UserId) .. "&size=150x150&format=Png&isCircular=true"
-            self:_requestImage(url, function(data)
+            RequestImage(url, function(data)
                 self._profileAvatarData = data
             end)
         end
@@ -5610,6 +5659,14 @@ function Onyx:CreateWindow(options)
             return nil
         end
         self:_resetPool()
+        local renderNow = os.clock()
+        if self._lastRenderTime then
+            local dt = renderNow - self._lastRenderTime
+            if dt > 0 and dt < 1 then
+                self._dt = dt
+            end
+        end
+        self._lastRenderTime = renderNow
         self._renderingMainWindow = false
         self.BlockClicks = false
         self.TooltipText = nil
@@ -6767,11 +6824,10 @@ function Onyx:CreateWindow(options)
                 return Window:_widgetHandle(widget)
             end
             local function listPlayers(excludeLocal)
-                local players = game:GetService("Players")
                 local result = {}
 
-                for _, p in ipairs(players:GetPlayers()) do
-                    if not (excludeLocal and p == players.LocalPlayer) then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if not (excludeLocal and p == Players.LocalPlayer) then
                         result[#result + 1] = p.Name
                     end
                 end
