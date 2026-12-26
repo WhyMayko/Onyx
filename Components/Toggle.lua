@@ -15,7 +15,7 @@ Toggle.__index = Toggle
 function Toggle.new(section, id, config)
     local cfg = config or {}
     local desc = cfg.Desc or cfg.Description
-    local rowH = (desc and desc ~= "") and 54 or 44
+    local rowH = (desc and desc ~= "") and 36 or 24
     local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
 
     local togVal = (cfg.Default == true) or (cfg.Value == true)
@@ -38,30 +38,17 @@ function Toggle.new(section, id, config)
     if pool then
         local offCol = ThemeModule.Get("Toggle.TrackOff")
         local onCol = ThemeModule.Get("Accent.Green")
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Integrated Row Card
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
-
-        -- 2. Title Label
+        -- 1. Title Label (Obsidian borderless row)
         local lbl = pool:Get("Text")
         lbl.Text = self.Text
         lbl.Font = fontUI
         lbl.Outline = false
         lbl.Size = 13
         lbl.Color = ThemeModule.Get("Text.Title")
-        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((size.Y - 13) * 0.5))
-        lbl.Position = Vector2.new(pos.X + 14, titleY)
+        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((size.Y - 13) * 0.5))
+        lbl.Position = Vector2.new(pos.X + 2, titleY)
         lbl.ZIndex = index(5)
         lbl.Visible = section.Visible
         self.Label = lbl
@@ -75,24 +62,24 @@ function Toggle.new(section, id, config)
             dLbl.Outline = false
             dLbl.Size = 11
             dLbl.Color = ThemeModule.Get("Text.Secondary")
-            dLbl.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+            dLbl.Position = Vector2.new(pos.X + 2, pos.Y + 18)
             dLbl.ZIndex = index(5)
             dLbl.Visible = section.Visible
             self.DescLabel = dLbl
             section:_register(dLbl)
         end
 
-        -- 3. Switch Pill Track (42x22px) or Checkbox (24x24px)
+        -- 2. Switch Pill Track (32x18px) or Checkbox (16x16px) + 1px Border
         local isCheck = self.Type == "Checkbox"
-        local trackW = isCheck and 24 or 42
-        local trackH = isCheck and 24 or 22
-        local trackX = pos.X + size.X - trackW - 14
+        local trackW = isCheck and 16 or 32
+        local trackH = isCheck and 16 or 18
+        local trackX = pos.X + size.X - trackW - 2
         local trackY = pos.Y + math.floor((size.Y - trackH) * 0.5)
 
         local track = pool:Get("Square")
         track.Position = Vector2.new(trackX, trackY)
         track.Size = Vector2.new(trackW, trackH)
-        track.Corner = isCheck and 7 or 11
+        track.Corner = isCheck and 3 or 9
         track.Filled = true
         track.Color = togVal and (isCheck and ThemeModule.Get("Accent.Blue") or onCol) or offCol
         track.ZIndex = index(5)
@@ -101,13 +88,25 @@ function Toggle.new(section, id, config)
         self.SwitchPill = track
         section:_register(track)
 
-        -- 4. Indicator: Checkmark PNG for Checkbox, Sliding White Circle Knob for Switch Toggle
+        local trackBorder = pool:Get("Square")
+        trackBorder.Position = Vector2.new(trackX, trackY)
+        trackBorder.Size = Vector2.new(trackW, trackH)
+        trackBorder.Corner = isCheck and 3 or 9
+        trackBorder.Filled = false
+        trackBorder.Thickness = 1
+        trackBorder.Color = ThemeModule.Get("Control.Border")
+        trackBorder.ZIndex = index(6)
+        trackBorder.Visible = section.Visible
+        self.TrackBorder = trackBorder
+        section:_register(trackBorder)
+
+        -- 3. Indicator: Checkmark PNG for Checkbox, Sliding White Knob for Switch Toggle
         if isCheck then
             local checkImg = pool:Get("Image")
-            checkImg.Size = Vector2.new(16, 16)
-            checkImg.Position = Vector2.new(trackX + 4, trackY + 4)
+            checkImg.Size = Vector2.new(12, 12)
+            checkImg.Position = Vector2.new(trackX + 2, trackY + 2)
             checkImg.Transparency = 1.0
-            checkImg.ZIndex = index(6)
+            checkImg.ZIndex = index(7)
             checkImg.Visible = section.Visible and togVal
             self.CheckIcon = checkImg
             section:_register(checkImg)
@@ -116,12 +115,12 @@ function Toggle.new(section, id, config)
             end)
         else
             local knob = pool:Get("Square")
-            knob.Size = Vector2.new(14, 14)
-            knob.Corner = 7
-            knob.Position = Vector2.new(togVal and (trackX + 24) or (trackX + 4), trackY + 4)
+            knob.Size = Vector2.new(12, 12)
+            knob.Corner = 6
+            knob.Position = Vector2.new(togVal and (trackX + 17) or (trackX + 3), trackY + 3)
             knob.Filled = true
             knob.Color = Color3.fromRGB(255, 255, 255)
-            knob.ZIndex = index(6)
+            knob.ZIndex = index(7)
             knob.Visible = section.Visible
             self.Knob = knob
             self.VisualKnob = knob
@@ -143,11 +142,11 @@ function Toggle:_applyAnimVisual(progress, palette)
         self.Track.Color = ThemeModule.Lerp(offCol, onCol, progress)
     end
     if not isCheck and self.Knob and self.Position and self.Size then
-        local trackX = self.Position.X + self.Size.X - 42 - 14
-        local trackY = self.Position.Y + math.floor((self.Size.Y - 22) * 0.5)
-        local knobX = trackX + 4 + (20 * progress)
-        self.Knob.Size = Vector2.new(14, 14)
-        self.Knob.Position = Vector2.new(math.floor(knobX + 0.5), trackY + 4)
+        local trackX = self.Position.X + self.Size.X - 32 - 2
+        local trackY = self.Position.Y + math.floor((self.Size.Y - 18) * 0.5)
+        local knobX = trackX + 3 + (14 * progress)
+        self.Knob.Size = Vector2.new(12, 12)
+        self.Knob.Position = Vector2.new(math.floor(knobX + 0.5), trackY + 3)
         if self.Visible and self._clipTop and self._clipBottom and self.Section and self.Section.ClipControl then
             self.Section.ClipControl(self, self._clipTop, self._clipBottom)
         end
@@ -158,49 +157,48 @@ function Toggle:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
     local isCheck = self.Type == "Checkbox"
-    local trackW = isCheck and 24 or 42
-    local trackH = isCheck and 24 or 22
-    local trackX = pos.X + self.Size.X - trackW - 14
+    local trackW = isCheck and 16 or 32
+    local trackH = isCheck and 16 or 18
+    local trackX = pos.X + self.Size.X - trackW - 2
     local trackY = pos.Y + math.floor((self.Size.Y - trackH) * 0.5)
 
-    local rightEdge = trackX - 10
+    local rightEdge = trackX - 8
     if self.KeyPicker then
         local kpW = self.KeyPicker.Size and self.KeyPicker.Size.X or 40
-        rightEdge = trackX - kpW - 18
+        rightEdge = trackX - kpW - 14
     end
-    local maxTextW = math.max(30, rightEdge - (pos.X + 14))
+    local maxTextW = math.max(30, rightEdge - (pos.X + 2))
 
     if self.Label then
         self.Label.Text = MetricsModule.Fit(self.Text, maxTextW, 13)
-        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
-        self.Label.Position = Vector2.new(pos.X + 14, titleY)
+        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.Label.Position = Vector2.new(pos.X + 2, titleY)
     end
 
     if self.DescLabel then
         self.DescLabel.Text = MetricsModule.Fit(self.Desc, maxTextW, 11)
-        self.DescLabel.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+        self.DescLabel.Position = Vector2.new(pos.X + 2, pos.Y + 18)
     end
 
     if self.Track then
         self.Track.Position = Vector2.new(trackX, trackY)
         self.Track.Size = Vector2.new(trackW, trackH)
     end
+    if self.TrackBorder then
+        self.TrackBorder.Position = Vector2.new(trackX, trackY)
+        self.TrackBorder.Size = Vector2.new(trackW, trackH)
+    end
 
     if self.CheckIcon then
-        self.CheckIcon.Size = Vector2.new(16, 16)
-        self.CheckIcon.Position = Vector2.new(trackX + 4, trackY + 4)
+        self.CheckIcon.Size = Vector2.new(12, 12)
+        self.CheckIcon.Position = Vector2.new(trackX + 2, trackY + 2)
     end
 
     if self.Knob then
         local p = self.AnimProgress ~= nil and self.AnimProgress or (self.Value and 1 or 0)
-        self.Knob.Size = Vector2.new(14, 14)
-        self.Knob.Position = Vector2.new(math.floor(trackX + 4 + 20 * p + 0.5), trackY + 4)
+        self.Knob.Size = Vector2.new(12, 12)
+        self.Knob.Position = Vector2.new(math.floor(trackX + 3 + 14 * p + 0.5), trackY + 3)
     end
 
     if self.KeyPicker and self.KeyPicker.SetPosition then

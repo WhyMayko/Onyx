@@ -63,7 +63,7 @@ end
 
 function Dropdown.new(section, id, config)
     local cfg = config or {}
-    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, section.RowHeight or 44)
+    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, 42)
     local values = cfg.Values or {}
     local specialType = cfg.SpecialType or ((cfg.Type == "Player" or cfg.Type == "Team") and cfg.Type or nil)
 
@@ -114,49 +114,36 @@ function Dropdown.new(section, id, config)
 
     local pool = section.Pool
     if pool then
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local boxBg = ThemeModule.Get("Control.Background")
         local txtCol = ThemeModule.Get("Text.Title")
         local subCol = ThemeModule.Get("Text.Secondary")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Integrated Row Background
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
-
-        -- 2. Title Label
+        -- 1. Title Label (Obsidian stacked top-left)
         local lbl = pool:Get("Text")
         lbl.Text = self.Text
         lbl.Font = fontUI
         lbl.Outline = false
         lbl.Size = 13
         lbl.Color = txtCol
-        lbl.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+        lbl.Position = Vector2.new(pos.X + 2, pos.Y + 1)
         lbl.ZIndex = index(5)
         lbl.Visible = section.Visible
         self.Label = lbl
         section:_register(lbl)
 
-        -- 3. Responsive Selection Box Pill
-        local boxW = compute_box_width(size.X)
-        local boxH = 26
-        local boxX = pos.X + size.X - boxW - 14
-        local boxY = pos.Y + math.floor((size.Y - boxH) * 0.5)
+        -- 2. Full-Width Selection Box + Border
+        local boxW = math.max(80, size.X - 4)
+        local boxH = 22
+        local boxX = pos.X + 2
+        local boxY = pos.Y + 17
 
         local box = pool:Get("Square")
         box.Position = Vector2.new(boxX, boxY)
         box.Size = Vector2.new(boxW, boxH)
         box.Color = boxBg
         box.Filled = true
-        box.Corner = 6
+        box.Corner = 4
         box.ZIndex = index(5)
         box.Visible = section.Visible
         self.Box = box
@@ -168,13 +155,13 @@ function Dropdown.new(section, id, config)
         boxBorder.Color = ThemeModule.Get("Control.Border")
         boxBorder.Filled = false
         boxBorder.Thickness = 1
-        boxBorder.Corner = 6
+        boxBorder.Corner = 4
         boxBorder.ZIndex = index(5)
         boxBorder.Visible = section.Visible
         self.BoxBorder = boxBorder
         section:_register(boxBorder)
 
-        -- 4. Value Badge
+        -- 3. Value Badge
         local badge = pool:Get("Text")
         local dispText = format_display(self.Value, self.Multi)
         badge.Text = dispText
@@ -182,16 +169,16 @@ function Dropdown.new(section, id, config)
         badge.Outline = false
         badge.Size = 12
         badge.Color = subCol
-        badge.Position = Vector2.new(boxX + 8, boxY + 6)
+        badge.Position = Vector2.new(boxX + 8, boxY + 4)
         badge.ZIndex = index(6)
         badge.Visible = section.Visible
         self.ValueBadge = badge
         section:_register(badge)
 
-        -- 5. Chevrons Up/Down Icon (WindUI parity)
+        -- 4. Chevrons Up/Down Icon
         local arrow = pool:Get("Image")
-        arrow.Size = Vector2.new(13, 13)
-        arrow.Position = Vector2.new(boxX + boxW - 19, boxY + 6)
+        arrow.Size = Vector2.new(12, 12)
+        arrow.Position = Vector2.new(boxX + boxW - 18, boxY + 5)
         arrow.Transparency = 0.55
         arrow.ZIndex = index(6)
         arrow.Visible = section.Visible
@@ -210,19 +197,14 @@ function Dropdown:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
-    local boxW = compute_box_width(self.Size.X)
-    local boxH = 26
-    local boxX = pos.X + self.Size.X - boxW - 14
-    local boxY = pos.Y + math.floor((self.Size.Y - boxH) * 0.5)
+    local boxW = math.max(80, self.Size.X - 4)
+    local boxH = 22
+    local boxX = pos.X + 2
+    local boxY = pos.Y + 17
 
     if self.Label then
-        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, boxX - (pos.X + 14) - 8), 13)
-        self.Label.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, self.Size.X - 4), 13)
+        self.Label.Position = Vector2.new(pos.X + 2, pos.Y + 1)
     end
 
     if self.Box then
@@ -235,13 +217,13 @@ function Dropdown:SetPosition(pos, size)
     end
 
     if self.ValueBadge then
-        self.ValueBadge.Text = MetricsModule.Fit(format_display(self.Value, self.Multi), math.max(24, boxW - 28), 12)
-        self.ValueBadge.Position = Vector2.new(boxX + 8, boxY + 6)
+        self.ValueBadge.Text = MetricsModule.Fit(format_display(self.Value, self.Multi), math.max(24, boxW - 26), 12)
+        self.ValueBadge.Position = Vector2.new(boxX + 8, boxY + 4)
     end
 
     if self.Arrow then
-        self.Arrow.Size = Vector2.new(13, 13)
-        self.Arrow.Position = Vector2.new(boxX + boxW - 19, boxY + 6)
+        self.Arrow.Size = Vector2.new(12, 12)
+        self.Arrow.Position = Vector2.new(boxX + boxW - 18, boxY + 5)
     end
 
     if self.Opened then

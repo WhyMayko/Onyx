@@ -89,7 +89,7 @@ function Keybind.new(parent, id, config)
     local pos, size
     if isStandalone then
         local desc = cfg.Desc or cfg.Description
-        local rowH = (desc and desc ~= "") and 54 or (sec.RowHeight or 44)
+        local rowH = (desc and desc ~= "") and 36 or 22
         pos, size = sec:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
     else
         pos = Vector2.new(0, 0)
@@ -148,29 +148,18 @@ function Keybind.new(parent, id, config)
     if pool then
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
         local badgeStr = "[" .. self.KeyName .. "]"
-        local badgeW = math.max(40, MetricsModule.Measure(badgeStr, 11) + 14)
-        local badgeH = 22
+        local badgeW = math.max(36, MetricsModule.Measure(badgeStr, 11) + 12)
+        local badgeH = 18
 
         if isStandalone then
-            local rowBg = pool:Get("Square")
-            rowBg.Position = pos
-            rowBg.Size = size
-            rowBg.Color = ThemeModule.Get("ElementBackground")
-            rowBg.Filled = true
-            rowBg.Corner = 8
-            rowBg.ZIndex = index(4)
-            rowBg.Visible = self.Visible
-            self.RowBg = rowBg
-            sec:_register(rowBg)
-
             local lbl = pool:Get("Text")
             lbl.Text = self.Text
             lbl.Font = fontUI
             lbl.Outline = false
             lbl.Size = 13
             lbl.Color = ThemeModule.Get("Text.Title")
-            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((size.Y - 13) * 0.5))
-            lbl.Position = Vector2.new(pos.X + 14, titleY)
+            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((size.Y - 13) * 0.5))
+            lbl.Position = Vector2.new(pos.X + 2, titleY)
             lbl.ZIndex = index(5)
             lbl.Visible = self.Visible
             self.Label = lbl
@@ -183,21 +172,21 @@ function Keybind.new(parent, id, config)
                 dLbl.Outline = false
                 dLbl.Size = 11
                 dLbl.Color = ThemeModule.Get("Text.Secondary")
-                dLbl.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+                dLbl.Position = Vector2.new(pos.X + 2, pos.Y + 18)
                 dLbl.ZIndex = index(5)
                 dLbl.Visible = self.Visible
                 self.DescLabel = dLbl
                 sec:_register(dLbl)
             end
 
-            local bx = pos.X + size.X - badgeW - 14
+            local bx = pos.X + size.X - badgeW - 2
             local by = pos.Y + math.floor((size.Y - badgeH) * 0.5)
             local bg = pool:Get("Square")
             bg.Position = Vector2.new(bx, by)
             bg.Size = Vector2.new(badgeW, badgeH)
             bg.Color = ThemeModule.Get("Control.Background")
             bg.Filled = true
-            bg.Corner = 5
+            bg.Corner = 3
             bg.ZIndex = index(5)
             bg.Visible = self.Visible
             self.BadgeBg = bg
@@ -289,25 +278,21 @@ function Keybind:SetPosition(pos, size)
     self.Position = pos
     if size then self.Size = size end
 
-    local badgeW = self.BadgeBg and self.BadgeBg.Size and self.BadgeBg.Size.X or 40
-    local badgeH = 22
+    local badgeW = self.BadgeBg and self.BadgeBg.Size and self.BadgeBg.Size.X or 36
+    local badgeH = 18
 
     if self.Standalone then
-        if self.RowBg then
-            self.RowBg.Position = pos
-            self.RowBg.Size = self.Size
-        end
-        local bx = pos.X + self.Size.X - badgeW - 14
+        local bx = pos.X + self.Size.X - badgeW - 2
         local by = pos.Y + math.floor((self.Size.Y - badgeH) * 0.5)
-        local maxTextW = math.max(30, bx - (pos.X + 14) - 8)
+        local maxTextW = math.max(30, bx - (pos.X + 2) - 8)
         if self.Label then
             self.Label.Text = MetricsModule.Fit(self.Text, maxTextW, 13)
-            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
-            self.Label.Position = Vector2.new(pos.X + 14, titleY)
+            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+            self.Label.Position = Vector2.new(pos.X + 2, titleY)
         end
         if self.DescLabel then
             self.DescLabel.Text = MetricsModule.Fit(self.Desc, maxTextW, 11)
-            self.DescLabel.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+            self.DescLabel.Position = Vector2.new(pos.X + 2, pos.Y + 18)
         end
         if self.BadgeBg then
             self.BadgeBg.Position = Vector2.new(bx, by)
@@ -322,8 +307,8 @@ function Keybind:SetPosition(pos, size)
         local bx = pos.X
         local by = pos.Y
         if self.Parent and self.Parent.Position and self.Parent.Size then
-            local trackW = self.Parent.Track and self.Parent.Track.Size and self.Parent.Track.Size.X or 42
-            bx = self.Parent.Position.X + self.Parent.Size.X - trackW - badgeW - 22
+            local trackW = self.Parent.Track and self.Parent.Track.Size and self.Parent.Track.Size.X or 32
+            bx = self.Parent.Position.X + self.Parent.Size.X - trackW - badgeW - 10
             by = self.Parent.Position.Y + math.floor((self.Parent.Size.Y - badgeH) * 0.5)
             self.Position = Vector2.new(bx, by)
             self.Size = Vector2.new(badgeW, badgeH)

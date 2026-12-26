@@ -10,41 +10,39 @@ local MetricsModule = Metrics or require("../Core/Metrics")
 local Slider = {}
 Slider.__index = Slider
 
-local function sync_slider_header(self, trackX)
+local function sync_slider_header(self, trackX, trackW)
     if not self.HasTitle then return end
     local pos = self.Position
     local size = self.Size
     local valStr = tostring(self.Value)
-    local badgeX = trackX - 10
+    local bw = MetricsModule.Measure(valStr, 12)
+    local badgeX = pos.X + size.X - bw - 2
     if self.Badge then
-        local bw = MetricsModule.Measure(valStr, 12)
-        badgeX = trackX - bw - 16
         self.Badge.Text = valStr
-        self.Badge.Position = Vector2.new(badgeX, pos.Y + math.floor((size.Y - 12) * 0.5))
+        self.Badge.Position = Vector2.new(badgeX, pos.Y + 1)
     end
     if self.Label then
-        local maxLabelW = math.max(30, badgeX - (pos.X + 14) - 8)
+        local maxLabelW = math.max(30, badgeX - (pos.X + 2) - 8)
         self.Label.Text = MetricsModule.Fit(self.Text, maxLabelW, 13)
-        self.Label.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+        self.Label.Position = Vector2.new(pos.X + 2, pos.Y + 1)
     end
 end
 
 local function compute_track_rect(pos, size, hasTitle, icons, reqWidth)
     if hasTitle then
-        local maxAllowed = math.max(80, math.floor(size.X * 0.48))
-        local trackW = reqWidth and math.clamp(reqWidth, 80, maxAllowed) or math.clamp(math.floor(size.X * 0.44), 80, 210)
-        local trackX = pos.X + size.X - trackW - 14
-        local trackY = pos.Y + math.floor((size.Y - 4) * 0.5)
+        local trackW = math.max(60, size.X - 4)
+        local trackX = pos.X + 2
+        local trackY = pos.Y + 18
         return trackX, trackY, trackW
     end
 
-    local padL = 16
-    local padR = 16
-    if icons and icons.From then padL = 42 end
-    if icons and icons.To then padR = 42 end
+    local padL = 2
+    local padR = 2
+    if icons and icons.From then padL = 24 end
+    if icons and icons.To then padR = 24 end
     local trackW = math.max(60, size.X - padL - padR)
     local trackX = pos.X + padL
-    local trackY = pos.Y + math.floor((size.Y - 4) * 0.5)
+    local trackY = pos.Y + math.floor((size.Y - 13) * 0.5)
     return trackX, trackY, trackW
 end
 
@@ -53,7 +51,7 @@ function Slider.new(section, id, config)
     local rawTitle = cfg.Text or cfg.Title
     local hasTitle = rawTitle ~= nil and rawTitle ~= "" and not cfg.Wide
 
-    local rowH = hasTitle and 44 or 40
+    local rowH = hasTitle and 35 or 18
     local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
 
     local rawMin = cfg.Min or (cfg.Value and cfg.Value.Min) or 0
@@ -90,45 +88,32 @@ function Slider.new(section, id, config)
     if pool then
         local trackCol = ThemeModule.Get("Slider.TrackBg")
         local fillCol = ThemeModule.Get("Accent.Blue")
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
-
-        -- 1. Integrated Row Card Container
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
 
         local trackX, trackY, trackW = compute_track_rect(pos, size, hasTitle, self.Icons, self.ReqWidth)
 
         if hasTitle then
-            -- 2. Title Label (Single UI font, zero outline)
+            -- 1. Title Label (Obsidian top-left)
             local lbl = pool:Get("Text")
             lbl.Text = self.Text
             lbl.Font = fontUI
             lbl.Outline = false
             lbl.Size = 13
             lbl.Color = ThemeModule.Get("Text.Title")
-            lbl.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+            lbl.Position = Vector2.new(pos.X + 2, pos.Y + 1)
             lbl.ZIndex = index(5)
             lbl.Visible = section.Visible
             self.Label = lbl
             section:_register(lbl)
 
-            -- 3. Value Badge (placed just left of track)
+            -- 2. Value Badge (Obsidian top-right)
             local badge = pool:Get("Text")
             badge.Text = tostring(self.Value)
             badge.Font = fontUI
             badge.Outline = false
             badge.Size = 12
             badge.Color = ThemeModule.Get("Text.Secondary")
-            badge.Position = Vector2.new(trackX - 38, pos.Y + math.floor((size.Y - 12) * 0.5))
+            badge.Position = Vector2.new(pos.X + size.X - 30, pos.Y + 1)
             badge.ZIndex = index(5)
             badge.Visible = section.Visible
             self.Badge = badge
@@ -166,48 +151,45 @@ function Slider.new(section, id, config)
             end
         end
 
-        -- 4. Track Background (4px sleek WindUI bar)
+        -- 3. Obsidian Framed Slider Bar (13px tall + 1px Outline)
         local track = pool:Get("Square")
         track.Position = Vector2.new(trackX, trackY)
-        track.Size = Vector2.new(trackW, 4)
+        track.Size = Vector2.new(trackW, 13)
         track.Color = trackCol
         track.Filled = true
-        track.Corner = 2
+        track.Corner = 3
         track.ZIndex = index(5)
         track.Visible = section.Visible
         self.Track = track
         section:_register(track)
 
-        -- 5. Fill Bar (4px vibrant WindUI blue #0091FF)
+        local trackBorder = pool:Get("Square")
+        trackBorder.Position = Vector2.new(trackX, trackY)
+        trackBorder.Size = Vector2.new(trackW, 13)
+        trackBorder.Color = ThemeModule.Get("Control.Border")
+        trackBorder.Filled = false
+        trackBorder.Thickness = 1
+        trackBorder.Corner = 3
+        trackBorder.ZIndex = index(7)
+        trackBorder.Visible = section.Visible
+        self.TrackBorder = trackBorder
+        section:_register(trackBorder)
+
+        -- 4. Fill Bar (Obsidian AccentColor fill)
         local range = self.Max - self.Min
         local pct = range > 0 and math.clamp((self.Value - self.Min) / range, 0, 1) or 0
         local fillW = math.floor(trackW * pct)
 
         local fill = pool:Get("Square")
         fill.Position = Vector2.new(trackX, trackY)
-        fill.Size = Vector2.new(math.max(fillW, 3), 4)
+        fill.Size = Vector2.new(fillW, 13)
         fill.Color = fillCol
         fill.Filled = true
-        fill.Corner = 2
+        fill.Corner = 3
         fill.ZIndex = index(6)
-        fill.Visible = section.Visible
+        fill.Visible = section.Visible and (fillW > 0)
         self.FillBar = fill
         section:_register(fill)
-
-        -- 6. Thumb Knob (WindUI White Rounded Capsule Pill: 24x14px, corner 7)
-        local thumb = pool:Get("Square")
-        local thumbW = 24
-        local thumbH = 14
-        thumb.Size = Vector2.new(thumbW, thumbH)
-        thumb.Position = Vector2.new(trackX + fillW - math.floor(thumbW * 0.5), trackY + 2 - math.floor(thumbH * 0.5))
-        thumb.Color = Color3.fromRGB(255, 255, 255)
-        thumb.Filled = true
-        thumb.Corner = 7
-        thumb.ZIndex = index(7)
-        thumb.Visible = section.Visible
-        self.Thumb = thumb
-        self.VisualKnob = thumb
-        section:_register(thumb)
     end
 
     self:SetPosition(pos, size)
@@ -218,27 +200,26 @@ function Slider:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
     local trackX, trackY, trackW = compute_track_rect(pos, self.Size, self.HasTitle, self.Icons, self.ReqWidth)
 
-    sync_slider_header(self, trackX)
+    sync_slider_header(self, trackX, trackW)
 
     if self.IconFrom then
-        self.IconFrom.Size = Vector2.new(16, 16)
-        self.IconFrom.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((self.Size.Y - 16) * 0.5))
+        self.IconFrom.Size = Vector2.new(14, 14)
+        self.IconFrom.Position = Vector2.new(pos.X + 2, pos.Y + math.floor((self.Size.Y - 14) * 0.5))
     end
     if self.IconTo then
-        self.IconTo.Size = Vector2.new(16, 16)
-        self.IconTo.Position = Vector2.new(pos.X + self.Size.X - 30, pos.Y + math.floor((self.Size.Y - 16) * 0.5))
+        self.IconTo.Size = Vector2.new(14, 14)
+        self.IconTo.Position = Vector2.new(pos.X + self.Size.X - 16, pos.Y + math.floor((self.Size.Y - 14) * 0.5))
     end
 
     if self.Track then
         self.Track.Position = Vector2.new(trackX, trackY)
-        self.Track.Size = Vector2.new(trackW, 4)
+        self.Track.Size = Vector2.new(trackW, 13)
+    end
+    if self.TrackBorder then
+        self.TrackBorder.Position = Vector2.new(trackX, trackY)
+        self.TrackBorder.Size = Vector2.new(trackW, 13)
     end
 
     local range = self.Max - self.Min
@@ -247,14 +228,8 @@ function Slider:SetPosition(pos, size)
 
     if self.FillBar then
         self.FillBar.Position = Vector2.new(trackX, trackY)
-        self.FillBar.Size = Vector2.new(math.max(fillW, 3), 4)
-    end
-
-    if self.Thumb then
-        local thumbW = 24
-        local thumbH = 14
-        self.Thumb.Size = Vector2.new(thumbW, thumbH)
-        self.Thumb.Position = Vector2.new(trackX + fillW - math.floor(thumbW * 0.5), trackY + 2 - math.floor(thumbH * 0.5))
+        self.FillBar.Size = Vector2.new(fillW, 13)
+        self.FillBar.Visible = self.Visible and (fillW > 0)
     end
 end
 

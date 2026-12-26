@@ -107,8 +107,8 @@ end
 function Button.new(section, config)
     local cfg = config or {}
     local desc = cfg.Desc or cfg.Description
-    local baseH = (cfg.Size == "Small" and 32) or (cfg.Size == "Large" and 48) or 44
-    local rowH = (desc and desc ~= "") and math.max(52, baseH) or baseH
+    local baseH = (cfg.Size == "Small" and 22) or (cfg.Size == "Large" and 32) or 26
+    local rowH = (desc and desc ~= "") and math.max(38, baseH) or baseH
     local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
     local iconOpt = (cfg.Icon == false or cfg.Icon == "") and false or (cfg.Icon or "mouse-pointer-click")
 
@@ -143,21 +143,33 @@ function Button.new(section, config)
 
     local pool = section.Pool
     if pool then
-        local btnBg = self.CustomColor or ThemeModule.Get("ElementBackground")
+        local btnBg = self.CustomColor or ThemeModule.Get("Control.Background")
         local txtCol = self.CustomTextColor or ThemeModule.Get("Text.Title")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Button Surface Card
+        -- 1. Button Surface Card (Obsidian 4px corner + 1px border)
         local vis = pool:Get("Square")
         vis.Position = pos
         vis.Size = size
         vis.Color = btnBg
         vis.Filled = true
-        vis.Corner = 8
+        vis.Corner = 4
         vis.ZIndex = index(4)
         vis.Visible = section.Visible
         self.Visual = vis
         section:_register(vis)
+
+        local border = pool:Get("Square")
+        border.Position = pos
+        border.Size = size
+        border.Color = ThemeModule.Get("Control.Border")
+        border.Filled = false
+        border.Thickness = 1
+        border.Corner = 4
+        border.ZIndex = index(5)
+        border.Visible = section.Visible
+        self.Border = border
+        section:_register(border)
 
         -- 2. Button Label Text
         local lbl = pool:Get("Text")
@@ -245,6 +257,10 @@ function Button:SetPosition(pos, size)
         self.Visual.Position = pos
         self.Visual.Size = self.Size
     end
+    if self.Border then
+        self.Border.Position = pos
+        self.Border.Size = self.Size
+    end
 
     layout_button(self)
 end
@@ -257,6 +273,7 @@ end
 function Button:SetVisible(vis)
     self.Visible = vis
     if self.Visual then self.Visual.Visible = vis end
+    if self.Border then self.Border.Visible = vis end
     if self.Label then self.Label.Visible = vis end
     if self.DescLabel then self.DescLabel.Visible = vis end
     if self.IconImg then self.IconImg.Visible = vis end

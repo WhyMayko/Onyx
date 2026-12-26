@@ -15,7 +15,7 @@ end
 
 function Input.new(section, id, config)
     local cfg = config or {}
-    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, section.RowHeight or 44)
+    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, 42)
     local initialVal = cfg.Default or cfg.Value or ""
 
     local self = setmetatable({
@@ -37,50 +37,37 @@ function Input.new(section, id, config)
 
     local pool = section.Pool
     if pool then
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local boxBg = ThemeModule.Get("Control.Background")
         local borderCol = ThemeModule.Get("Control.Border")
         local txtCol = ThemeModule.Get("Text.Title")
         local subCol = ThemeModule.Get("Text.Secondary")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Integrated Row Background
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
-
-        -- 2. Title Label
+        -- 1. Title Label (Obsidian stacked top-left)
         local lbl = pool:Get("Text")
         lbl.Text = self.Text
         lbl.Font = fontUI
         lbl.Outline = false
         lbl.Size = 13
         lbl.Color = txtCol
-        lbl.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+        lbl.Position = Vector2.new(pos.X + 2, pos.Y + 1)
         lbl.ZIndex = index(5)
         lbl.Visible = section.Visible
         self.Label = lbl
         section:_register(lbl)
 
-        -- 3. Responsive Input Box Pill + Focus Border
-        local boxW = compute_box_width(size.X)
-        local boxH = 26
-        local boxX = pos.X + size.X - boxW - 14
-        local boxY = pos.Y + math.floor((size.Y - boxH) * 0.5)
+        -- 2. Full-Width Input Box + Focus Border
+        local boxW = math.max(80, size.X - 4)
+        local boxH = 22
+        local boxX = pos.X + 2
+        local boxY = pos.Y + 17
 
         local box = pool:Get("Square")
         box.Position = Vector2.new(boxX, boxY)
         box.Size = Vector2.new(boxW, boxH)
         box.Color = boxBg
         box.Filled = true
-        box.Corner = 6
+        box.Corner = 4
         box.ZIndex = index(5)
         box.Visible = section.Visible
         self.Box = box
@@ -92,20 +79,20 @@ function Input.new(section, id, config)
         boxBorder.Color = borderCol
         boxBorder.Filled = false
         boxBorder.Thickness = 1
-        boxBorder.Corner = 6
+        boxBorder.Corner = 4
         boxBorder.ZIndex = index(5)
         boxBorder.Visible = section.Visible
         self.BoxBorder = boxBorder
         section:_register(boxBorder)
 
-        -- 4. Text Display
+        -- 3. Text Display
         local inp = pool:Get("Text")
         inp.Text = #self.Value > 0 and self.Value or self.Placeholder
         inp.Font = fontUI
         inp.Outline = false
         inp.Size = 12
         inp.Color = #self.Value > 0 and txtCol or subCol
-        inp.Position = Vector2.new(boxX + 8, boxY + 6)
+        inp.Position = Vector2.new(boxX + 8, boxY + 4)
         inp.ZIndex = index(6)
         inp.Visible = section.Visible
         self.InputText = inp
@@ -146,19 +133,14 @@ function Input:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
-    local boxW = compute_box_width(self.Size.X)
-    local boxH = 26
-    local boxX = pos.X + self.Size.X - boxW - 14
-    local boxY = pos.Y + math.floor((self.Size.Y - boxH) * 0.5)
+    local boxW = math.max(80, self.Size.X - 4)
+    local boxH = 22
+    local boxX = pos.X + 2
+    local boxY = pos.Y + 17
 
     if self.Label then
-        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, boxX - (pos.X + 14) - 8), 13)
-        self.Label.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, self.Size.X - 4), 13)
+        self.Label.Position = Vector2.new(pos.X + 2, pos.Y + 1)
     end
 
     if self.Box then
@@ -170,7 +152,7 @@ function Input:SetPosition(pos, size)
         self.BoxBorder.Size = Vector2.new(boxW, boxH)
     end
     if self.InputText then
-        self.InputText.Position = Vector2.new(boxX + 8, boxY + 6)
+        self.InputText.Position = Vector2.new(boxX + 8, boxY + 4)
     end
     self:_refreshDisplay()
 end

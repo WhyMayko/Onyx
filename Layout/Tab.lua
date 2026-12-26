@@ -74,14 +74,16 @@ function Tab.new(config, window, parentSection)
         RelX = 10,
         RelY = 0,
         Width = (win and win.SidebarWidth or 190) - 20,
-        Height = 32,
-        Rounding = 8,
+        Height = 30,
+        Rounding = 4,
         ContentCursorY = topH + 14,
         ScrollY = 0,
         MaxScrollY = 0,
 
         -- Sidebar Drawing Primitives
         Capsule = nil,
+        CapsuleBorder = nil,
+        AccentBar = nil,
         IconBadge = nil,
         TabIcon = nil,
         IconVisual = nil,
@@ -119,17 +121,22 @@ function Tab:_initSidebarDrawings()
     MetaModule.SetVisible(cap, false)
     self.Capsule = cap
 
-    if self.IconShape and self.IconColor then
-        local badgeCol = get_tab_badge_color(self.Title, self.Icon, self.IconColor)
-        local badgeSquare = pool:Get("Square")
-        badgeSquare.Size = Vector2.new(22, 22)
-        badgeSquare.Corner = (self.IconShape == "Circle") and 11 or 6
-        badgeSquare.Filled = true
-        badgeSquare.Color = badgeCol
-        badgeSquare.ZIndex = index(5)
-        badgeSquare.Visible = false
-        self.IconBadge = badgeSquare
-    end
+    local capBorder = pool:Get("Square")
+    capBorder.Filled = false
+    capBorder.Thickness = 1
+    capBorder.Corner = self.Rounding
+    capBorder.Color = ThemeModule.Get("Card.Border")
+    capBorder.ZIndex = index(5)
+    capBorder.Visible = false
+    self.CapsuleBorder = capBorder
+
+    local accentBar = pool:Get("Square")
+    accentBar.Filled = true
+    accentBar.Corner = 1
+    accentBar.Color = ThemeModule.Get("Accent.Blue")
+    accentBar.ZIndex = index(6)
+    accentBar.Visible = false
+    self.AccentBar = accentBar
 
     local icon = pool:Get("Image")
     icon.Size = Vector2.new(14, 14)
@@ -140,12 +147,11 @@ function Tab:_initSidebarDrawings()
     self.IconVisual = icon
 
     if self.Icon then
-        local forceWhite = (self.IconBadge ~= nil)
         IconsModule.Get(self.Icon, function(pngData)
             if self.TabIcon and pngData then
                 self.TabIcon.Data = pngData
             end
-        end, forceWhite)
+        end, false)
     end
 
     local txt = pool:Get("Text")
@@ -181,7 +187,8 @@ function Tab:_initSidebarDrawings()
     local win = self.Window
     if win and win._drawings then
         table.insert(win._drawings, self.Capsule)
-        if self.IconBadge then table.insert(win._drawings, self.IconBadge) end
+        table.insert(win._drawings, self.CapsuleBorder)
+        table.insert(win._drawings, self.AccentBar)
         table.insert(win._drawings, self.TabIcon)
         table.insert(win._drawings, self.TitleVisual)
         if self.BadgeBg then table.insert(win._drawings, self.BadgeBg) end
@@ -202,6 +209,14 @@ function Tab:UpdateVisualState(palette)
             self.Capsule.Transparency = 1.0
             self.Capsule.Visible = self.SidebarVisible ~= false
         end
+        if self.CapsuleBorder then
+            self.CapsuleBorder.Color = ThemeModule.Resolve(t, "Card.Border")
+            self.CapsuleBorder.Visible = self.SidebarVisible ~= false
+        end
+        if self.AccentBar then
+            self.AccentBar.Color = ThemeModule.Resolve(t, "Accent.Blue")
+            self.AccentBar.Visible = self.SidebarVisible ~= false
+        end
         if self.TitleVisual then
             self.TitleVisual.Color = titleCol
             self.TitleVisual.Font = fontUI
@@ -218,6 +233,8 @@ function Tab:UpdateVisualState(palette)
             self.Capsule.Transparency = self.HoverAnim or 1.0
             self.Capsule.Visible = self.SidebarVisible ~= false
         end
+        if self.CapsuleBorder then self.CapsuleBorder.Visible = false end
+        if self.AccentBar then self.AccentBar.Visible = false end
         if self.TitleVisual then
             self.TitleVisual.Color = titleCol
             self.TitleVisual.Font = fontUI
@@ -231,6 +248,8 @@ function Tab:UpdateVisualState(palette)
         if self.Capsule then
             self.Capsule.Visible = false
         end
+        if self.CapsuleBorder then self.CapsuleBorder.Visible = false end
+        if self.AccentBar then self.AccentBar.Visible = false end
         if self.TitleVisual then
             self.TitleVisual.Color = subCol
             self.TitleVisual.Font = fontUI
@@ -261,13 +280,17 @@ function Tab:UpdateSidebarPositions(winPos)
         MetaModule.SetPosition(self.Capsule, tx, ty)
         MetaModule.SetSize(self.Capsule, self.Width, self.Height)
     end
-
-    if self.IconBadge then
-        self.IconBadge.Position = Vector2.new(tx + 6, ty + 5)
+    if self.CapsuleBorder then
+        self.CapsuleBorder.Position = Vector2.new(tx, ty)
+        self.CapsuleBorder.Size = Vector2.new(self.Width, self.Height)
+    end
+    if self.AccentBar then
+        self.AccentBar.Position = Vector2.new(tx, ty + 5)
+        self.AccentBar.Size = Vector2.new(2, math.max(8, self.Height - 10))
     end
 
     if self.TabIcon then
-        MetaModule.SetPosition(self.TabIcon, tx + 10, ty + 9)
+        MetaModule.SetPosition(self.TabIcon, tx + 10, ty + 8)
     end
 
     local badgeW = 0
@@ -300,14 +323,14 @@ function Tab:SetSidebarVisible(vis)
     self.SidebarVisible = effective
     if not effective then
         if self.Capsule then self.Capsule.Visible = false end
-        if self.IconBadge then self.IconBadge.Visible = false end
+        if self.CapsuleBorder then self.CapsuleBorder.Visible = false end
+        if self.AccentBar then self.AccentBar.Visible = false end
         if self.TabIcon then self.TabIcon.Visible = false end
         if self.TitleVisual then self.TitleVisual.Visible = false end
         if self.BadgeBg then self.BadgeBg.Visible = false end
         if self.BadgeText then self.BadgeText.Visible = false end
     else
         self:UpdateVisualState()
-        if self.IconBadge then self.IconBadge.Visible = true end
         if self.TabIcon then self.TabIcon.Visible = true end
         if self.TitleVisual then self.TitleVisual.Visible = true end
         if self.BadgeBg then self.BadgeBg.Visible = true end
@@ -581,7 +604,7 @@ function Tab:UpdateTheme(t)
         for _, ctrl in ipairs(sec.Controls or {}) do
             if ctrl.RowBg then ctrl.RowBg.Color = elemBg end
             if ctrl.Visual and not ctrl.CustomColor then
-                ctrl.Visual.Color = ctrl.Code and ThemeModule.Resolve(t, "Window.Background") or elemBg
+                ctrl.Visual.Color = ctrl.Code and ThemeModule.Resolve(t, "Window.Background") or ctrlBg
             end
             if ctrl.HeaderBg then ctrl.HeaderBg.Color = ctrlBg end
             if ctrl.CopyBg then ctrl.CopyBg.Color = elemBg end
@@ -620,6 +643,9 @@ function Tab:UpdateTheme(t)
             if ctrl.Box then ctrl.Box.Color = ctrlBg end
             local ctrlBorder = ThemeModule.Resolve(t, "Control.Border")
             if ctrl.BoxBorder then ctrl.BoxBorder.Color = ctrl.Focused and accentBlue or ctrlBorder end
+            if ctrl.TrackBorder then ctrl.TrackBorder.Color = ctrlBorder end
+            if ctrl.Border and not ctrl.CustomBorderColor then ctrl.Border.Color = ctrlBorder end
+            if ctrl.SwatchBorder then ctrl.SwatchBorder.Color = ctrlBorder end
             if ctrl.ValueBadge then ctrl.ValueBadge.Color = txtSub end
             if ctrl.Badge then ctrl.Badge.Color = txtSub end
             if ctrl.ValueText then ctrl.ValueText.Color = txtSub end

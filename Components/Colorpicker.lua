@@ -62,7 +62,7 @@ end
 function Colorpicker.new(section, id, config)
     local cfg = config or {}
     local desc = cfg.Desc or cfg.Description
-    local rowH = (desc and desc ~= "") and 52 or 44
+    local rowH = (desc and desc ~= "") and 36 or 22
     local pos, size = section:AllocateControlSlot(false, rowH)
 
     local defaultColor = cfg.Default or cfg.Value or Color3.fromRGB(0, 255, 100)
@@ -96,17 +96,6 @@ function Colorpicker.new(section, id, config)
     if pool then
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        local bg = pool:Get("Square")
-        bg.Position = pos
-        bg.Size = size
-        bg.Color = ThemeModule.Get("ElementBackground")
-        bg.Filled = true
-        bg.Corner = 8
-        bg.ZIndex = index(4)
-        bg.Visible = section.Visible
-        self.Visual = bg
-        section:_register(bg)
-
         local titleTxt = pool:Get("Text")
         titleTxt.Text = self.Text or self.Title
         titleTxt.Font = fontUI
@@ -133,8 +122,8 @@ function Colorpicker.new(section, id, config)
 
         if self.HasAlpha then
             local swGrid = pool:Get("Image")
-            swGrid.Size = Vector2.new(32, 18)
-            swGrid.Rounding = 6
+            swGrid.Size = Vector2.new(26, 14)
+            swGrid.Rounding = 3
             swGrid.Transparency = 0.65
             swGrid.ZIndex = index(5)
             swGrid.Visible = false
@@ -158,22 +147,22 @@ function Colorpicker.new(section, id, config)
         end
 
         local sw = pool:Get("Square")
-        sw.Size = Vector2.new(32, 18)
+        sw.Size = Vector2.new(26, 14)
         sw.Color = self.Value
         sw.Transparency = self.HasAlpha and math.clamp(1 - self.Transparency, 0, 1) or 1
         sw.Filled = true
-        sw.Corner = 6
+        sw.Corner = 3
         sw.ZIndex = index(6)
         sw.Visible = section.Visible
         self.Swatch = sw
         section:_register(sw)
 
         local swBorder = pool:Get("Square")
-        swBorder.Size = Vector2.new(32, 18)
-        swBorder.Color = ThemeModule.Get("Window.Border")
+        swBorder.Size = Vector2.new(26, 14)
+        swBorder.Color = ThemeModule.Get("Control.Border")
         swBorder.Filled = false
         swBorder.Thickness = 1
-        swBorder.Corner = 6
+        swBorder.Corner = 3
         swBorder.ZIndex = index(7)
         swBorder.Visible = section.Visible
         self.SwatchBorder = swBorder
@@ -632,33 +621,29 @@ end
 function Colorpicker:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
-    if self.Visual then
-        self.Visual.Position = pos
-        self.Visual.Size = self.Size
-    end
-    local maxTextW = math.max(60, self.Size.X - 64)
+    local maxTextW = math.max(60, self.Size.X - 36)
     if self.TitleText then
         self.TitleText.Text = MetricsModule.Fit(self.Title, maxTextW, 13)
-        local ty = (self.Desc and self.Desc ~= "") and (pos.Y + 9) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
-        self.TitleText.Position = Vector2.new(pos.X + 14, ty)
+        local ty = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.TitleText.Position = Vector2.new(pos.X + 2, ty)
     end
     if self.DescText then
         self.DescText.Text = MetricsModule.Fit(self.Desc, maxTextW, 11)
-        self.DescText.Position = Vector2.new(pos.X + 14, pos.Y + 27)
+        self.DescText.Position = Vector2.new(pos.X + 2, pos.Y + 18)
     end
-    local sx = pos.X + self.Size.X - 46
-    local sy = pos.Y + math.floor((self.Size.Y - 18) * 0.5)
+    local sx = pos.X + self.Size.X - 28
+    local sy = pos.Y + math.floor((self.Size.Y - 14) * 0.5)
     if self.SwatchGrid then
         self.SwatchGrid.Position = Vector2.new(sx, sy)
-        self.SwatchGrid.Size = Vector2.new(32, 18)
+        self.SwatchGrid.Size = Vector2.new(26, 14)
     end
     if self.Swatch then
         self.Swatch.Position = Vector2.new(sx, sy)
-        self.Swatch.Size = Vector2.new(32, 18)
+        self.Swatch.Size = Vector2.new(26, 14)
     end
     if self.SwatchBorder then
         self.SwatchBorder.Position = Vector2.new(sx, sy)
-        self.SwatchBorder.Size = Vector2.new(32, 18)
+        self.SwatchBorder.Size = Vector2.new(26, 14)
     end
     if self.IsOpen then self:_syncPopup() end
 end

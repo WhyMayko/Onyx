@@ -1199,34 +1199,36 @@ local function build_theme(spec)
     return t
 end
 
--- Canonical ObsidianBreeze Hybrid Dark Theme Tokens
+-- Canonical Obsidian Dark Theme Tokens (1:1 deividcomsono/Obsidian Scheme)
 local default_tokens = build_theme({
     -- Window Frame
-    ["Window.Background"]  = Color3.fromRGB(15, 15, 19),   -- #0F0F13 (Obsidian deep frame)
-    ["Window.Border"]      = Color3.fromRGB(40, 40, 50),   -- #282832 (Crisp 1px outline)
+    ["Window.Background"]  = Color3.fromRGB(15, 15, 15),   -- #0F0F0F (Obsidian BackgroundColor)
+    ["Window.Border"]      = Color3.fromRGB(40, 40, 40),   -- #282828 (Obsidian OutlineColor)
 
-    -- Sidebar & Main Content Panel
-    ["Sidebar.Divider"]    = Color3.fromRGB(34, 34, 43),   -- #22222B
-    ["PanelBackground"]    = Color3.fromRGB(19, 19, 24),   -- #131318 (Canvas behind groupboxes)
-    ["ElementBackground"]  = Color3.fromRGB(30, 30, 37),   -- #1E1E25
+    -- Topbar, Sidebar & Main Content Canvas
+    ["Topbar.Background"]  = Color3.fromRGB(13, 13, 13),   -- #0D0D0D
+    ["Sidebar.Background"] = Color3.fromRGB(15, 15, 15),   -- #0F0F0F
+    ["Sidebar.Divider"]    = Color3.fromRGB(40, 40, 40),   -- #282828
+    ["PanelBackground"]    = Color3.fromRGB(15, 15, 15),   -- #0F0F0F
+    ["ElementBackground"]  = Color3.fromRGB(25, 25, 25),   -- #191919 (Obsidian MainColor)
 
     -- Content Card Containers (Obsidian GroupBoxes)
-    ["Card.Background"]    = Color3.fromRGB(23, 23, 29),   -- #17171D
-    ["Card.Border"]        = Color3.fromRGB(42, 42, 52),   -- #2A2A34
+    ["Card.Background"]    = Color3.fromRGB(25, 25, 25),   -- #191919 (Obsidian MainColor)
+    ["Card.Border"]        = Color3.fromRGB(40, 40, 40),   -- #282828 (Obsidian OutlineColor)
 
     -- Controls & Interactive Elements
-    ["Control.Background"] = Color3.fromRGB(36, 36, 44),   -- #24242C
-    ["Control.Border"]     = Color3.fromRGB(54, 54, 66),   -- #363642
-    ["Control.Hover"]      = Color3.fromRGB(46, 46, 56),   -- #2E2E38
-    ["Control.Active"]     = Color3.fromRGB(28, 28, 35),   -- #1C1C23
+    ["Control.Background"] = Color3.fromRGB(33, 33, 33),   -- #212121
+    ["Control.Border"]     = Color3.fromRGB(50, 50, 50),   -- #323232
+    ["Control.Hover"]      = Color3.fromRGB(40, 40, 40),   -- #282828
+    ["Control.Active"]     = Color3.fromRGB(22, 22, 22),   -- #161616
 
     -- Navigation Tabs
-    ["Tab.ActiveBg"]       = Color3.fromRGB(31, 31, 40),   -- #1F1F28
-    ["Tab.HoverBg"]        = Color3.fromRGB(24, 24, 31),   -- #18181F
+    ["Tab.ActiveBg"]       = Color3.fromRGB(25, 25, 25),   -- #191919
+    ["Tab.HoverBg"]        = Color3.fromRGB(20, 20, 20),   -- #141414
 
-    -- Functional Accents (Obsidian Indigo/Violet primary + crisp green toggle)
-    ["Accent.Blue"]        = Color3.fromRGB(124, 92, 255), -- #7C5CFF
-    ["Accent.Green"]       = Color3.fromRGB(51, 199, 89),  -- #33C759
+    -- Functional Accents (Obsidian AccentColor #7D55FF)
+    ["Accent.Blue"]        = Color3.fromRGB(125, 85, 255), -- #7D55FF
+    ["Accent.Green"]       = Color3.fromRGB(125, 85, 255), -- #7D55FF
 
     -- Legacy Topbar Aliases (kept for theme table completeness)
     ["Mac.Close"]          = Color3.fromRGB(239, 68, 68),
@@ -1234,20 +1236,20 @@ local default_tokens = build_theme({
     ["Mac.Maximize"]       = Color3.fromRGB(34, 197, 94),
 
     -- Slider Specific
-    ["Slider.TrackBg"]     = Color3.fromRGB(48, 48, 60),   -- #30303C
+    ["Slider.TrackBg"]     = Color3.fromRGB(33, 33, 33),   -- #212121
 
     -- Toggle Specific
-    ["Toggle.TrackOff"]    = Color3.fromRGB(48, 48, 60),   -- #30303C
+    ["Toggle.TrackOff"]    = Color3.fromRGB(33, 33, 33),   -- #212121
 
     -- Typography & Labels
     ["Text.Title"]         = Color3.fromRGB(255, 255, 255),
-    ["Text.Secondary"]     = Color3.fromRGB(161, 161, 174),
-    ["Text.Muted"]         = Color3.fromRGB(130, 130, 145),
+    ["Text.Secondary"]     = Color3.fromRGB(180, 180, 180),
+    ["Text.Muted"]         = Color3.fromRGB(130, 130, 130),
 
     -- Flat Tokens & Direct Aliases
     ["Name"]               = "Dark",
-    ["Dialog"]             = Color3.fromRGB(23, 23, 29),   -- #17171D
-    ["Button"]             = Color3.fromRGB(64, 64, 78),   -- #40404E
+    ["Dialog"]             = Color3.fromRGB(25, 25, 25),   -- #191919
+    ["Button"]             = Color3.fromRGB(33, 33, 33),   -- #212121
 })
 
 -- Built-in Theme Palettes (WindUI 1:1 Colors)
@@ -5625,7 +5627,7 @@ function Keybind.new(parent, id, config)
     local pos, size
     if isStandalone then
         local desc = cfg.Desc or cfg.Description
-        local rowH = (desc and desc ~= "") and 54 or (sec.RowHeight or 44)
+        local rowH = (desc and desc ~= "") and 36 or 22
         pos, size = sec:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
     else
         pos = Vector2.new(0, 0)
@@ -5684,29 +5686,18 @@ function Keybind.new(parent, id, config)
     if pool then
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
         local badgeStr = "[" .. self.KeyName .. "]"
-        local badgeW = math.max(40, MetricsModule.Measure(badgeStr, 11) + 14)
-        local badgeH = 22
+        local badgeW = math.max(36, MetricsModule.Measure(badgeStr, 11) + 12)
+        local badgeH = 18
 
         if isStandalone then
-            local rowBg = pool:Get("Square")
-            rowBg.Position = pos
-            rowBg.Size = size
-            rowBg.Color = ThemeModule.Get("ElementBackground")
-            rowBg.Filled = true
-            rowBg.Corner = 8
-            rowBg.ZIndex = index(4)
-            rowBg.Visible = self.Visible
-            self.RowBg = rowBg
-            sec:_register(rowBg)
-
             local lbl = pool:Get("Text")
             lbl.Text = self.Text
             lbl.Font = fontUI
             lbl.Outline = false
             lbl.Size = 13
             lbl.Color = ThemeModule.Get("Text.Title")
-            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((size.Y - 13) * 0.5))
-            lbl.Position = Vector2.new(pos.X + 14, titleY)
+            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((size.Y - 13) * 0.5))
+            lbl.Position = Vector2.new(pos.X + 2, titleY)
             lbl.ZIndex = index(5)
             lbl.Visible = self.Visible
             self.Label = lbl
@@ -5719,21 +5710,21 @@ function Keybind.new(parent, id, config)
                 dLbl.Outline = false
                 dLbl.Size = 11
                 dLbl.Color = ThemeModule.Get("Text.Secondary")
-                dLbl.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+                dLbl.Position = Vector2.new(pos.X + 2, pos.Y + 18)
                 dLbl.ZIndex = index(5)
                 dLbl.Visible = self.Visible
                 self.DescLabel = dLbl
                 sec:_register(dLbl)
             end
 
-            local bx = pos.X + size.X - badgeW - 14
+            local bx = pos.X + size.X - badgeW - 2
             local by = pos.Y + math.floor((size.Y - badgeH) * 0.5)
             local bg = pool:Get("Square")
             bg.Position = Vector2.new(bx, by)
             bg.Size = Vector2.new(badgeW, badgeH)
             bg.Color = ThemeModule.Get("Control.Background")
             bg.Filled = true
-            bg.Corner = 5
+            bg.Corner = 3
             bg.ZIndex = index(5)
             bg.Visible = self.Visible
             self.BadgeBg = bg
@@ -5825,25 +5816,21 @@ function Keybind:SetPosition(pos, size)
     self.Position = pos
     if size then self.Size = size end
 
-    local badgeW = self.BadgeBg and self.BadgeBg.Size and self.BadgeBg.Size.X or 40
-    local badgeH = 22
+    local badgeW = self.BadgeBg and self.BadgeBg.Size and self.BadgeBg.Size.X or 36
+    local badgeH = 18
 
     if self.Standalone then
-        if self.RowBg then
-            self.RowBg.Position = pos
-            self.RowBg.Size = self.Size
-        end
-        local bx = pos.X + self.Size.X - badgeW - 14
+        local bx = pos.X + self.Size.X - badgeW - 2
         local by = pos.Y + math.floor((self.Size.Y - badgeH) * 0.5)
-        local maxTextW = math.max(30, bx - (pos.X + 14) - 8)
+        local maxTextW = math.max(30, bx - (pos.X + 2) - 8)
         if self.Label then
             self.Label.Text = MetricsModule.Fit(self.Text, maxTextW, 13)
-            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
-            self.Label.Position = Vector2.new(pos.X + 14, titleY)
+            local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+            self.Label.Position = Vector2.new(pos.X + 2, titleY)
         end
         if self.DescLabel then
             self.DescLabel.Text = MetricsModule.Fit(self.Desc, maxTextW, 11)
-            self.DescLabel.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+            self.DescLabel.Position = Vector2.new(pos.X + 2, pos.Y + 18)
         end
         if self.BadgeBg then
             self.BadgeBg.Position = Vector2.new(bx, by)
@@ -5858,8 +5845,8 @@ function Keybind:SetPosition(pos, size)
         local bx = pos.X
         local by = pos.Y
         if self.Parent and self.Parent.Position and self.Parent.Size then
-            local trackW = self.Parent.Track and self.Parent.Track.Size and self.Parent.Track.Size.X or 42
-            bx = self.Parent.Position.X + self.Parent.Size.X - trackW - badgeW - 22
+            local trackW = self.Parent.Track and self.Parent.Track.Size and self.Parent.Track.Size.X or 32
+            bx = self.Parent.Position.X + self.Parent.Size.X - trackW - badgeW - 10
             by = self.Parent.Position.Y + math.floor((self.Parent.Size.Y - badgeH) * 0.5)
             self.Position = Vector2.new(bx, by)
             self.Size = Vector2.new(badgeW, badgeH)
@@ -6349,8 +6336,8 @@ end
 function Button.new(section, config)
     local cfg = config or {}
     local desc = cfg.Desc or cfg.Description
-    local baseH = (cfg.Size == "Small" and 32) or (cfg.Size == "Large" and 48) or 44
-    local rowH = (desc and desc ~= "") and math.max(52, baseH) or baseH
+    local baseH = (cfg.Size == "Small" and 22) or (cfg.Size == "Large" and 32) or 26
+    local rowH = (desc and desc ~= "") and math.max(38, baseH) or baseH
     local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
     local iconOpt = (cfg.Icon == false or cfg.Icon == "") and false or (cfg.Icon or "mouse-pointer-click")
 
@@ -6385,21 +6372,33 @@ function Button.new(section, config)
 
     local pool = section.Pool
     if pool then
-        local btnBg = self.CustomColor or ThemeModule.Get("ElementBackground")
+        local btnBg = self.CustomColor or ThemeModule.Get("Control.Background")
         local txtCol = self.CustomTextColor or ThemeModule.Get("Text.Title")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Button Surface Card
+        -- 1. Button Surface Card (Obsidian 4px corner + 1px border)
         local vis = pool:Get("Square")
         vis.Position = pos
         vis.Size = size
         vis.Color = btnBg
         vis.Filled = true
-        vis.Corner = 8
+        vis.Corner = 4
         vis.ZIndex = index(4)
         vis.Visible = section.Visible
         self.Visual = vis
         section:_register(vis)
+
+        local border = pool:Get("Square")
+        border.Position = pos
+        border.Size = size
+        border.Color = ThemeModule.Get("Control.Border")
+        border.Filled = false
+        border.Thickness = 1
+        border.Corner = 4
+        border.ZIndex = index(5)
+        border.Visible = section.Visible
+        self.Border = border
+        section:_register(border)
 
         -- 2. Button Label Text
         local lbl = pool:Get("Text")
@@ -6487,6 +6486,10 @@ function Button:SetPosition(pos, size)
         self.Visual.Position = pos
         self.Visual.Size = self.Size
     end
+    if self.Border then
+        self.Border.Position = pos
+        self.Border.Size = self.Size
+    end
 
     layout_button(self)
 end
@@ -6499,6 +6502,7 @@ end
 function Button:SetVisible(vis)
     self.Visible = vis
     if self.Visual then self.Visual.Visible = vis end
+    if self.Border then self.Border.Visible = vis end
     if self.Label then self.Label.Visible = vis end
     if self.DescLabel then self.DescLabel.Visible = vis end
     if self.IconImg then self.IconImg.Visible = vis end
@@ -6595,41 +6599,39 @@ local MetricsModule = Metrics or MetricsModule
 local Slider = {}
 Slider.__index = Slider
 
-local function sync_slider_header(self, trackX)
+local function sync_slider_header(self, trackX, trackW)
     if not self.HasTitle then return end
     local pos = self.Position
     local size = self.Size
     local valStr = tostring(self.Value)
-    local badgeX = trackX - 10
+    local bw = MetricsModule.Measure(valStr, 12)
+    local badgeX = pos.X + size.X - bw - 2
     if self.Badge then
-        local bw = MetricsModule.Measure(valStr, 12)
-        badgeX = trackX - bw - 16
         self.Badge.Text = valStr
-        self.Badge.Position = Vector2.new(badgeX, pos.Y + math.floor((size.Y - 12) * 0.5))
+        self.Badge.Position = Vector2.new(badgeX, pos.Y + 1)
     end
     if self.Label then
-        local maxLabelW = math.max(30, badgeX - (pos.X + 14) - 8)
+        local maxLabelW = math.max(30, badgeX - (pos.X + 2) - 8)
         self.Label.Text = MetricsModule.Fit(self.Text, maxLabelW, 13)
-        self.Label.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+        self.Label.Position = Vector2.new(pos.X + 2, pos.Y + 1)
     end
 end
 
 local function compute_track_rect(pos, size, hasTitle, icons, reqWidth)
     if hasTitle then
-        local maxAllowed = math.max(80, math.floor(size.X * 0.48))
-        local trackW = reqWidth and math.clamp(reqWidth, 80, maxAllowed) or math.clamp(math.floor(size.X * 0.44), 80, 210)
-        local trackX = pos.X + size.X - trackW - 14
-        local trackY = pos.Y + math.floor((size.Y - 4) * 0.5)
+        local trackW = math.max(60, size.X - 4)
+        local trackX = pos.X + 2
+        local trackY = pos.Y + 18
         return trackX, trackY, trackW
     end
 
-    local padL = 16
-    local padR = 16
-    if icons and icons.From then padL = 42 end
-    if icons and icons.To then padR = 42 end
+    local padL = 2
+    local padR = 2
+    if icons and icons.From then padL = 24 end
+    if icons and icons.To then padR = 24 end
     local trackW = math.max(60, size.X - padL - padR)
     local trackX = pos.X + padL
-    local trackY = pos.Y + math.floor((size.Y - 4) * 0.5)
+    local trackY = pos.Y + math.floor((size.Y - 13) * 0.5)
     return trackX, trackY, trackW
 end
 
@@ -6638,7 +6640,7 @@ function Slider.new(section, id, config)
     local rawTitle = cfg.Text or cfg.Title
     local hasTitle = rawTitle ~= nil and rawTitle ~= "" and not cfg.Wide
 
-    local rowH = hasTitle and 44 or 40
+    local rowH = hasTitle and 35 or 18
     local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
 
     local rawMin = cfg.Min or (cfg.Value and cfg.Value.Min) or 0
@@ -6675,45 +6677,32 @@ function Slider.new(section, id, config)
     if pool then
         local trackCol = ThemeModule.Get("Slider.TrackBg")
         local fillCol = ThemeModule.Get("Accent.Blue")
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
-
-        -- 1. Integrated Row Card Container
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
 
         local trackX, trackY, trackW = compute_track_rect(pos, size, hasTitle, self.Icons, self.ReqWidth)
 
         if hasTitle then
-            -- 2. Title Label (Single UI font, zero outline)
+            -- 1. Title Label (Obsidian top-left)
             local lbl = pool:Get("Text")
             lbl.Text = self.Text
             lbl.Font = fontUI
             lbl.Outline = false
             lbl.Size = 13
             lbl.Color = ThemeModule.Get("Text.Title")
-            lbl.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+            lbl.Position = Vector2.new(pos.X + 2, pos.Y + 1)
             lbl.ZIndex = index(5)
             lbl.Visible = section.Visible
             self.Label = lbl
             section:_register(lbl)
 
-            -- 3. Value Badge (placed just left of track)
+            -- 2. Value Badge (Obsidian top-right)
             local badge = pool:Get("Text")
             badge.Text = tostring(self.Value)
             badge.Font = fontUI
             badge.Outline = false
             badge.Size = 12
             badge.Color = ThemeModule.Get("Text.Secondary")
-            badge.Position = Vector2.new(trackX - 38, pos.Y + math.floor((size.Y - 12) * 0.5))
+            badge.Position = Vector2.new(pos.X + size.X - 30, pos.Y + 1)
             badge.ZIndex = index(5)
             badge.Visible = section.Visible
             self.Badge = badge
@@ -6751,48 +6740,45 @@ function Slider.new(section, id, config)
             end
         end
 
-        -- 4. Track Background (4px sleek WindUI bar)
+        -- 3. Obsidian Framed Slider Bar (13px tall + 1px Outline)
         local track = pool:Get("Square")
         track.Position = Vector2.new(trackX, trackY)
-        track.Size = Vector2.new(trackW, 4)
+        track.Size = Vector2.new(trackW, 13)
         track.Color = trackCol
         track.Filled = true
-        track.Corner = 2
+        track.Corner = 3
         track.ZIndex = index(5)
         track.Visible = section.Visible
         self.Track = track
         section:_register(track)
 
-        -- 5. Fill Bar (4px vibrant WindUI blue #0091FF)
+        local trackBorder = pool:Get("Square")
+        trackBorder.Position = Vector2.new(trackX, trackY)
+        trackBorder.Size = Vector2.new(trackW, 13)
+        trackBorder.Color = ThemeModule.Get("Control.Border")
+        trackBorder.Filled = false
+        trackBorder.Thickness = 1
+        trackBorder.Corner = 3
+        trackBorder.ZIndex = index(7)
+        trackBorder.Visible = section.Visible
+        self.TrackBorder = trackBorder
+        section:_register(trackBorder)
+
+        -- 4. Fill Bar (Obsidian AccentColor fill)
         local range = self.Max - self.Min
         local pct = range > 0 and math.clamp((self.Value - self.Min) / range, 0, 1) or 0
         local fillW = math.floor(trackW * pct)
 
         local fill = pool:Get("Square")
         fill.Position = Vector2.new(trackX, trackY)
-        fill.Size = Vector2.new(math.max(fillW, 3), 4)
+        fill.Size = Vector2.new(fillW, 13)
         fill.Color = fillCol
         fill.Filled = true
-        fill.Corner = 2
+        fill.Corner = 3
         fill.ZIndex = index(6)
-        fill.Visible = section.Visible
+        fill.Visible = section.Visible and (fillW > 0)
         self.FillBar = fill
         section:_register(fill)
-
-        -- 6. Thumb Knob (WindUI White Rounded Capsule Pill: 24x14px, corner 7)
-        local thumb = pool:Get("Square")
-        local thumbW = 24
-        local thumbH = 14
-        thumb.Size = Vector2.new(thumbW, thumbH)
-        thumb.Position = Vector2.new(trackX + fillW - math.floor(thumbW * 0.5), trackY + 2 - math.floor(thumbH * 0.5))
-        thumb.Color = Color3.fromRGB(255, 255, 255)
-        thumb.Filled = true
-        thumb.Corner = 7
-        thumb.ZIndex = index(7)
-        thumb.Visible = section.Visible
-        self.Thumb = thumb
-        self.VisualKnob = thumb
-        section:_register(thumb)
     end
 
     self:SetPosition(pos, size)
@@ -6803,27 +6789,26 @@ function Slider:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
     local trackX, trackY, trackW = compute_track_rect(pos, self.Size, self.HasTitle, self.Icons, self.ReqWidth)
 
-    sync_slider_header(self, trackX)
+    sync_slider_header(self, trackX, trackW)
 
     if self.IconFrom then
-        self.IconFrom.Size = Vector2.new(16, 16)
-        self.IconFrom.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((self.Size.Y - 16) * 0.5))
+        self.IconFrom.Size = Vector2.new(14, 14)
+        self.IconFrom.Position = Vector2.new(pos.X + 2, pos.Y + math.floor((self.Size.Y - 14) * 0.5))
     end
     if self.IconTo then
-        self.IconTo.Size = Vector2.new(16, 16)
-        self.IconTo.Position = Vector2.new(pos.X + self.Size.X - 30, pos.Y + math.floor((self.Size.Y - 16) * 0.5))
+        self.IconTo.Size = Vector2.new(14, 14)
+        self.IconTo.Position = Vector2.new(pos.X + self.Size.X - 16, pos.Y + math.floor((self.Size.Y - 14) * 0.5))
     end
 
     if self.Track then
         self.Track.Position = Vector2.new(trackX, trackY)
-        self.Track.Size = Vector2.new(trackW, 4)
+        self.Track.Size = Vector2.new(trackW, 13)
+    end
+    if self.TrackBorder then
+        self.TrackBorder.Position = Vector2.new(trackX, trackY)
+        self.TrackBorder.Size = Vector2.new(trackW, 13)
     end
 
     local range = self.Max - self.Min
@@ -6832,14 +6817,8 @@ function Slider:SetPosition(pos, size)
 
     if self.FillBar then
         self.FillBar.Position = Vector2.new(trackX, trackY)
-        self.FillBar.Size = Vector2.new(math.max(fillW, 3), 4)
-    end
-
-    if self.Thumb then
-        local thumbW = 24
-        local thumbH = 14
-        self.Thumb.Size = Vector2.new(thumbW, thumbH)
-        self.Thumb.Position = Vector2.new(trackX + fillW - math.floor(thumbW * 0.5), trackY + 2 - math.floor(thumbH * 0.5))
+        self.FillBar.Size = Vector2.new(fillW, 13)
+        self.FillBar.Visible = self.Visible and (fillW > 0)
     end
 end
 
@@ -7037,7 +7016,7 @@ end
 
 function Dropdown.new(section, id, config)
     local cfg = config or {}
-    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, section.RowHeight or 44)
+    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, 42)
     local values = cfg.Values or {}
     local specialType = cfg.SpecialType or ((cfg.Type == "Player" or cfg.Type == "Team") and cfg.Type or nil)
 
@@ -7088,49 +7067,36 @@ function Dropdown.new(section, id, config)
 
     local pool = section.Pool
     if pool then
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local boxBg = ThemeModule.Get("Control.Background")
         local txtCol = ThemeModule.Get("Text.Title")
         local subCol = ThemeModule.Get("Text.Secondary")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Integrated Row Background
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
-
-        -- 2. Title Label
+        -- 1. Title Label (Obsidian stacked top-left)
         local lbl = pool:Get("Text")
         lbl.Text = self.Text
         lbl.Font = fontUI
         lbl.Outline = false
         lbl.Size = 13
         lbl.Color = txtCol
-        lbl.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+        lbl.Position = Vector2.new(pos.X + 2, pos.Y + 1)
         lbl.ZIndex = index(5)
         lbl.Visible = section.Visible
         self.Label = lbl
         section:_register(lbl)
 
-        -- 3. Responsive Selection Box Pill
-        local boxW = compute_box_width(size.X)
-        local boxH = 26
-        local boxX = pos.X + size.X - boxW - 14
-        local boxY = pos.Y + math.floor((size.Y - boxH) * 0.5)
+        -- 2. Full-Width Selection Box + Border
+        local boxW = math.max(80, size.X - 4)
+        local boxH = 22
+        local boxX = pos.X + 2
+        local boxY = pos.Y + 17
 
         local box = pool:Get("Square")
         box.Position = Vector2.new(boxX, boxY)
         box.Size = Vector2.new(boxW, boxH)
         box.Color = boxBg
         box.Filled = true
-        box.Corner = 6
+        box.Corner = 4
         box.ZIndex = index(5)
         box.Visible = section.Visible
         self.Box = box
@@ -7142,13 +7108,13 @@ function Dropdown.new(section, id, config)
         boxBorder.Color = ThemeModule.Get("Control.Border")
         boxBorder.Filled = false
         boxBorder.Thickness = 1
-        boxBorder.Corner = 6
+        boxBorder.Corner = 4
         boxBorder.ZIndex = index(5)
         boxBorder.Visible = section.Visible
         self.BoxBorder = boxBorder
         section:_register(boxBorder)
 
-        -- 4. Value Badge
+        -- 3. Value Badge
         local badge = pool:Get("Text")
         local dispText = format_display(self.Value, self.Multi)
         badge.Text = dispText
@@ -7156,16 +7122,16 @@ function Dropdown.new(section, id, config)
         badge.Outline = false
         badge.Size = 12
         badge.Color = subCol
-        badge.Position = Vector2.new(boxX + 8, boxY + 6)
+        badge.Position = Vector2.new(boxX + 8, boxY + 4)
         badge.ZIndex = index(6)
         badge.Visible = section.Visible
         self.ValueBadge = badge
         section:_register(badge)
 
-        -- 5. Chevrons Up/Down Icon (WindUI parity)
+        -- 4. Chevrons Up/Down Icon
         local arrow = pool:Get("Image")
-        arrow.Size = Vector2.new(13, 13)
-        arrow.Position = Vector2.new(boxX + boxW - 19, boxY + 6)
+        arrow.Size = Vector2.new(12, 12)
+        arrow.Position = Vector2.new(boxX + boxW - 18, boxY + 5)
         arrow.Transparency = 0.55
         arrow.ZIndex = index(6)
         arrow.Visible = section.Visible
@@ -7184,19 +7150,14 @@ function Dropdown:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
-    local boxW = compute_box_width(self.Size.X)
-    local boxH = 26
-    local boxX = pos.X + self.Size.X - boxW - 14
-    local boxY = pos.Y + math.floor((self.Size.Y - boxH) * 0.5)
+    local boxW = math.max(80, self.Size.X - 4)
+    local boxH = 22
+    local boxX = pos.X + 2
+    local boxY = pos.Y + 17
 
     if self.Label then
-        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, boxX - (pos.X + 14) - 8), 13)
-        self.Label.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, self.Size.X - 4), 13)
+        self.Label.Position = Vector2.new(pos.X + 2, pos.Y + 1)
     end
 
     if self.Box then
@@ -7209,13 +7170,13 @@ function Dropdown:SetPosition(pos, size)
     end
 
     if self.ValueBadge then
-        self.ValueBadge.Text = MetricsModule.Fit(format_display(self.Value, self.Multi), math.max(24, boxW - 28), 12)
-        self.ValueBadge.Position = Vector2.new(boxX + 8, boxY + 6)
+        self.ValueBadge.Text = MetricsModule.Fit(format_display(self.Value, self.Multi), math.max(24, boxW - 26), 12)
+        self.ValueBadge.Position = Vector2.new(boxX + 8, boxY + 4)
     end
 
     if self.Arrow then
-        self.Arrow.Size = Vector2.new(13, 13)
-        self.Arrow.Position = Vector2.new(boxX + boxW - 19, boxY + 6)
+        self.Arrow.Size = Vector2.new(12, 12)
+        self.Arrow.Position = Vector2.new(boxX + boxW - 18, boxY + 5)
     end
 
     if self.Opened then
@@ -7777,7 +7738,7 @@ end
 
 function Input.new(section, id, config)
     local cfg = config or {}
-    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, section.RowHeight or 44)
+    local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, 42)
     local initialVal = cfg.Default or cfg.Value or ""
 
     local self = setmetatable({
@@ -7799,50 +7760,37 @@ function Input.new(section, id, config)
 
     local pool = section.Pool
     if pool then
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local boxBg = ThemeModule.Get("Control.Background")
         local borderCol = ThemeModule.Get("Control.Border")
         local txtCol = ThemeModule.Get("Text.Title")
         local subCol = ThemeModule.Get("Text.Secondary")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Integrated Row Background
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
-
-        -- 2. Title Label
+        -- 1. Title Label (Obsidian stacked top-left)
         local lbl = pool:Get("Text")
         lbl.Text = self.Text
         lbl.Font = fontUI
         lbl.Outline = false
         lbl.Size = 13
         lbl.Color = txtCol
-        lbl.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((size.Y - 13) * 0.5))
+        lbl.Position = Vector2.new(pos.X + 2, pos.Y + 1)
         lbl.ZIndex = index(5)
         lbl.Visible = section.Visible
         self.Label = lbl
         section:_register(lbl)
 
-        -- 3. Responsive Input Box Pill + Focus Border
-        local boxW = compute_box_width(size.X)
-        local boxH = 26
-        local boxX = pos.X + size.X - boxW - 14
-        local boxY = pos.Y + math.floor((size.Y - boxH) * 0.5)
+        -- 2. Full-Width Input Box + Focus Border
+        local boxW = math.max(80, size.X - 4)
+        local boxH = 22
+        local boxX = pos.X + 2
+        local boxY = pos.Y + 17
 
         local box = pool:Get("Square")
         box.Position = Vector2.new(boxX, boxY)
         box.Size = Vector2.new(boxW, boxH)
         box.Color = boxBg
         box.Filled = true
-        box.Corner = 6
+        box.Corner = 4
         box.ZIndex = index(5)
         box.Visible = section.Visible
         self.Box = box
@@ -7854,20 +7802,20 @@ function Input.new(section, id, config)
         boxBorder.Color = borderCol
         boxBorder.Filled = false
         boxBorder.Thickness = 1
-        boxBorder.Corner = 6
+        boxBorder.Corner = 4
         boxBorder.ZIndex = index(5)
         boxBorder.Visible = section.Visible
         self.BoxBorder = boxBorder
         section:_register(boxBorder)
 
-        -- 4. Text Display
+        -- 3. Text Display
         local inp = pool:Get("Text")
         inp.Text = #self.Value > 0 and self.Value or self.Placeholder
         inp.Font = fontUI
         inp.Outline = false
         inp.Size = 12
         inp.Color = #self.Value > 0 and txtCol or subCol
-        inp.Position = Vector2.new(boxX + 8, boxY + 6)
+        inp.Position = Vector2.new(boxX + 8, boxY + 4)
         inp.ZIndex = index(6)
         inp.Visible = section.Visible
         self.InputText = inp
@@ -7908,19 +7856,14 @@ function Input:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
-    local boxW = compute_box_width(self.Size.X)
-    local boxH = 26
-    local boxX = pos.X + self.Size.X - boxW - 14
-    local boxY = pos.Y + math.floor((self.Size.Y - boxH) * 0.5)
+    local boxW = math.max(80, self.Size.X - 4)
+    local boxH = 22
+    local boxX = pos.X + 2
+    local boxY = pos.Y + 17
 
     if self.Label then
-        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, boxX - (pos.X + 14) - 8), 13)
-        self.Label.Position = Vector2.new(pos.X + 14, pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.Label.Text = MetricsModule.Fit(self.Text, math.max(30, self.Size.X - 4), 13)
+        self.Label.Position = Vector2.new(pos.X + 2, pos.Y + 1)
     end
 
     if self.Box then
@@ -7932,7 +7875,7 @@ function Input:SetPosition(pos, size)
         self.BoxBorder.Size = Vector2.new(boxW, boxH)
     end
     if self.InputText then
-        self.InputText.Position = Vector2.new(boxX + 8, boxY + 6)
+        self.InputText.Position = Vector2.new(boxX + 8, boxY + 4)
     end
     self:_refreshDisplay()
 end
@@ -8112,7 +8055,7 @@ Toggle.__index = Toggle
 function Toggle.new(section, id, config)
     local cfg = config or {}
     local desc = cfg.Desc or cfg.Description
-    local rowH = (desc and desc ~= "") and 54 or 44
+    local rowH = (desc and desc ~= "") and 36 or 24
     local pos, size = section:AllocateControlSlot(cfg.Half or cfg.Column ~= nil, rowH)
 
     local togVal = (cfg.Default == true) or (cfg.Value == true)
@@ -8135,30 +8078,17 @@ function Toggle.new(section, id, config)
     if pool then
         local offCol = ThemeModule.Get("Toggle.TrackOff")
         local onCol = ThemeModule.Get("Accent.Green")
-        local rowBgCol = ThemeModule.Get("ElementBackground")
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        -- 1. Integrated Row Card
-        local rowBg = pool:Get("Square")
-        rowBg.Position = pos
-        rowBg.Size = size
-        rowBg.Color = rowBgCol
-        rowBg.Filled = true
-        rowBg.Corner = 8
-        rowBg.ZIndex = index(4)
-        rowBg.Visible = section.Visible
-        self.RowBg = rowBg
-        section:_register(rowBg)
-
-        -- 2. Title Label
+        -- 1. Title Label (Obsidian borderless row)
         local lbl = pool:Get("Text")
         lbl.Text = self.Text
         lbl.Font = fontUI
         lbl.Outline = false
         lbl.Size = 13
         lbl.Color = ThemeModule.Get("Text.Title")
-        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((size.Y - 13) * 0.5))
-        lbl.Position = Vector2.new(pos.X + 14, titleY)
+        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((size.Y - 13) * 0.5))
+        lbl.Position = Vector2.new(pos.X + 2, titleY)
         lbl.ZIndex = index(5)
         lbl.Visible = section.Visible
         self.Label = lbl
@@ -8172,24 +8102,24 @@ function Toggle.new(section, id, config)
             dLbl.Outline = false
             dLbl.Size = 11
             dLbl.Color = ThemeModule.Get("Text.Secondary")
-            dLbl.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+            dLbl.Position = Vector2.new(pos.X + 2, pos.Y + 18)
             dLbl.ZIndex = index(5)
             dLbl.Visible = section.Visible
             self.DescLabel = dLbl
             section:_register(dLbl)
         end
 
-        -- 3. Switch Pill Track (42x22px) or Checkbox (24x24px)
+        -- 2. Switch Pill Track (32x18px) or Checkbox (16x16px) + 1px Border
         local isCheck = self.Type == "Checkbox"
-        local trackW = isCheck and 24 or 42
-        local trackH = isCheck and 24 or 22
-        local trackX = pos.X + size.X - trackW - 14
+        local trackW = isCheck and 16 or 32
+        local trackH = isCheck and 16 or 18
+        local trackX = pos.X + size.X - trackW - 2
         local trackY = pos.Y + math.floor((size.Y - trackH) * 0.5)
 
         local track = pool:Get("Square")
         track.Position = Vector2.new(trackX, trackY)
         track.Size = Vector2.new(trackW, trackH)
-        track.Corner = isCheck and 7 or 11
+        track.Corner = isCheck and 3 or 9
         track.Filled = true
         track.Color = togVal and (isCheck and ThemeModule.Get("Accent.Blue") or onCol) or offCol
         track.ZIndex = index(5)
@@ -8198,13 +8128,25 @@ function Toggle.new(section, id, config)
         self.SwitchPill = track
         section:_register(track)
 
-        -- 4. Indicator: Checkmark PNG for Checkbox, Sliding White Circle Knob for Switch Toggle
+        local trackBorder = pool:Get("Square")
+        trackBorder.Position = Vector2.new(trackX, trackY)
+        trackBorder.Size = Vector2.new(trackW, trackH)
+        trackBorder.Corner = isCheck and 3 or 9
+        trackBorder.Filled = false
+        trackBorder.Thickness = 1
+        trackBorder.Color = ThemeModule.Get("Control.Border")
+        trackBorder.ZIndex = index(6)
+        trackBorder.Visible = section.Visible
+        self.TrackBorder = trackBorder
+        section:_register(trackBorder)
+
+        -- 3. Indicator: Checkmark PNG for Checkbox, Sliding White Knob for Switch Toggle
         if isCheck then
             local checkImg = pool:Get("Image")
-            checkImg.Size = Vector2.new(16, 16)
-            checkImg.Position = Vector2.new(trackX + 4, trackY + 4)
+            checkImg.Size = Vector2.new(12, 12)
+            checkImg.Position = Vector2.new(trackX + 2, trackY + 2)
             checkImg.Transparency = 1.0
-            checkImg.ZIndex = index(6)
+            checkImg.ZIndex = index(7)
             checkImg.Visible = section.Visible and togVal
             self.CheckIcon = checkImg
             section:_register(checkImg)
@@ -8213,12 +8155,12 @@ function Toggle.new(section, id, config)
             end)
         else
             local knob = pool:Get("Square")
-            knob.Size = Vector2.new(14, 14)
-            knob.Corner = 7
-            knob.Position = Vector2.new(togVal and (trackX + 24) or (trackX + 4), trackY + 4)
+            knob.Size = Vector2.new(12, 12)
+            knob.Corner = 6
+            knob.Position = Vector2.new(togVal and (trackX + 17) or (trackX + 3), trackY + 3)
             knob.Filled = true
             knob.Color = Color3.fromRGB(255, 255, 255)
-            knob.ZIndex = index(6)
+            knob.ZIndex = index(7)
             knob.Visible = section.Visible
             self.Knob = knob
             self.VisualKnob = knob
@@ -8240,11 +8182,11 @@ function Toggle:_applyAnimVisual(progress, palette)
         self.Track.Color = ThemeModule.Lerp(offCol, onCol, progress)
     end
     if not isCheck and self.Knob and self.Position and self.Size then
-        local trackX = self.Position.X + self.Size.X - 42 - 14
-        local trackY = self.Position.Y + math.floor((self.Size.Y - 22) * 0.5)
-        local knobX = trackX + 4 + (20 * progress)
-        self.Knob.Size = Vector2.new(14, 14)
-        self.Knob.Position = Vector2.new(math.floor(knobX + 0.5), trackY + 4)
+        local trackX = self.Position.X + self.Size.X - 32 - 2
+        local trackY = self.Position.Y + math.floor((self.Size.Y - 18) * 0.5)
+        local knobX = trackX + 3 + (14 * progress)
+        self.Knob.Size = Vector2.new(12, 12)
+        self.Knob.Position = Vector2.new(math.floor(knobX + 0.5), trackY + 3)
         if self.Visible and self._clipTop and self._clipBottom and self.Section and self.Section.ClipControl then
             self.Section.ClipControl(self, self._clipTop, self._clipBottom)
         end
@@ -8255,49 +8197,48 @@ function Toggle:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
 
-    if self.RowBg then
-        self.RowBg.Position = pos
-        self.RowBg.Size = self.Size
-    end
-
     local isCheck = self.Type == "Checkbox"
-    local trackW = isCheck and 24 or 42
-    local trackH = isCheck and 24 or 22
-    local trackX = pos.X + self.Size.X - trackW - 14
+    local trackW = isCheck and 16 or 32
+    local trackH = isCheck and 16 or 18
+    local trackX = pos.X + self.Size.X - trackW - 2
     local trackY = pos.Y + math.floor((self.Size.Y - trackH) * 0.5)
 
-    local rightEdge = trackX - 10
+    local rightEdge = trackX - 8
     if self.KeyPicker then
         local kpW = self.KeyPicker.Size and self.KeyPicker.Size.X or 40
-        rightEdge = trackX - kpW - 18
+        rightEdge = trackX - kpW - 14
     end
-    local maxTextW = math.max(30, rightEdge - (pos.X + 14))
+    local maxTextW = math.max(30, rightEdge - (pos.X + 2))
 
     if self.Label then
         self.Label.Text = MetricsModule.Fit(self.Text, maxTextW, 13)
-        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 10) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
-        self.Label.Position = Vector2.new(pos.X + 14, titleY)
+        local titleY = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.Label.Position = Vector2.new(pos.X + 2, titleY)
     end
 
     if self.DescLabel then
         self.DescLabel.Text = MetricsModule.Fit(self.Desc, maxTextW, 11)
-        self.DescLabel.Position = Vector2.new(pos.X + 14, pos.Y + 28)
+        self.DescLabel.Position = Vector2.new(pos.X + 2, pos.Y + 18)
     end
 
     if self.Track then
         self.Track.Position = Vector2.new(trackX, trackY)
         self.Track.Size = Vector2.new(trackW, trackH)
     end
+    if self.TrackBorder then
+        self.TrackBorder.Position = Vector2.new(trackX, trackY)
+        self.TrackBorder.Size = Vector2.new(trackW, trackH)
+    end
 
     if self.CheckIcon then
-        self.CheckIcon.Size = Vector2.new(16, 16)
-        self.CheckIcon.Position = Vector2.new(trackX + 4, trackY + 4)
+        self.CheckIcon.Size = Vector2.new(12, 12)
+        self.CheckIcon.Position = Vector2.new(trackX + 2, trackY + 2)
     end
 
     if self.Knob then
         local p = self.AnimProgress ~= nil and self.AnimProgress or (self.Value and 1 or 0)
-        self.Knob.Size = Vector2.new(14, 14)
-        self.Knob.Position = Vector2.new(math.floor(trackX + 4 + 20 * p + 0.5), trackY + 4)
+        self.Knob.Size = Vector2.new(12, 12)
+        self.Knob.Position = Vector2.new(math.floor(trackX + 3 + 14 * p + 0.5), trackY + 3)
     end
 
     if self.KeyPicker and self.KeyPicker.SetPosition then
@@ -9532,7 +9473,7 @@ end
 function Colorpicker.new(section, id, config)
     local cfg = config or {}
     local desc = cfg.Desc or cfg.Description
-    local rowH = (desc and desc ~= "") and 52 or 44
+    local rowH = (desc and desc ~= "") and 36 or 22
     local pos, size = section:AllocateControlSlot(false, rowH)
 
     local defaultColor = cfg.Default or cfg.Value or Color3.fromRGB(0, 255, 100)
@@ -9566,17 +9507,6 @@ function Colorpicker.new(section, id, config)
     if pool then
         local fontUI = (Drawing and Drawing.Fonts and Drawing.Fonts.System) or 1
 
-        local bg = pool:Get("Square")
-        bg.Position = pos
-        bg.Size = size
-        bg.Color = ThemeModule.Get("ElementBackground")
-        bg.Filled = true
-        bg.Corner = 8
-        bg.ZIndex = index(4)
-        bg.Visible = section.Visible
-        self.Visual = bg
-        section:_register(bg)
-
         local titleTxt = pool:Get("Text")
         titleTxt.Text = self.Text or self.Title
         titleTxt.Font = fontUI
@@ -9603,8 +9533,8 @@ function Colorpicker.new(section, id, config)
 
         if self.HasAlpha then
             local swGrid = pool:Get("Image")
-            swGrid.Size = Vector2.new(32, 18)
-            swGrid.Rounding = 6
+            swGrid.Size = Vector2.new(26, 14)
+            swGrid.Rounding = 3
             swGrid.Transparency = 0.65
             swGrid.ZIndex = index(5)
             swGrid.Visible = false
@@ -9628,22 +9558,22 @@ function Colorpicker.new(section, id, config)
         end
 
         local sw = pool:Get("Square")
-        sw.Size = Vector2.new(32, 18)
+        sw.Size = Vector2.new(26, 14)
         sw.Color = self.Value
         sw.Transparency = self.HasAlpha and math.clamp(1 - self.Transparency, 0, 1) or 1
         sw.Filled = true
-        sw.Corner = 6
+        sw.Corner = 3
         sw.ZIndex = index(6)
         sw.Visible = section.Visible
         self.Swatch = sw
         section:_register(sw)
 
         local swBorder = pool:Get("Square")
-        swBorder.Size = Vector2.new(32, 18)
-        swBorder.Color = ThemeModule.Get("Window.Border")
+        swBorder.Size = Vector2.new(26, 14)
+        swBorder.Color = ThemeModule.Get("Control.Border")
         swBorder.Filled = false
         swBorder.Thickness = 1
-        swBorder.Corner = 6
+        swBorder.Corner = 3
         swBorder.ZIndex = index(7)
         swBorder.Visible = section.Visible
         self.SwatchBorder = swBorder
@@ -10102,33 +10032,29 @@ end
 function Colorpicker:SetPosition(pos, size)
     self.Position = pos
     self.Size = size or self.Size
-    if self.Visual then
-        self.Visual.Position = pos
-        self.Visual.Size = self.Size
-    end
-    local maxTextW = math.max(60, self.Size.X - 64)
+    local maxTextW = math.max(60, self.Size.X - 36)
     if self.TitleText then
         self.TitleText.Text = MetricsModule.Fit(self.Title, maxTextW, 13)
-        local ty = (self.Desc and self.Desc ~= "") and (pos.Y + 9) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
-        self.TitleText.Position = Vector2.new(pos.X + 14, ty)
+        local ty = (self.Desc and self.Desc ~= "") and (pos.Y + 2) or (pos.Y + math.floor((self.Size.Y - 13) * 0.5))
+        self.TitleText.Position = Vector2.new(pos.X + 2, ty)
     end
     if self.DescText then
         self.DescText.Text = MetricsModule.Fit(self.Desc, maxTextW, 11)
-        self.DescText.Position = Vector2.new(pos.X + 14, pos.Y + 27)
+        self.DescText.Position = Vector2.new(pos.X + 2, pos.Y + 18)
     end
-    local sx = pos.X + self.Size.X - 46
-    local sy = pos.Y + math.floor((self.Size.Y - 18) * 0.5)
+    local sx = pos.X + self.Size.X - 28
+    local sy = pos.Y + math.floor((self.Size.Y - 14) * 0.5)
     if self.SwatchGrid then
         self.SwatchGrid.Position = Vector2.new(sx, sy)
-        self.SwatchGrid.Size = Vector2.new(32, 18)
+        self.SwatchGrid.Size = Vector2.new(26, 14)
     end
     if self.Swatch then
         self.Swatch.Position = Vector2.new(sx, sy)
-        self.Swatch.Size = Vector2.new(32, 18)
+        self.Swatch.Size = Vector2.new(26, 14)
     end
     if self.SwatchBorder then
         self.SwatchBorder.Position = Vector2.new(sx, sy)
-        self.SwatchBorder.Size = Vector2.new(32, 18)
+        self.SwatchBorder.Size = Vector2.new(26, 14)
     end
     if self.IsOpen then self:_syncPopup() end
 end
@@ -11451,14 +11377,16 @@ function Tab.new(config, window, parentSection)
         RelX = 10,
         RelY = 0,
         Width = (win and win.SidebarWidth or 190) - 20,
-        Height = 32,
-        Rounding = 8,
+        Height = 30,
+        Rounding = 4,
         ContentCursorY = topH + 14,
         ScrollY = 0,
         MaxScrollY = 0,
 
         -- Sidebar Drawing Primitives
         Capsule = nil,
+        CapsuleBorder = nil,
+        AccentBar = nil,
         IconBadge = nil,
         TabIcon = nil,
         IconVisual = nil,
@@ -11496,17 +11424,22 @@ function Tab:_initSidebarDrawings()
     MetaModule.SetVisible(cap, false)
     self.Capsule = cap
 
-    if self.IconShape and self.IconColor then
-        local badgeCol = get_tab_badge_color(self.Title, self.Icon, self.IconColor)
-        local badgeSquare = pool:Get("Square")
-        badgeSquare.Size = Vector2.new(22, 22)
-        badgeSquare.Corner = (self.IconShape == "Circle") and 11 or 6
-        badgeSquare.Filled = true
-        badgeSquare.Color = badgeCol
-        badgeSquare.ZIndex = index(5)
-        badgeSquare.Visible = false
-        self.IconBadge = badgeSquare
-    end
+    local capBorder = pool:Get("Square")
+    capBorder.Filled = false
+    capBorder.Thickness = 1
+    capBorder.Corner = self.Rounding
+    capBorder.Color = ThemeModule.Get("Card.Border")
+    capBorder.ZIndex = index(5)
+    capBorder.Visible = false
+    self.CapsuleBorder = capBorder
+
+    local accentBar = pool:Get("Square")
+    accentBar.Filled = true
+    accentBar.Corner = 1
+    accentBar.Color = ThemeModule.Get("Accent.Blue")
+    accentBar.ZIndex = index(6)
+    accentBar.Visible = false
+    self.AccentBar = accentBar
 
     local icon = pool:Get("Image")
     icon.Size = Vector2.new(14, 14)
@@ -11517,12 +11450,11 @@ function Tab:_initSidebarDrawings()
     self.IconVisual = icon
 
     if self.Icon then
-        local forceWhite = (self.IconBadge ~= nil)
         IconsModule.Get(self.Icon, function(pngData)
             if self.TabIcon and pngData then
                 self.TabIcon.Data = pngData
             end
-        end, forceWhite)
+        end, false)
     end
 
     local txt = pool:Get("Text")
@@ -11558,7 +11490,8 @@ function Tab:_initSidebarDrawings()
     local win = self.Window
     if win and win._drawings then
         table.insert(win._drawings, self.Capsule)
-        if self.IconBadge then table.insert(win._drawings, self.IconBadge) end
+        table.insert(win._drawings, self.CapsuleBorder)
+        table.insert(win._drawings, self.AccentBar)
         table.insert(win._drawings, self.TabIcon)
         table.insert(win._drawings, self.TitleVisual)
         if self.BadgeBg then table.insert(win._drawings, self.BadgeBg) end
@@ -11579,6 +11512,14 @@ function Tab:UpdateVisualState(palette)
             self.Capsule.Transparency = 1.0
             self.Capsule.Visible = self.SidebarVisible ~= false
         end
+        if self.CapsuleBorder then
+            self.CapsuleBorder.Color = ThemeModule.Resolve(t, "Card.Border")
+            self.CapsuleBorder.Visible = self.SidebarVisible ~= false
+        end
+        if self.AccentBar then
+            self.AccentBar.Color = ThemeModule.Resolve(t, "Accent.Blue")
+            self.AccentBar.Visible = self.SidebarVisible ~= false
+        end
         if self.TitleVisual then
             self.TitleVisual.Color = titleCol
             self.TitleVisual.Font = fontUI
@@ -11595,6 +11536,8 @@ function Tab:UpdateVisualState(palette)
             self.Capsule.Transparency = self.HoverAnim or 1.0
             self.Capsule.Visible = self.SidebarVisible ~= false
         end
+        if self.CapsuleBorder then self.CapsuleBorder.Visible = false end
+        if self.AccentBar then self.AccentBar.Visible = false end
         if self.TitleVisual then
             self.TitleVisual.Color = titleCol
             self.TitleVisual.Font = fontUI
@@ -11608,6 +11551,8 @@ function Tab:UpdateVisualState(palette)
         if self.Capsule then
             self.Capsule.Visible = false
         end
+        if self.CapsuleBorder then self.CapsuleBorder.Visible = false end
+        if self.AccentBar then self.AccentBar.Visible = false end
         if self.TitleVisual then
             self.TitleVisual.Color = subCol
             self.TitleVisual.Font = fontUI
@@ -11638,13 +11583,17 @@ function Tab:UpdateSidebarPositions(winPos)
         MetaModule.SetPosition(self.Capsule, tx, ty)
         MetaModule.SetSize(self.Capsule, self.Width, self.Height)
     end
-
-    if self.IconBadge then
-        self.IconBadge.Position = Vector2.new(tx + 6, ty + 5)
+    if self.CapsuleBorder then
+        self.CapsuleBorder.Position = Vector2.new(tx, ty)
+        self.CapsuleBorder.Size = Vector2.new(self.Width, self.Height)
+    end
+    if self.AccentBar then
+        self.AccentBar.Position = Vector2.new(tx, ty + 5)
+        self.AccentBar.Size = Vector2.new(2, math.max(8, self.Height - 10))
     end
 
     if self.TabIcon then
-        MetaModule.SetPosition(self.TabIcon, tx + 10, ty + 9)
+        MetaModule.SetPosition(self.TabIcon, tx + 10, ty + 8)
     end
 
     local badgeW = 0
@@ -11677,14 +11626,14 @@ function Tab:SetSidebarVisible(vis)
     self.SidebarVisible = effective
     if not effective then
         if self.Capsule then self.Capsule.Visible = false end
-        if self.IconBadge then self.IconBadge.Visible = false end
+        if self.CapsuleBorder then self.CapsuleBorder.Visible = false end
+        if self.AccentBar then self.AccentBar.Visible = false end
         if self.TabIcon then self.TabIcon.Visible = false end
         if self.TitleVisual then self.TitleVisual.Visible = false end
         if self.BadgeBg then self.BadgeBg.Visible = false end
         if self.BadgeText then self.BadgeText.Visible = false end
     else
         self:UpdateVisualState()
-        if self.IconBadge then self.IconBadge.Visible = true end
         if self.TabIcon then self.TabIcon.Visible = true end
         if self.TitleVisual then self.TitleVisual.Visible = true end
         if self.BadgeBg then self.BadgeBg.Visible = true end
@@ -11958,7 +11907,7 @@ function Tab:UpdateTheme(t)
         for _, ctrl in ipairs(sec.Controls or {}) do
             if ctrl.RowBg then ctrl.RowBg.Color = elemBg end
             if ctrl.Visual and not ctrl.CustomColor then
-                ctrl.Visual.Color = ctrl.Code and ThemeModule.Resolve(t, "Window.Background") or elemBg
+                ctrl.Visual.Color = ctrl.Code and ThemeModule.Resolve(t, "Window.Background") or ctrlBg
             end
             if ctrl.HeaderBg then ctrl.HeaderBg.Color = ctrlBg end
             if ctrl.CopyBg then ctrl.CopyBg.Color = elemBg end
@@ -11997,6 +11946,9 @@ function Tab:UpdateTheme(t)
             if ctrl.Box then ctrl.Box.Color = ctrlBg end
             local ctrlBorder = ThemeModule.Resolve(t, "Control.Border")
             if ctrl.BoxBorder then ctrl.BoxBorder.Color = ctrl.Focused and accentBlue or ctrlBorder end
+            if ctrl.TrackBorder then ctrl.TrackBorder.Color = ctrlBorder end
+            if ctrl.Border and not ctrl.CustomBorderColor then ctrl.Border.Color = ctrlBorder end
+            if ctrl.SwatchBorder then ctrl.SwatchBorder.Color = ctrlBorder end
             if ctrl.ValueBadge then ctrl.ValueBadge.Color = txtSub end
             if ctrl.Badge then ctrl.Badge.Color = txtSub end
             if ctrl.ValueText then ctrl.ValueText.Color = txtSub end
@@ -15803,7 +15755,7 @@ pcall(function()
             end,
             __index = BreezeUI,
         })
-        _G.ObsidianBreeze = _G.ObsidianBreeze or _G.BreezeUI
+        _G.Onyx = _G.Onyx or _G.BreezeUI
         _G.Library = BreezeUI
         _G.WindUI = _G.BreezeUI
     end

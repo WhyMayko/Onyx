@@ -448,7 +448,7 @@ pcall(function()
             end,
             __index = BreezeUI,
         })
-        _G.ObsidianBreeze = _G.ObsidianBreeze or _G.BreezeUI
+        _G.Onyx = _G.Onyx or _G.BreezeUI
         _G.Library = BreezeUI
         _G.WindUI = _G.BreezeUI
     end

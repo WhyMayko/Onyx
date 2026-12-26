@@ -37,34 +37,36 @@ local function build_theme(spec)
     return t
 end
 
--- Canonical ObsidianBreeze Hybrid Dark Theme Tokens
+-- Canonical Obsidian Dark Theme Tokens (1:1 deividcomsono/Obsidian Scheme)
 local default_tokens = build_theme({
     -- Window Frame
-    ["Window.Background"]  = Color3.fromRGB(15, 15, 19),   -- #0F0F13 (Obsidian deep frame)
-    ["Window.Border"]      = Color3.fromRGB(40, 40, 50),   -- #282832 (Crisp 1px outline)
+    ["Window.Background"]  = Color3.fromRGB(15, 15, 15),   -- #0F0F0F (Obsidian BackgroundColor)
+    ["Window.Border"]      = Color3.fromRGB(40, 40, 40),   -- #282828 (Obsidian OutlineColor)
 
-    -- Sidebar & Main Content Panel
-    ["Sidebar.Divider"]    = Color3.fromRGB(34, 34, 43),   -- #22222B
-    ["PanelBackground"]    = Color3.fromRGB(19, 19, 24),   -- #131318 (Canvas behind groupboxes)
-    ["ElementBackground"]  = Color3.fromRGB(30, 30, 37),   -- #1E1E25
+    -- Topbar, Sidebar & Main Content Canvas
+    ["Topbar.Background"]  = Color3.fromRGB(13, 13, 13),   -- #0D0D0D
+    ["Sidebar.Background"] = Color3.fromRGB(15, 15, 15),   -- #0F0F0F
+    ["Sidebar.Divider"]    = Color3.fromRGB(40, 40, 40),   -- #282828
+    ["PanelBackground"]    = Color3.fromRGB(15, 15, 15),   -- #0F0F0F
+    ["ElementBackground"]  = Color3.fromRGB(25, 25, 25),   -- #191919 (Obsidian MainColor)
 
     -- Content Card Containers (Obsidian GroupBoxes)
-    ["Card.Background"]    = Color3.fromRGB(23, 23, 29),   -- #17171D
-    ["Card.Border"]        = Color3.fromRGB(42, 42, 52),   -- #2A2A34
+    ["Card.Background"]    = Color3.fromRGB(25, 25, 25),   -- #191919 (Obsidian MainColor)
+    ["Card.Border"]        = Color3.fromRGB(40, 40, 40),   -- #282828 (Obsidian OutlineColor)
 
     -- Controls & Interactive Elements
-    ["Control.Background"] = Color3.fromRGB(36, 36, 44),   -- #24242C
-    ["Control.Border"]     = Color3.fromRGB(54, 54, 66),   -- #363642
-    ["Control.Hover"]      = Color3.fromRGB(46, 46, 56),   -- #2E2E38
-    ["Control.Active"]     = Color3.fromRGB(28, 28, 35),   -- #1C1C23
+    ["Control.Background"] = Color3.fromRGB(33, 33, 33),   -- #212121
+    ["Control.Border"]     = Color3.fromRGB(50, 50, 50),   -- #323232
+    ["Control.Hover"]      = Color3.fromRGB(40, 40, 40),   -- #282828
+    ["Control.Active"]     = Color3.fromRGB(22, 22, 22),   -- #161616
 
     -- Navigation Tabs
-    ["Tab.ActiveBg"]       = Color3.fromRGB(31, 31, 40),   -- #1F1F28
-    ["Tab.HoverBg"]        = Color3.fromRGB(24, 24, 31),   -- #18181F
+    ["Tab.ActiveBg"]       = Color3.fromRGB(25, 25, 25),   -- #191919
+    ["Tab.HoverBg"]        = Color3.fromRGB(20, 20, 20),   -- #141414
 
-    -- Functional Accents (Obsidian Indigo/Violet primary + crisp green toggle)
-    ["Accent.Blue"]        = Color3.fromRGB(124, 92, 255), -- #7C5CFF
-    ["Accent.Green"]       = Color3.fromRGB(51, 199, 89),  -- #33C759
+    -- Functional Accents (Obsidian AccentColor #7D55FF)
+    ["Accent.Blue"]        = Color3.fromRGB(125, 85, 255), -- #7D55FF
+    ["Accent.Green"]       = Color3.fromRGB(125, 85, 255), -- #7D55FF
 
     -- Legacy Topbar Aliases (kept for theme table completeness)
     ["Mac.Close"]          = Color3.fromRGB(239, 68, 68),
@@ -72,20 +74,20 @@ local default_tokens = build_theme({
     ["Mac.Maximize"]       = Color3.fromRGB(34, 197, 94),
 
     -- Slider Specific
-    ["Slider.TrackBg"]     = Color3.fromRGB(48, 48, 60),   -- #30303C
+    ["Slider.TrackBg"]     = Color3.fromRGB(33, 33, 33),   -- #212121
 
     -- Toggle Specific
-    ["Toggle.TrackOff"]    = Color3.fromRGB(48, 48, 60),   -- #30303C
+    ["Toggle.TrackOff"]    = Color3.fromRGB(33, 33, 33),   -- #212121
 
     -- Typography & Labels
     ["Text.Title"]         = Color3.fromRGB(255, 255, 255),
-    ["Text.Secondary"]     = Color3.fromRGB(161, 161, 174),
-    ["Text.Muted"]         = Color3.fromRGB(130, 130, 145),
+    ["Text.Secondary"]     = Color3.fromRGB(180, 180, 180),
+    ["Text.Muted"]         = Color3.fromRGB(130, 130, 130),
 
     -- Flat Tokens & Direct Aliases
     ["Name"]               = "Dark",
-    ["Dialog"]             = Color3.fromRGB(23, 23, 29),   -- #17171D
-    ["Button"]             = Color3.fromRGB(64, 64, 78),   -- #40404E
+    ["Dialog"]             = Color3.fromRGB(25, 25, 25),   -- #191919
+    ["Button"]             = Color3.fromRGB(33, 33, 33),   -- #212121
 })
 
 -- Built-in Theme Palettes (WindUI 1:1 Colors)

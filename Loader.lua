@@ -1,11 +1,11 @@
--- Library/ObsidianBreeze/Loader.lua
--- Fast single-request entry point for ObsidianBreeze Drawing UI Library.
+-- Library/Onyx/Loader.lua
+-- Fast single-request entry point for Onyx Drawing UI Library.
 
 local Loader = {}
-Loader.Repo = "https://raw.githubusercontent.com/WhyMayko/ObsidianBreeze/main/"
+Loader.Repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 
-_G.ObsidianBreeze = _G.ObsidianBreeze or {}
-_G.BreezeUI = _G.ObsidianBreeze
+_G.Onyx = _G.Onyx or {}
+_G.BreezeUI = _G.Onyx
 
 function Loader:Load()
     if _G.BreezeUI.Library then
@@ -24,21 +24,21 @@ function Loader:Load()
     return lib, _G.BreezeUI.ThemeManager, _G.BreezeUI.SaveManager
 end
 
-_G.ObsidianBreeze["Loader.lua"] = Loader
-_G.ObsidianBreeze.Loader = Loader
-_G.ObsidianBreeze.Get = function()
-    if not _G.ObsidianBreeze.Library then
+_G.Onyx["Loader.lua"] = Loader
+_G.Onyx.Loader = Loader
+_G.Onyx.Get = function()
+    if not _G.Onyx.Library then
         Loader:Load()
     end
-    return _G.ObsidianBreeze.Library, _G.ObsidianBreeze.ThemeManager, _G.ObsidianBreeze.SaveManager
+    return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
 end
 
-setmetatable(_G.ObsidianBreeze, {
+setmetatable(_G.Onyx, {
     __call = function()
-        if not _G.ObsidianBreeze.Library then
+        if not _G.Onyx.Library then
             Loader:Load()
         end
-        return _G.ObsidianBreeze.Library, _G.ObsidianBreeze.ThemeManager, _G.ObsidianBreeze.SaveManager
+        return _G.Onyx.Library, _G.Onyx.ThemeManager, _G.Onyx.SaveManager
     end,
 })
 
@@ -46,4 +46,4 @@ if game and game.HttpGet then
     Loader:Load()
 end
 
-return _G.ObsidianBreeze
+return _G.Onyx
