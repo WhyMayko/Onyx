@@ -17,7 +17,7 @@ local function BuildShowcase(customLib)
     local Toggles = Lib.Toggles
 
     local Window = Lib:CreateWindow({
-        Title = "GalaxHub",
+        Title = "Onyx",
         Footer = "Onyx Showcase",
         NotifySide = "Right",
         ShowSearch = true,

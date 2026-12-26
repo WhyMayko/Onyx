@@ -1353,7 +1353,7 @@ function Onyx:SetBackgroundImage(image)
 end
 
 Theme = {
-    Background = Color3.fromRGB(17, 17, 17),
+    Background = Color3.fromRGB(15, 15, 15),
     Topbar = Color3.fromRGB(13, 13, 13),
     Sidebar = Color3.fromRGB(15, 15, 15),
     Bottombar = Color3.fromRGB(23, 23, 23),
@@ -1372,7 +1372,20 @@ Theme = {
     Muted = Color3.fromRGB(130, 130, 130),
     Dark = Color3.fromRGB(0, 0, 0),
     Red = Color3.fromRGB(255, 50, 50),
+    Destructive = Color3.fromRGB(220, 38, 38),
     Font = Onyx.Font,
+}
+
+Onyx.Scheme = {
+    BackgroundColor = Theme.Background,
+    MainColor = Theme.Main,
+    AccentColor = Theme.Accent,
+    OutlineColor = Theme.Outline,
+    FontColor = Theme.Text,
+    RedColor = Theme.Red,
+    DestructiveColor = Theme.Destructive,
+    DarkColor = Theme.Dark,
+    WhiteColor = Theme.Text,
 }
 
 local ChromeOffsets = {}
@@ -1806,13 +1819,14 @@ function Onyx:CreateWindow(options)
     local initialDPIScale = tonumber(Onyx.DPIScale) or 100
     local initialScale = clamp(initialDPIScale / 100, 0.5, 2)
     local Window = {
-        Title = "GalaxHub",
+        Title = options.Title or "Onyx",
         Footer = options.Footer or "",
         Profile = options.Profile,
         _profilePopoverOpen = false,
         _profileAvatarRequested = false,
         _profileAvatarData = nil,
         _startTime = os.clock(),
+        _cornerRadius = tonumber(options.CornerRadius) or Onyx.CornerRadius or 4,
         IconUrl = imageUrl(options.IconUrl or options.Icon or options.LogoUrl),
         IconData = options.IconData,
         IconReady = options.IconData ~= nil,
@@ -1829,7 +1843,7 @@ function Onyx:CreateWindow(options)
         DPIScale = initialDPIScale,
         UITransparency = clamp(tonumber(options.Transparency) or 1, 0.1, 1),
         Resizable = options.Resizable ~= false,
-        MenuKey = options.MenuKey or 0x70,
+        MenuKey = options.ToggleKeybind or options.MenuKey or 0x70,
         Position = (function()
             local initX = options.X
             local initY = options.Y
@@ -1847,7 +1861,7 @@ function Onyx:CreateWindow(options)
         SearchPlaceholder = options.SearchPlaceholder or "Search",
         SearchText = "",
         SearchFocused = false,
-        ShowSearch = options.ShowSearch ~= false,
+        ShowSearch = (options.DisableSearch ~= true) and (options.ShowSearch ~= false),
         ShowKeybindMenu = options.ShowKeybindMenu == true,
         Watermark = {
             text = Onyx.WatermarkText or "",
@@ -1864,9 +1878,9 @@ function Onyx:CreateWindow(options)
         KeybindMenuWidth = options.KeybindMenuWidth or keybindMenuOptions.Width,
         NotifySide = options.NotifySide or "Right",
         SidebarWidth = tonumber(options.SidebarWidth) or 200,
-        Compact = options.Compact == true,
+        Compact = options.SidebarCompacted == true or options.Compact == true,
         AnimationsEnabled = options.Animations ~= false,
-        Open = options.StartMinimized ~= true,
+        Open = (options.AutoShow ~= false) and (options.StartMinimized ~= true),
         Running = true,
         Tabs = {},
         ActiveTab = nil,
@@ -5498,20 +5512,28 @@ function Onyx:CreateWindow(options)
 
     function Window:_renderProfileCard(x, y, h, sidebarW, bottomH, scale, chromeZ)
         local prof = self.Profile
-        if type(prof) == "table" and prof.Enabled == false then
+        if type(prof) ~= "table" or prof.Enabled ~= true then
             return
         end
-        prof = type(prof) == "table" and prof or {}
         local lp = Players and Players.LocalPlayer
-        local displayName = (lp and lp.DisplayName and lp.DisplayName ~= "" and lp.DisplayName) or (lp and lp.Name) or "Player"
-        local handle = "@" .. ((lp and lp.Name) or "Player")
+        local displayName = prof.DisplayName or (lp and lp.DisplayName and lp.DisplayName ~= "" and lp.DisplayName) or (lp and lp.Name) or ""
+        local handle = prof.Handle or (lp and lp.Name and ("@" .. lp.Name)) or ""
 
-        if lp and lp.UserId and lp.UserId > 0 and not self._profileAvatarRequested then
-            self._profileAvatarRequested = true
-            local url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(lp.UserId) .. "&size=150x150&format=Png&isCircular=true"
-            RequestImage(url, function(data)
-                self._profileAvatarData = data
-            end)
+        if prof.Avatar ~= false and not self._profileAvatarRequested then
+            local url
+            if type(prof.Avatar) == "string" and prof.Avatar ~= "" then
+                url = imageUrl(prof.Avatar)
+            elseif type(prof.Avatar) == "number" and prof.Avatar > 0 then
+                url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(prof.Avatar) .. "&size=150x150&format=Png&isCircular=true"
+            elseif lp and lp.UserId and lp.UserId > 0 then
+                url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(lp.UserId) .. "&size=150x150&format=Png&isCircular=true"
+            end
+            if url then
+                self._profileAvatarRequested = true
+                RequestImage(url, function(data)
+                    self._profileAvatarData = data
+                end)
+            end
         end
 
         local pad = math.floor(6 * scale)
@@ -5528,9 +5550,9 @@ function Onyx:CreateWindow(options)
         local avX = cardX + math.floor(7 * scale)
         local avY = cardY + math.floor((cardH - avSize) * 0.5)
         self:_square(avX, avY, avSize, avSize, Theme.Surface2, true, 1, math.floor(avSize * 0.5), chromeZ + 4)
-        if self._profileAvatarData and self._profileAvatarData ~= "" then
+        if prof.Avatar ~= false and self._profileAvatarData and self._profileAvatarData ~= "" then
             self:_image(self._profileAvatarData, avX, avY, avSize, avSize, math.floor(avSize * 0.5), chromeZ + 5, 1)
-        else
+        elseif displayName ~= "" then
             self:_text(string.sub(displayName, 1, 1):upper(), avX + math.floor(avSize * 0.35), avY + math.floor(6 * scale), Theme.Text, 13, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
         end
 
@@ -5540,7 +5562,12 @@ function Onyx:CreateWindow(options)
         self:_text(fitTextToWidth(handle, maxTW, 11, Theme.Font), tx, cardY + math.floor(22 * scale), Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, chromeZ + 5)
 
         if self:_click(cardX, cardY, cardW, cardH, "ProfileCard") then
-            self._profilePopoverOpen = not self._profilePopoverOpen
+            if type(prof.Callback) == "function" then
+                safeCall(prof.Callback)
+            end
+            if prof.Popover ~= false then
+                self._profilePopoverOpen = not self._profilePopoverOpen
+            end
         elseif self.Mouse1Clicked and self._profilePopoverOpen then
             local popH = math.floor(150 * scale)
             local popY = cardY - popH - math.floor(6 * scale)
@@ -5549,7 +5576,7 @@ function Onyx:CreateWindow(options)
             end
         end
 
-        if self._profilePopoverOpen then
+        if prof.Popover ~= false and self._profilePopoverOpen then
             local rows = {}
             if prof.ShowDate ~= false then table.insert(rows, { "Date", os.date("%d/%m/%Y") }) end
             if prof.ShowTime ~= false then table.insert(rows, { "Time", os.date("%H:%M:%S") }) end
@@ -5572,12 +5599,14 @@ function Onyx:CreateWindow(options)
             self:_square(cardX, popY, cardW, popH, Theme.Outline, false, 1, 4, pz + 1)
             self:_text(fitTextToWidth(displayName, cardW - 16, 13, Theme.Font), cardX + 8, popY + 8, Theme.Text, 13, Drawing.Fonts.Monospace, false, false, pz + 2)
             self:_text(fitTextToWidth(handle, cardW - 16, 11, Theme.Font), cardX + 8, popY + 23, Theme.Muted, 11, Drawing.Fonts.Monospace, false, false, pz + 2)
-            if type(prof.Tag) == "table" and prof.Tag.Text then
-                local tagStr = tostring(prof.Tag.Text)
+            local tagCfg = prof.Tag
+            local tagStr = type(tagCfg) == "table" and tagCfg.Text or (type(tagCfg) == "string" and tagCfg ~= "" and tagCfg or nil)
+            if tagStr then
                 local tagW = estimateTextWidth(tagStr, 11, Theme.Font) + 12
-                local tagCol = prof.Tag.Color or Theme.Accent
+                local tagCol = (type(tagCfg) == "table" and tagCfg.Color) or Theme.Accent
+                local tagTxtCol = (type(tagCfg) == "table" and tagCfg.TextColor) or Color3.fromRGB(255, 255, 255)
                 self:_square(cardX + cardW - tagW - 8, popY + 10, tagW, 18, tagCol, true, 1, 4, pz + 2)
-                self:_text(tagStr, cardX + cardW - tagW - 2, popY + 12, Color3.fromRGB(255, 255, 255), 11, Drawing.Fonts.Monospace, false, false, pz + 3)
+                self:_text(tagStr, cardX + cardW - tagW - 2, popY + 12, tagTxtCol, 11, Drawing.Fonts.Monospace, false, false, pz + 3)
             end
             self:_line(cardX + 8, popY + 42, cardX + cardW - 8, popY + 42, Theme.Outline, 1, pz + 2)
             local ry = popY + 48
@@ -5934,7 +5963,8 @@ function Onyx:CreateWindow(options)
         end
         self:_drawIcon("move", dragX, dragY, dragSize, self.DragOffset ~= nil, chromeZ + 5)
         local chromeTabY = y + topH
-        local maxTabBottom = y + h - bottomH - ((type(self.Profile) == "table" and self.Profile.Enabled == false) and 0 or math.floor(52 * scale))
+        local hasProfile = type(self.Profile) == "table" and self.Profile.Enabled == true
+        local maxTabBottom = y + h - bottomH - (hasProfile and math.floor(52 * scale) or 0)
         for _, tab in ipairs(self.Tabs) do
             if chromeTabY + tabEntryH > maxTabBottom then break end
             local active = tab == self.ActiveTab
@@ -6136,6 +6166,23 @@ function Onyx:CreateWindow(options)
     Window.SetTitle = Window.ChangeTitle
     function Window:SetFooter(footer)
         self.Footer = tostring(footer or "")
+    end
+    function Window:SetProfile(profileConfig)
+        local prevAvatar = type(self.Profile) == "table" and self.Profile.Avatar or nil
+        if profileConfig == nil or profileConfig == false then
+            self.Profile = nil
+            self._profilePopoverOpen = false
+            return
+        end
+        assert(type(profileConfig) == "table", "SetProfile expects a table, false, or nil!")
+        if profileConfig.Avatar ~= prevAvatar then
+            self._profileAvatarRequested = false
+            self._profileAvatarData = nil
+        end
+        self.Profile = profileConfig
+        if profileConfig.Enabled ~= true then
+            self._profilePopoverOpen = false
+        end
     end
     function Window:GetSidebarWidth()
         return self.Compact and 72 or self.SidebarWidth
@@ -7243,6 +7290,12 @@ function Onyx:CreateWindow(options)
             end
             function Section:SetVisible(visible)
                 Section.visible = visible == true
+            end
+            function Section:Show()
+                Section.visible = true
+            end
+            function Section:Hide()
+                Section.visible = false
             end
             function Section:SetDescription(desc)
                 Section.description = desc and tostring(desc) or nil
