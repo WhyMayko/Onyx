@@ -102,6 +102,13 @@ local function BuildShowcase(customLib)
         end,
     })
 
+    MainLeft:AddButton({
+        Text = "Pop-Out Box",
+        Func = function()
+            MainLeft:TogglePoppedOut()
+        end,
+    })
+
     MainRight:AddDropdown("ModeDropdown", {
         Values = { "Closest", "Lowest HP", "Crosshair" },
         Default = 1,
