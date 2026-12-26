@@ -7,7 +7,7 @@ local ThemeFields = {
 }
 
 local BuiltInThemes = {
-	{ name = "Default", FontColor = "#ffffff", MainColor = "#191919", AccentColor = "#7d55ff", BackgroundColor = "#111111", OutlineColor = "#282828" },
+	{ name = "Default", FontColor = "#ffffff", MainColor = "#191919", AccentColor = "#7d55ff", BackgroundColor = "#0f0f0f", OutlineColor = "#282828" },
 	{ name = "Ayu Dark", FontColor = "#b3b1ad", MainColor = "#0f1419", AccentColor = "#e6b450", BackgroundColor = "#0a0e14", OutlineColor = "#273747" },
 	{ name = "BBot", FontColor = "#ffffff", MainColor = "#1e1e1e", AccentColor = "#7e48a3", BackgroundColor = "#232323", OutlineColor = "#141414" },
 	{ name = "Blood Moon", FontColor = "#ffcccc", MainColor = "#1e0000", AccentColor = "#ff0000", BackgroundColor = "#140000", OutlineColor = "#330000" },
@@ -44,6 +44,7 @@ local BuiltInThemes = {
 
 local ThemeManager = {
 	Library = nil,
+	Folder = "Onyx/Settings",
 	CustomThemes = {},
 	BuiltInThemes = {},
 	DefaultTheme = { Type = "web", Name = "Default" },
@@ -91,7 +92,10 @@ local function writeTable(path, data)
 		encoded = HttpService:JSONEncode(data)
 	end
 
-	writefile(path, encoded)
+	local okWrite, errWrite = pcall(writefile, path, encoded)
+	if not okWrite then
+		return false, errWrite
+	end
 	return true
 end
 
@@ -230,7 +234,7 @@ function ThemeManager:ApplyTheme(name, themeType)
 	end
 
 	if not Library or not data then
-		assert(false, "ThemeManager:ApplyTheme requires Library and theme data!")
+		return false, "Theme not found"
 	end
 
 	self._applyingTheme = true
@@ -674,6 +678,57 @@ function ThemeManager:Add(name, data)
 	return false, "Theme not found"
 end
 
+function ThemeManager:BuildFolderTree()
+	ensureFolder(SettingsFolder)
+	ensureFolder(ThemeFolder)
+end
+
+function ThemeManager:CheckFolderTree()
+	if not isfolder(SettingsFolder) or not isfolder(ThemeFolder) then
+		self:BuildFolderTree()
+	end
+end
+
+function ThemeManager:GetPaths()
+	return { SettingsFolder, ThemeFolder }
+end
+
+function ThemeManager:GetCustomTheme(file)
+	if not file or file == "" then return nil end
+	local clean = tostring(file):gsub("%.txt$", ""):gsub("%.json$", "")
+	return self.CustomThemes[clean] or readTable(ThemeFolder .. "/" .. fileName(clean))
+end
+
+function ThemeManager:SetDefaultTheme(theme)
+	if type(theme) == "table" then
+		self.DefaultTheme = theme
+	elseif type(theme) == "string" then
+		self.DefaultTheme = { Type = self.CustomThemes[theme] and "local" or "web", Name = theme }
+	end
+	writeTable(DefaultThemeFile, self.DefaultTheme)
+end
+
+function ThemeManager:DeleteDefaultTheme()
+	self.DefaultTheme = { Type = "web", Name = "Default" }
+	if type(delfile) == "function" and isfile(DefaultThemeFile) then
+		pcall(delfile, DefaultThemeFile)
+	end
+end
+
+function ThemeManager:SaveJSON(name)
+	local theme = self.CustomThemes[name] or self.BuiltInThemes[name]
+	if not theme then return nil end
+	return HttpService:JSONEncode(theme)
+end
+
+function ThemeManager:LoadJSON(jsonStr)
+	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
+	if not ok or type(data) ~= "table" then return false, "invalid json" end
+	local name = data.name or "Imported"
+	self.CustomThemes[name] = data
+	return self:ApplyTheme(name, "local")
+end
+
 _G.Onyx = _G.Onyx or {}
 _G.Onyx["addons/ThemeManager.lua"] = ThemeManager
 _G.Onyx.ThemeManager = ThemeManager
@@ -692,6 +747,7 @@ _G.community.loadTheme = function(name)
 			warn("community.loadTheme: failed to download '" .. name .. "'")
 			return
 		end
+		ensureFolder(ThemeFolder)
 		local path = ThemeFolder .. "/" .. tostring(name):gsub("[^%w%s_%-]", "_") .. ".txt"
 		local writeOk = pcall(writefile, path, source)
 		if not writeOk then

@@ -160,15 +160,17 @@ function EssentialsManager:BuildSection(tab)
 
 	if Library.Options.MenuKeybind then
 		Library.Options.MenuKeybind:OnChanged(function(Value)
-			s.MenuKeybind = Value
+			local resolved = (Value and Value ~= 0 and Value ~= "None") and Value or 0x70
+			s.MenuKeybind = resolved
+			Library.ToggleKeybind = resolved
 			if Library.ActiveWindow then
-				Library.ActiveWindow.MenuKey = Value
+				Library.ActiveWindow.MenuKey = resolved
 			end
 			self:AutoSave()
 		end)
 	end
 
-	Library.ToggleKeybind = Library.Options.MenuKeybind
+	Library.ToggleKeybind = s.MenuKeybind or 0x70
 
 	if Library.ActiveWindow then
 		Library.ActiveWindow:SetKeybindMenuVisible(s.KeybindMenuOpen == true)

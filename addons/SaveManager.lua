@@ -1,10 +1,13 @@
 local SaveManager = {
 	Library = nil,
+	Folder = "Onyx/Settings",
+	SubFolder = "",
 	_data = {},
 	_ignore = {},
 	_allowed = nil,
 	_autoload = "",
 }
+SaveManager.Ignore = SaveManager._ignore
 
 local SettingsFolder = "Onyx/Settings"
 local ConfigFolder = SettingsFolder .. "/Configs"
@@ -44,7 +47,10 @@ local function writeTable(path, data)
 	if not encoded then
 		encoded = HttpService:JSONEncode(data)
 	end
-	writefile(path, encoded)
+	local okWrite, errWrite = pcall(writefile, path, encoded)
+	if not okWrite then
+		return false, errWrite
+	end
 	return true
 end
 
@@ -53,21 +59,16 @@ local function readTable(path)
 		return nil
 	end
 
-	local source = readfile(path)
-	if type(source) ~= "string" then
-		assert(false, "SaveManager readTable: file read failed for " .. path .. "!")
+	local okRead, source = pcall(readfile, path)
+	if not okRead or type(source) ~= "string" then
+		return nil
 	end
 
 	local ok, data = pcall(function() return HttpService:JSONDecode(source) end)
-	if not ok then
-		assert(false, "SaveManager readTable: failed to decode JSON from " .. path .. "!")
-	end
-
-	if type(data) == "table" then
+	if ok and type(data) == "table" then
 		return data
 	end
-
-	assert(false, "SaveManager readTable: decoded JSON is not a table for " .. path .. "!")
+	return nil
 end
 
 function SaveManager:SetLibrary(library)
@@ -79,6 +80,7 @@ function SaveManager:SetFolder(folder)
 	folder = tostring(folder or ""):gsub("\\", "/"):gsub("/+$", "")
 	assert(folder ~= "", "SaveManager folder is required!")
 	SettingsFolder = folder
+	self.Folder = folder
 	local root = SubFolder and (SettingsFolder .. "/" .. SubFolder) or SettingsFolder
 	ConfigFolder = root .. "/Configs"
 	DefaultConfigFile = root .. "/DefaultConfig.txt"
@@ -223,10 +225,11 @@ function SaveManager:Load(name)
 		return false, "no name"
 	end
 
-	local data = self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))
+	local data = readTable(ConfigFolder .. "/" .. fileName(name)) or self._data[name]
 	if not data then
 		return false, "not found"
 	end
+	self._data[name] = data
 
 	local function applyEntry(index, values)
 		if not self:IsAllowedIndex(index) then return end
@@ -246,10 +249,20 @@ function SaveManager:Load(name)
 
 	if self.UseLoadingOrder and type(self.LoadingOrder) == "table" then
 		local applied = {}
-		for _, index in ipairs(self.LoadingOrder) do
-			if data[index] ~= nil then
-				applyEntry(index, data[index])
-				applied[index] = true
+		for _, orderItem in ipairs(self.LoadingOrder) do
+			if data[orderItem] ~= nil and not applied[orderItem] then
+				applyEntry(orderItem, data[orderItem])
+				applied[orderItem] = true
+			else
+				for index, values in pairs(data) do
+					if not applied[index] then
+						local obj = (Library.Options or {})[index] or (Library.Toggles or {})[index]
+						if obj and obj.Type == orderItem then
+							applyEntry(index, values)
+							applied[index] = true
+						end
+					end
+				end
 			end
 		end
 		for index, values in pairs(data) do
@@ -483,9 +496,44 @@ function SaveManager:BuildConfigSection(tab, iconName)
 		"SaveManager_ConfigList",
 	})
 
-	self:LoadAutoloadConfig()
-
 	self.AutoloadConfigLabel = groupbox:AddLabel("Current autoload config: " .. tostring(self:GetAutoloadConfig()))
+end
+
+function SaveManager:BuildFolderTree()
+	ensureFolder(SettingsFolder)
+	ensureFolder(ConfigFolder)
+end
+
+function SaveManager:CheckFolderTree()
+	if not isfolder(SettingsFolder) or not isfolder(ConfigFolder) then
+		self:BuildFolderTree()
+	end
+end
+
+function SaveManager:CheckSubFolder(create)
+	if not SubFolder or SubFolder == "" then return true end
+	local path = SettingsFolder .. "/" .. SubFolder
+	if not isfolder(path) then
+		if create then ensureFolder(path) else return false end
+	end
+	return true
+end
+
+function SaveManager:GetPaths()
+	return { SettingsFolder, ConfigFolder }
+end
+
+function SaveManager:SaveJSON(name)
+	local data = self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))
+	if not data then return nil end
+	return HttpService:JSONEncode(data)
+end
+
+function SaveManager:LoadJSON(name, jsonStr)
+	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
+	if not ok or type(data) ~= "table" then return false, "invalid json" end
+	self:Save(name or "Imported", data)
+	return self:Load(name or "Imported")
 end
 
 function SaveManager:Add(name, data)
@@ -501,8 +549,9 @@ function SaveManager:Add(name, data)
 	local url = CommunityRepo .. "configs/" .. tostring(name) .. ".txt"
 	local ok, source = pcall(game.HttpGet, game, url)
 	if ok and source and source ~= "" then
+		ensureFolder(ConfigFolder)
 		local path = ConfigFolder .. "/" .. fileName(name)
-		writefile(path, source)
+		pcall(writefile, path, source)
 		return self:Load(name)
 	end
 	return false, "Config not found"
@@ -526,6 +575,7 @@ _G.community.loadConfig = function(name)
 			warn("community.loadConfig: failed to download '" .. name .. "'")
 			return
 		end
+		ensureFolder(ConfigFolder)
 		local path = ConfigFolder .. "/" .. tostring(name):gsub("[^%w%s_%-]", "_") .. ".txt"
 		local writeOk = pcall(writefile, path, source)
 		if not writeOk then
