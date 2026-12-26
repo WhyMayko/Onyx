@@ -13,33 +13,31 @@ local function BuildShowcase(customLib)
     assert(Lib, "Onyx library instance could not be loaded!")
 
     local lp = game and game:GetService("Players").LocalPlayer
-    local role = (type(UI) == "table" and UI.GetValue and UI.GetValue("breeze_role")) or "User"
-    if role == "" then role = "User" end
 
     local Window = Lib:CreateWindow({
         Title = "GalaxHub",
-        Folder = "GalaxHub/OnyxShowcase",
+        Folder = "OnyxShowcase",
         Size = Vector2.new(660, 480),
         Theme = "Dark",
         ShowKeybindMenu = true,
         Profile = {
             Enabled = true,
-            Tag = { Text = role, Icon = "shield", Color = Color3.fromRGB(125, 85, 255) },
+            Tag = { Text = "Onyx", Icon = "shield", Color = Color3.fromRGB(125, 85, 255) },
             ShowDate = true,
             ShowTime = true,
             ShowUptime = true,
             ShowFPS = true,
             Fields = {
-                { Label = "Build", Value = "Onyx" },
+                { Label = "Version", Value = Lib.Version or "1.0" },
             },
         },
     })
 
-    Lib:SetWatermark("GalaxHub | " .. (lp and lp.Name or "Player"))
+    Lib:SetWatermark("Onyx | " .. (lp and lp.Name or "Player"))
     Lib:SetWatermarkVisibility(true)
 
     Window:EditOpenButton({
-        Title = "Open GalaxHub",
+        Title = "Open Onyx",
         Draggable = true,
     })
 
