@@ -1961,7 +1961,7 @@ function Onyx:CreateWindow(options)
         _profileAvatarData = nil,
         _startTime = os.clock(),
         _cornerRadius = tonumber(options.CornerRadius) or Onyx.CornerRadius or 4,
-        Snapping = options.Snapping == true,
+        Snapping = options.Snapping ~= false,
         SnapDistance = tonumber(options.SnapDistance) or 16,
         SnapMargin = tonumber(options.SnapMargin) or 8,
         SnapAvoidCoreGui = options.SnapAvoidCoreGui == true,
@@ -1969,7 +1969,7 @@ function Onyx:CreateWindow(options)
         IconUrl = imageUrl(options.IconUrl or options.Icon or options.LogoUrl),
         IconData = options.IconData,
         IconReady = options.IconData ~= nil,
-        IconSize = options.IconSize or 30,
+        IconSize = options.IconSize or 20,
         ImagesEnabled = options.EnableImages ~= false,
         TransparencyTextureData = Onyx.ImageCache[Onyx.TransparencyTextureUrl],
         SaturationTextureData = Onyx.ImageCache[Onyx.SaturationTextureUrl],
@@ -5713,13 +5713,13 @@ function Onyx:CreateWindow(options)
 
         if prof.Popover ~= false and self._profilePopoverOpen then
             local rows = {}
-            if prof.ShowDate ~= false and os.date then rows[#rows + 1] = { "Date", os.date("%d/%m/%Y") } end
-            if prof.ShowTime ~= false and os.date then rows[#rows + 1] = { "Time", os.date("%H:%M:%S") } end
+            if prof.ShowDate == true and os.date then rows[#rows + 1] = { "Date", os.date("%d/%m/%Y") } end
+            if prof.ShowTime == true and os.date then rows[#rows + 1] = { "Time", os.date("%H:%M:%S") } end
             if prof.ShowUptime ~= false then
                 local up = math.max(0, math.floor(os.clock() - (self._startTime or os.clock())))
                 rows[#rows + 1] = { "Uptime", string.format("%02d:%02d:%02d", math.floor(up / 3600), math.floor((up % 3600) / 60), up % 60) }
             end
-            if prof.ShowFPS ~= false then
+            if prof.ShowFPS == true then
                 local fps = math.max(1, math.floor(1 / math.max(0.001, self._dt or 0.016) + 0.5))
                 rows[#rows + 1] = { "FPS", tostring(fps) }
             end

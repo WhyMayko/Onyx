@@ -10,7 +10,6 @@ local EssentialsManager = {
 		NotificationSide = "Right",
 		DPIScale = "100%",
 		MenuKeybind = 0x70,
-		CornerRadius = 4,
 	},
 }
 
@@ -144,23 +143,6 @@ function EssentialsManager:BuildSection(tab)
 		end,
 	})
 
-	MenuGroup:AddSlider("UICornerSlider", {
-		Text = "Corner Radius",
-		Min = 0,
-		Max = 20,
-		Default = tonumber(s.CornerRadius) or 4,
-		Rounding = 0,
-		HideMax = true,
-		Callback = function(Value)
-			s.CornerRadius = Value
-			if Library.ActiveWindow then
-				Library.ActiveWindow:SetCornerRadius(Value)
-			end
-			Library.CornerRadius = Value
-			self:AutoSave()
-		end,
-	})
-
 	MenuGroup:AddDivider()
 
 	MenuGroup:AddLabel("Menu bind")
@@ -190,7 +172,6 @@ function EssentialsManager:BuildSection(tab)
 		Library.ActiveWindow:SetInputBlocking(s.InputBlock ~= false)
 		if s.NotificationSide then Library:SetNotifySide(s.NotificationSide) end
 		if s.MenuKeybind then Library.ActiveWindow.MenuKey = s.MenuKeybind end
-		if s.CornerRadius then Library.ActiveWindow:SetCornerRadius(s.CornerRadius) end
 		if s.DPIScale then
 			local pct = tonumber(tostring(s.DPIScale):match("%d+")) or 100
 			Library.ActiveWindow:SetDPIScale(pct)
