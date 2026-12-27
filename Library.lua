@@ -2233,7 +2233,9 @@ function Onyx:CreateWindow(options)
         if not y or not h then
             return true
         end
-        return y >= self._clipTop and y + h <= self._clipBottom
+        local minY = self._maskTop or self._clipTop
+        local maxY = self._maskBottom or self._clipBottom
+        return y + h > self._clipTop and y < self._clipBottom and y >= minY and y + h <= maxY
     end
     function Window:_clipAllowsLine(y1, y2)
         if not self._clipTop or not self._clipBottom then
@@ -2241,7 +2243,9 @@ function Onyx:CreateWindow(options)
         end
         local top = math.min(y1 or 0, y2 or 0)
         local bottom = math.max(y1 or 0, y2 or 0)
-        return top >= self._clipTop and bottom <= self._clipBottom
+        local minY = self._maskTop or self._clipTop
+        local maxY = self._maskBottom or self._clipBottom
+        return bottom > self._clipTop and top < self._clipBottom and top >= minY and bottom <= maxY
     end
     function Window:_zIndex(z, default)
         local base = z or default or 1
@@ -2524,6 +2528,9 @@ function Onyx:CreateWindow(options)
         if not self:_clipAllowsBox(y, h) then
             return false
         end
+        if self._clipTop and self._clipBottom and (mouse.Y < self._clipTop or mouse.Y > self._clipBottom) then
+            return false
+        end
         return self:_canInteract(owner) and self:_over(x, y, w, h)
     end
     function Window:_tooltip(widget, x, y, w, h, owner)
@@ -2562,6 +2569,9 @@ function Onyx:CreateWindow(options)
     end
     function Window:_focusClick(x, y, w, h, owner)
         if not self:_clipAllowsBox(y, h) then
+            return false
+        end
+        if self._clipTop and self._clipBottom and (mouse.Y < self._clipTop or mouse.Y > self._clipBottom) then
             return false
         end
         local scale = self:GetScale()
@@ -4635,14 +4645,17 @@ function Onyx:CreateWindow(options)
         renderColumnScroll("Right", x + pad + columnW + columnGap + columnW - scrollTrackW)
         local clipTop = clipTopOverride or y
         local clipBottom = clipBottomOverride or (y + h)
+        local maskTop = self._maskTop or clipTop
+        local maskBottom = self._maskBottom or clipBottom
         for _, layout in ipairs(layouts) do
             local section = layout.section
             local sx = layout.x
             local sy = layout.y - (animScroll[layout.side] or 0)
             local sh = layout.h
-            local sectionTop = math.max(sy, clipTop)
-            local sectionBottom = math.min(sy + sh, clipBottom)
-            local sectionVisibleH = sectionBottom - sectionTop
+            local inView = sy + sh > clipTop and sy < clipBottom
+            local sectionTop = math.max(sy, maskTop)
+            local sectionBottom = math.min(sy + sh, maskBottom)
+            local sectionVisibleH = inView and (sectionBottom - sectionTop) or 0
             if sectionVisibleH > 0 then
                 layout.renderX = sx
                 layout.renderY = sy
@@ -4663,11 +4676,13 @@ function Onyx:CreateWindow(options)
                 local sy = layout.renderY
                 local sectionTop = layout.renderTop
                 local sectionBottom = layout.renderBottom
-                if section.Name and section.Name:sub(1, 2) ~= "__" and sy >= clipTop and sy + math.floor(34 * scale) <= clipBottom then
-                    local secHeaderH = math.floor(34 * scale)
+                local secHeaderH = math.floor(34 * scale)
+                if section.Name and section.Name:sub(1, 2) ~= "__" and sy + secHeaderH > clipTop and sy < clipBottom then
+                    local prevClipTop, prevClipBottom = self._clipTop, self._clipBottom
+                    self._clipTop, self._clipBottom = clipTop, clipBottom
                     section._lastRenderPos = { X = sx, Y = sy }
                     section._lastRenderW = layout.w
-                    if section.PopOutEnabled ~= false and not self.PopOutDrag and not self.PopOutMove and self.Mouse1Clicked and self:_canInteract(section) and self:_over(sx, sy, layout.w, secHeaderH) then
+                    if section.PopOutEnabled ~= false and not self.PopOutDrag and not self.PopOutMove and self.Mouse1Clicked and self:_canInteract(section) and mouse.Y >= clipTop and mouse.Y <= clipBottom and self:_over(sx, sy, layout.w, secHeaderH) then
                         self.PopOutDrag = { section = section, startX = mouse.X, startY = mouse.Y, offX = mouse.X - sx, offY = mouse.Y - sy }
                     end
                     self:_line(sx, sy + secHeaderH, sx + layout.w, sy + secHeaderH, Theme.Outline, 1, z + 3)
@@ -4706,6 +4721,7 @@ function Onyx:CreateWindow(options)
                         true,
                         z + 4
                     )
+                    self._clipTop, self._clipBottom = prevClipTop, prevClipBottom
                 end
                 local isHiddenHeader = not section.Name or section.Name:sub(1, 2) == "__"
                 local isTabboxOnly = isHiddenHeader and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
@@ -5995,11 +6011,15 @@ function Onyx:CreateWindow(options)
             end
         end
         local chromeZ = 88
+        local topFillH = math.max(windowCorner, math.floor(topH / 2))
+        local botFillH = math.max(windowCorner, math.floor(bottomH / 2))
         self:_square(x, y, w, topH, Theme.Topbar, true, 1, windowCorner, chromeZ)
+        self:_square(x, y + topH - topFillH, w, topFillH, Theme.Topbar, true, 1, 0, chromeZ)
         self:_square(x, y + topH, sidebarW, h - topH - bottomH, Theme.Sidebar, true, 1, 0, chromeZ)
         self:_line(x, y + topH, x + w, y + topH, Theme.Outline, 1, chromeZ + 3)
         self:_line(x + sidebarW, y, x + sidebarW, y + h - bottomH - 1, Theme.Outline, 1, chromeZ + 1)
         self:_square(x, y + h - bottomH, w, bottomH, Theme.Bottombar, true, 1, windowCorner, chromeZ + 1)
+        self:_square(x, y + h - bottomH, w, botFillH, Theme.Bottombar, true, 1, 0, chromeZ + 1)
         self:_line(x, y + h - bottomH, x + w, y + h - bottomH, Theme.BottombarBorder, 1, chromeZ + 2)
         local footerTextSize = 14
         local scaledFooterTextSize = math.floor(footerTextSize * scale + 0.5)
@@ -6017,14 +6037,12 @@ function Onyx:CreateWindow(options)
             chromeZ + 4
         )
         if self.Resizable then
-            self:_drawIcon(
-                "move-diagonal-2",
-                x + w - math.floor(10 * scale),
-                y + h - bottomH / 2,
-                math.floor(14 * scale),
-                self.ResizeOffset ~= nil,
-                chromeZ + 5
-            )
+            local gripHover = self.ResizeOffset ~= nil or self:_over(x + w - math.floor(18 * scale), y + h - bottomH, math.floor(18 * scale), bottomH)
+            local gripCol = gripHover and Theme.Accent or Theme.Muted
+            local rx = x + w - math.floor(4 * scale)
+            local ry = y + h - math.floor(4 * scale)
+            self:_line(rx - math.floor(9 * scale), ry, rx, ry - math.floor(9 * scale), gripCol, 1, chromeZ + 5)
+            self:_line(rx - math.floor(5 * scale), ry, rx, ry - math.floor(5 * scale), gripCol, 1, chromeZ + 5)
         end
         local chromeTitleSize = 20
         local scaledChromeTitleSize = math.floor(chromeTitleSize * scale + 0.5)
@@ -6203,7 +6221,11 @@ function Onyx:CreateWindow(options)
         end
         self:_renderProfileCard(x, y, h, sidebarW, bottomH, scale, chromeZ)
         if self.ActiveTab then
+            self._maskTop = y
+            self._maskBottom = y + h
             self:_renderSections(self.ActiveTab, x + sidebarW, y + topH, w - sidebarW, h - topH - bottomH, 10, y + topH, y + h - bottomH)
+            self._maskTop = nil
+            self._maskBottom = nil
         end
         self:_square(x, y, w, h, Theme.SoftOutline, false, 1, windowCorner, chromeZ + 7)
         self._renderingMainWindow = false
