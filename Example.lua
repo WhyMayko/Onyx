@@ -15,18 +15,9 @@ local function BuildShowcase(customLib)
     local Window = Lib:CreateWindow({
         Title = "Onyx",
         Footer = "Onyx Showcase",
-        NotifySide = "Right",
-        ShowSearch = true,
-        Snapping = true,
-        SnapDistance = 16,
-        SnapMargin = 8,
         Profile = {
             Enabled = true,
             Tag = { Text = "Onyx", Color = Color3.fromRGB(125, 85, 255) },
-            ShowDate = true,
-            ShowTime = true,
-            ShowUptime = true,
-            ShowFPS = false,
             Fields = {
                 { Label = "Version", Value = Lib.Version or "1.0.0" },
             },
@@ -160,7 +151,7 @@ local function BuildShowcase(customLib)
     local hour = os.date("*t").hour
     local greeting = (hour >= 5 and hour < 12) and "Good morning" or (hour < 18 and "Good afternoon" or "Good evening")
     local lp = game:GetService("Players").LocalPlayer
-    Lib:Notify(greeting .. ", " .. lp.Name .. "!", "Welcome to Galax Hub", 5)
+    Lib:Notify(greeting .. ", " .. lp.Name .. "!", "Welcome to Onyx", 5)
 
     return Window
 end
