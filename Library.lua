@@ -18,10 +18,14 @@ Onyx.SaturationTextureUrl =
     "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/SaturationMap.png"
 Onyx.LucideIconUrl =
     "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/icons/lucide/"
+Onyx.LucideDarkIconUrl =
+    "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/icons/lucide-dark/"
 Onyx.GalaxLogoUrl =
     "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/logo.png"
 Onyx.GalaxIconUrl =
-    "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/icon.png"
+    "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/star.png"
+Onyx.GalaxIconDarkUrl =
+    "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/star-dark.png"
 
 Onyx.Options = {}
 Onyx.Toggles = {}
@@ -740,6 +744,12 @@ local IconData = {
     settings = IconAssets["assets/icons/settings.png"],
     user = IconAssets["assets/icons/user.png"],
 }
+
+local IconDataDark = {}
+local function isLightTheme()
+    local bg = Theme and Theme.Background
+    return bg ~= nil and (bg.R + bg.G + bg.B) > 1.5
+end
 
 Onyx.TextManager = TextManager
 Onyx.DialogManager = DialogManager
@@ -1539,12 +1549,13 @@ local function applyChromeOffsets(base, skip)
 end
 
 local function applyTextOffsets(base, skip)
+    local sign = ((base.R + base.G + base.B) < 1.5) and -1 or 1
     for field, offset in pairs(TextOffsets) do
         if not (skip and skip[field]) then
             Theme[field] = Color3.new(
-                clamp(base.R + offset.R, 0, 1),
-                clamp(base.G + offset.G, 0, 1),
-                clamp(base.B + offset.B, 0, 1)
+                clamp(base.R + offset.R * sign, 0, 1),
+                clamp(base.G + offset.G * sign, 0, 1),
+                clamp(base.B + offset.B * sign, 0, 1)
             )
         end
     end
@@ -1953,6 +1964,7 @@ function Onyx:CreateWindow(options)
         SnapDistance = tonumber(options.SnapDistance) or 16,
         SnapMargin = tonumber(options.SnapMargin) or 8,
         SnapAvoidCoreGui = options.SnapAvoidCoreGui == true,
+        IconName = (type(options.Icon) == "string" and options.Icon:match("^[%w%-]+$")) and options.Icon:lower() or nil,
         IconUrl = imageUrl(options.IconUrl or options.Icon or options.LogoUrl),
         IconData = options.IconData,
         IconReady = options.IconData ~= nil,
@@ -2692,37 +2704,44 @@ function Onyx:CreateWindow(options)
         name = tostring(name or ""):lower()
         size = size or 14
         name = IconAliases[name] or name
-        local data = IconData[name]
-        if not data then
+        local dark = isLightTheme()
+        local store = dark and IconDataDark or IconData
+        local data = store[name]
+        if not data and not dark then
             data = _G.Onyx and _G.Onyx.Assets and (_G.Onyx.Assets[name] or _G.Onyx.Assets["assets/icons/lucide/" .. name .. ".png"])
             if data then
-                IconData[name] = data
+                store[name] = data
             end
         end
         if not data and name:match("^[%w%-]+$") then
-            local url = Onyx.LucideIconUrl .. name .. ".png"
+            local baseUrl = dark and Onyx.LucideDarkIconUrl or Onyx.LucideIconUrl
+            local url = baseUrl .. name .. ".png"
+            local reqKey = (dark and "d:" or "l:") .. name
             local cached = Onyx.ImageCache[url]
             if cached then
-                IconData[name] = cached
+                store[name] = cached
                 data = cached
             else
-                local state = self._iconRequests[name]
+                local state = self._iconRequests[reqKey]
                 local nowT = os.clock()
                 local canRequest = (state == nil) or (type(state) == "table" and not state.pending and state.tries < 3 and nowT >= state.retryAt)
                 if canRequest then
                     local tries = (type(state) == "table" and state.tries or 0) + 1
-                    self._iconRequests[name] = { pending = true, tries = tries, retryAt = 0 }
+                    self._iconRequests[reqKey] = { pending = true, tries = tries, retryAt = 0 }
                     RequestImage(url, function(downloaded)
-                        IconData[name] = downloaded
-                        self._iconRequests[name] = nil
+                        store[name] = downloaded
+                        self._iconRequests[reqKey] = nil
                     end, function()
-                        self._iconRequests[name] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
+                        self._iconRequests[reqKey] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
                     end)
                 end
             end
         end
+        if not data and dark then
+            data = IconData[name]
+        end
         if not data then return false end
-        local opacity = opacityOverride or (active == true and 0.95 or 0.55)
+        local opacity = opacityOverride or (active == true and 0.95 or (dark and 0.72 or 0.55))
         return self:_image(data, math.floor(x - size / 2), math.floor(y - size / 2), size, size, 0, z, opacity) ~= nil
     end
     function Window:_hotInteraction()
@@ -6048,7 +6067,10 @@ function Onyx:CreateWindow(options)
         local scaledChromeTitleSize = math.floor(chromeTitleSize * scale + 0.5)
         local iconMax = math.floor(30 * scale)
         local iconW, iconH = 0, 0
-        if self.IconReady and self.IconData then
+        if self.IconName then
+            local target = math.min(math.floor((self.IconSize or 20) * scale), iconMax)
+            iconW, iconH = target, target
+        elseif self.IconReady and self.IconData then
             local nativeW, nativeH = self.IconNativeW, self.IconNativeH
             local target = math.min(math.floor((self.IconSize or 30) * scale), iconMax)
             if nativeW and nativeH and nativeW > 0 and nativeH > 0 then
@@ -6073,7 +6095,18 @@ function Onyx:CreateWindow(options)
         end
         local totalW = iconW + gap + chromeTitleW
         local startX = x + math.floor((sidebarW - totalW) / 2)
-        if iconW > 0 and self.IconData and self.IconData ~= "" then
+        if self.IconName and iconW > 0 then
+            self:_drawIcon(
+                self.IconName,
+                startX + math.floor(iconW / 2),
+                y + math.floor(topH / 2),
+                iconW,
+                true,
+                chromeZ + 4,
+                1
+            )
+            startX = startX + iconW + gap
+        elseif iconW > 0 and self.IconData and self.IconData ~= "" then
             self:_image(
                 self.IconData,
                 startX,
