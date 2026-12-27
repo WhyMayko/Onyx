@@ -5,6 +5,7 @@ local EssentialsManager = {
 	Folder = "Onyx/Settings",
 	Settings = {
 		KeybindMenuOpen = false,
+		StartMinimized = false,
 		InputBlock = true,
 		NotificationSide = "Right",
 		DPIScale = "100%",
@@ -93,6 +94,18 @@ function EssentialsManager:BuildSection(tab)
 			self:AutoSave()
 		end,
 	})
+
+	MenuGroup:AddToggle("StartMinimized", {
+		Default = s.StartMinimized == true,
+		Text = "Start Minimized",
+		Callback = function(Value)
+			s.StartMinimized = Value == true
+			self:AutoSave()
+		end,
+	})
+	if s.StartMinimized == true and Library.ActiveWindow then
+		Library.ActiveWindow:SetVisible(false)
+	end
 
 	MenuGroup:AddToggle("InputBlock", {
 		Default = s.InputBlock ~= false,
