@@ -26,7 +26,7 @@ local function BuildShowcase(customLib)
             ShowDate = true,
             ShowTime = true,
             ShowUptime = true,
-            ShowFPS = true,
+            ShowFPS = false,
             Fields = {
                 { Label = "Version", Value = Lib.Version or "1.0.0" },
             },

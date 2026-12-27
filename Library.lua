@@ -5680,12 +5680,14 @@ function Onyx:CreateWindow(options)
         local avSize = math.floor(26 * scale)
         local avX = self.Compact and (cardX + math.floor((cardW - avSize) * 0.5)) or (cardX + math.floor(7 * scale))
         local avY = cardY + math.floor((cardH - avSize) * 0.5)
-        self:_square(avX, avY, avSize, avSize, Theme.Surface2, true, 1, math.floor(avSize * 0.5), chromeZ + 4)
+        local avRadius = math.floor(avSize * 0.5)
+        self:_square(avX, avY, avSize, avSize, Theme.Background, true, 1, avRadius, chromeZ + 4)
         if prof.Avatar ~= false and self._profileAvatarData and self._profileAvatarData ~= "" then
-            self:_image(self._profileAvatarData, avX, avY, avSize, avSize, math.floor(avSize * 0.5), chromeZ + 5, 1)
+            self:_image(self._profileAvatarData, avX, avY, avSize, avSize, avRadius, chromeZ + 5, 1)
         elseif displayName ~= "" then
             self:_text(string.sub(displayName, 1, 1):upper(), avX + math.floor(avSize * 0.35), avY + math.floor(6 * scale), Theme.Text, 13, Drawing.Fonts.System, false, false, chromeZ + 5)
         end
+        self:_square(avX, avY, avSize, avSize, hovered and Theme.Outline2 or Theme.Outline, false, 1, avRadius, chromeZ + 6)
 
         if not self.Compact then
             local tx = avX + avSize + math.floor(8 * scale)
@@ -5979,8 +5981,9 @@ function Onyx:CreateWindow(options)
         end
         end
 
+        local maxWindowCorner = math.max(0, math.floor(bottomH / 2))
         local windowCorner =
-            math.min(20, math.max(0, math.floor(self._cornerRadius or Onyx.CornerRadius or 0)))
+            math.min(maxWindowCorner, math.max(0, math.floor(self._cornerRadius or Onyx.CornerRadius or 0)))
         self:_drawDropShadow(x, y, w, h, windowCorner, 1)
         self:_square(x - 1, y - 1, w + 2, h + 2, Theme.SoftOutline, true, 1, windowCorner, 1)
         self:_square(x, y, w, h, Theme.Background, true, 1, windowCorner, 2)
@@ -6030,15 +6033,17 @@ function Onyx:CreateWindow(options)
             end
         end
         local chromeZ = 88
-        local topFillH = math.max(windowCorner, math.floor(topH / 2))
-        local botFillH = math.max(windowCorner, math.floor(bottomH / 2))
         self:_square(x, y, w, topH, Theme.Topbar, true, 1, windowCorner, chromeZ)
-        self:_square(x, y + topH - topFillH, w, topFillH, Theme.Topbar, true, 1, 0, chromeZ)
+        if windowCorner > 0 then
+            self:_square(x, y + topH - windowCorner, w, windowCorner, Theme.Topbar, true, 1, 0, chromeZ)
+        end
         self:_square(x, y + topH, sidebarW, h - topH - bottomH, Theme.Sidebar, true, 1, 0, chromeZ)
         self:_line(x, y + topH, x + w, y + topH, Theme.Outline, 1, chromeZ + 3)
         self:_line(x + sidebarW, y, x + sidebarW, y + h - bottomH - 1, Theme.Outline, 1, chromeZ + 1)
         self:_square(x, y + h - bottomH, w, bottomH, Theme.Bottombar, true, 1, windowCorner, chromeZ + 1)
-        self:_square(x, y + h - bottomH, w, botFillH, Theme.Bottombar, true, 1, 0, chromeZ + 1)
+        if windowCorner > 0 then
+            self:_square(x, y + h - bottomH, w, windowCorner, Theme.Bottombar, true, 1, 0, chromeZ + 1)
+        end
         self:_line(x, y + h - bottomH, x + w, y + h - bottomH, Theme.BottombarBorder, 1, chromeZ + 2)
         local footerTextSize = 14
         local scaledFooterTextSize = math.floor(footerTextSize * scale + 0.5)
@@ -6056,12 +6061,14 @@ function Onyx:CreateWindow(options)
             chromeZ + 4
         )
         if self.Resizable then
-            local gripHover = self.ResizeOffset ~= nil or self:_over(x + w - math.floor(18 * scale), y + h - bottomH, math.floor(18 * scale), bottomH)
-            local gripCol = gripHover and Theme.Accent or Theme.Muted
-            local rx = x + w - math.floor(4 * scale)
-            local ry = y + h - math.floor(4 * scale)
-            self:_line(rx - math.floor(9 * scale), ry, rx, ry - math.floor(9 * scale), gripCol, 1, chromeZ + 5)
-            self:_line(rx - math.floor(5 * scale), ry, rx, ry - math.floor(5 * scale), gripCol, 1, chromeZ + 5)
+            self:_drawIcon(
+                "move-diagonal-2",
+                x + w - math.floor(11 * scale),
+                y + h - math.floor(bottomH / 2),
+                math.floor(12 * scale),
+                self.ResizeOffset ~= nil,
+                chromeZ + 5
+            )
         end
         local chromeTitleSize = 20
         local scaledChromeTitleSize = math.floor(chromeTitleSize * scale + 0.5)
