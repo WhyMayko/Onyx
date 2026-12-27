@@ -157,6 +157,11 @@ local function BuildShowcase(customLib)
 
     Lib:SetupSettingsTab(Window)
 
+    local hour = os.date("*t").hour
+    local greeting = (hour >= 5 and hour < 12) and "Good morning" or (hour < 18 and "Good afternoon" or "Good evening")
+    local lp = game:GetService("Players").LocalPlayer
+    Lib:Notify(greeting .. ", " .. lp.Name .. "!", "Welcome to Galax Hub", 5)
+
     return Window
 end
 
