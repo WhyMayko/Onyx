@@ -1095,6 +1095,12 @@ local function makeHandle(widget)
     end
     function handle:SetDisabled(disabled)
         widget.disabled = disabled == true
+        return handle
+    end
+    function handle:Lock(tier)
+        widget.disabled = true
+        widget.disabledTooltip = tier and ("Requires " .. tostring(tier)) or "Locked"
+        return handle
     end
     function handle:SetTooltip(tooltip)
         widget.tooltip = tooltip and tostring(tooltip) or nil
@@ -1681,6 +1687,10 @@ local function keyCodeFromName(key)
         end
     end
     return nil
+end
+
+function Onyx:KeyCode(key)
+    return keyCodeFromName(key)
 end
 
 local function isImageData(data)
