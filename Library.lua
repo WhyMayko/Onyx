@@ -1785,11 +1785,22 @@ local function wrapTextLines(text, maxWidth, size, maxLines, font)
                 else
                     if current ~= "" then
                         push(current)
-                        current = word
                     end
-                    if estimateTextWidth(current, size, font) > maxWidth then
-                        push(fitTextToWidth(current, maxWidth, size, font))
-                        current = ""
+                    current = word
+                    while current ~= "" and #lines < maxLines and estimateTextWidth(current, size, font) > maxWidth do
+                        local split, pos = 0, 1
+                        while pos <= #current do
+                            local nextPos = pos + 1
+                            while nextPos <= #current do
+                                local byte = string.byte(current, nextPos)
+                                if byte < 128 or byte > 191 then break end
+                                nextPos = nextPos + 1
+                            end
+                            if split > 0 and estimateTextWidth(current:sub(1, nextPos - 1), size, font) > maxWidth then break end
+                            split, pos = nextPos - 1, nextPos
+                        end
+                        push(current:sub(1, split))
+                        current = current:sub(split + 1)
                     end
                 end
                 if #lines >= maxLines then
@@ -3627,7 +3638,7 @@ function Onyx:CreateWindow(options)
             if widget.doesWrap ~= false then
                 local labelWidth = widget._calcWidth or math.floor(200 * scale)
                 local addonCount, addonAreaW = self:_labelAddonMetrics(widget, scale)
-                local availWidth = addonCount > 0 and math.max(math.floor(50 * scale), labelWidth - addonAreaW - math.floor(6 * scale)) or labelWidth
+                local availWidth = addonCount > 0 and math.max(1, labelWidth - addonAreaW - math.floor(6 * scale)) or math.max(1, labelWidth)
                 local lines = wrapTextLines(widget.text or "", availWidth, textSize, 8, Theme.Font)
                 base = math.max(18, #lines * textSize + 4)
             else
@@ -4495,7 +4506,7 @@ function Onyx:CreateWindow(options)
             local _, _, addonY, scaledLabelTextSize, baseTextY = self:_rowMetrics(y, scale, textSize)
             local lineCount
             if widget.doesWrap ~= false then
-                local lines = wrapTextLines(widget.text or "", math.max(math.floor(50 * scale), labelMaxW), textSize, 8, Theme.Font)
+                local lines = wrapTextLines(widget.text or "", math.max(1, labelMaxW), textSize, 8, Theme.Font)
                 lineCount = #lines
                 for i, line in ipairs(lines) do
                     self:_text(
