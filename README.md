@@ -58,6 +58,8 @@ Groupbox:AddColorPickerPair(
 
 Original Obsidian renders through Roblox `ScreenGui` / `Instance.new` / `TweenService`. Onyx renders purely through Matcha's `Drawing` API:
 
+See [OBSIDIAN-COMPARISON.md](OBSIDIAN-COMPARISON.md) for the working compatibility audit and outstanding verification.
+
 - **Swatch size (`18x18px` vs `21x21px`):** Onyx uses `18x18px` swatches so standalone, label-attached, and toggle-attached rows stay flush inside `18px` rows without overlapping the `8px` section gap or clipping at 125%/150%/200% DPI scaling.
 - **Color picker popup:** The SV map reserves `200px` and the hue/alpha bars reserve `16px` externally, with a `2px` inner frame padding for border contrast. Clicking the HEX or RGB fields copies the value to clipboard (inline text editing inside the popup and popup resizing are not implemented to keep Drawing pool usage low).
 - **Standalone `Section:AddColorPicker` / `AddColorPickerPair`:** Onyx extensions in addition to Obsidian's `Label:AddColorPicker` / `Toggle:AddColorPicker`. Row text resolves `Text` -> `Label` -> `Title` -> `id`.
