@@ -1129,10 +1129,16 @@ local function makeHandle(widget)
     end
     function handle:SetDisabled(disabled)
         widget.disabled = disabled == true
+        if widget.disabled then
+            local win = widget._window or Onyx.ActiveWindow
+            if win and win._closeClippedWidget then
+                win:_closeClippedWidget(widget)
+            end
+        end
         return handle
     end
     function handle:Lock(tier)
-        widget.disabled = true
+        self:SetDisabled(true)
         widget.disabledTooltip = tier and ("Requires " .. tostring(tier)) or "Locked"
         return handle
     end
