@@ -1,6 +1,6 @@
 # Obsidian comparison
 
-This is a working audit, not a claim of complete compatibility. The upstream reference is [deividcomsono/Obsidian at `94394938c3130a10dd5932dcf0e261224efc6cd6`](https://github.com/deividcomsono/Obsidian/tree/94394938c3130a10dd5932dcf0e261224efc6cd6). The Onyx observations below were reviewed against `a20d7d9` and should be rechecked when either implementation changes.
+This is a working audit, not a claim of complete compatibility. The upstream reference is [deividcomsono/Obsidian at `94394938c3130a10dd5932dcf0e261224efc6cd6`](https://github.com/deividcomsono/Obsidian/tree/94394938c3130a10dd5932dcf0e261224efc6cd6). The Onyx audit started at `a20d7d9` and includes subsequent changes; recheck observations when either implementation changes.
 
 ## Rendering and controls
 
@@ -14,6 +14,7 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 | Slider precision | Original rounding contract | Also supports Onyx `Round = false` and `Precision` options | Initial value, changes and bounds have regression coverage; Matcha input tests passed before the latest dropdown changes. |
 | Dropdown values | Rejects invalid single values and removes obsolete values on `SetValues` | Validates defaults, selection and option updates | Constructor, refresh, selection and reset checks passed in Matcha; automatic player/team refresh still needs live lifecycle coverage. |
 | Dependent controls | Hidden when their source is disabled or does not match | Same intended behavior | Disabled-source behavior was tested in Matcha before the latest dropdown changes. |
+| SaveManager JSON | Uses an `objects` array with typed entries | Uses a map of option IDs to values | Formats are not interchangeable. Onyx explicitly rejects upstream-format imports instead of reporting a false success; format migration remains outstanding. |
 
 ## Search differences requiring further review
 

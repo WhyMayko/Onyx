@@ -170,20 +170,10 @@ local _configurableTypes = {
 	Input = true,
 }
 
-function SaveManager:Save(name, overrideData)
+local function collectData(self)
 	local Library = self.Library
-
-	if not Library and type(overrideData) ~= "table" then
-		return false, "library not set"
-	end
-
-	if not name or name == "" then
-		return false, "no name"
-	end
-
-	local data = type(overrideData) == "table" and overrideData or {}
-
-	if type(overrideData) ~= "table" then
+	local data = {}
+	if Library then
 		for index, option in pairs(Library.Options or {}) do
 			if self:IsAllowedIndex(index) and option.Get and _configurableTypes[option.Type] then
 				if option.Type == "KeyPicker" or option.Type == "Keybind" then
@@ -203,21 +193,11 @@ function SaveManager:Save(name, overrideData)
 			end
 		end
 	end
-
-	self._data[name] = data
-	local ok, err = writeTable(ConfigFolder .. "/" .. fileName(name), data)
-	if not ok then
-		self._data[name] = nil
-		return false, err
-	end
-
-	return true
+	return data
 end
 
-function SaveManager:Load(name)
-	local Library = self.Library
-
-	if not Library then
+function SaveManager:Save(name, overrideData)
+	if not self.Library and type(overrideData) ~= "table" then
 		return false, "library not set"
 	end
 
@@ -225,11 +205,32 @@ function SaveManager:Load(name)
 		return false, "no name"
 	end
 
-	local data = readTable(ConfigFolder .. "/" .. fileName(name)) or self._data[name]
-	if not data then
-		return false, "not found"
+	local data = type(overrideData) == "table" and overrideData or collectData(self)
+
+	local ok, err = writeTable(ConfigFolder .. "/" .. fileName(name), data)
+	if not ok then
+		return false, err
 	end
 	self._data[name] = data
+
+	return true
+end
+
+local function validateData(data)
+	if type(data.objects) == "table" and (type(data.timestamp) == "string" or type(data.name) == "string") then
+		return false, "Obsidian config format is not supported!"
+	end
+	for index, values in pairs(data) do
+		if type(values) ~= "table" then return false, "invalid config entry: " .. tostring(index) end
+	end
+	return true
+end
+
+local function applyData(self, data)
+	local Library = self.Library
+	if not Library then return false, "library not set" end
+	local valid, reason = validateData(data)
+	if not valid then return false, reason end
 
 	local function applyEntry(index, values)
 		if not self:IsAllowedIndex(index) then return end
@@ -277,6 +278,17 @@ function SaveManager:Load(name)
 	end
 
 	return true
+end
+
+function SaveManager:Load(name)
+	if not self.Library then return false, "library not set" end
+	if not name or name == "" then return false, "no name" end
+	local data = readTable(ConfigFolder .. "/" .. fileName(name)) or self._data[name]
+	if not data then return false, "not found" end
+	local valid, reason = validateData(data)
+	if not valid then return false, reason end
+	self._data[name] = data
+	return applyData(self, data)
 end
 
 function SaveManager:Delete(name)
@@ -524,16 +536,28 @@ function SaveManager:GetPaths()
 end
 
 function SaveManager:SaveJSON(name)
-	local data = self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))
-	if not data then return nil end
-	return HttpService:JSONEncode(data)
+	local data = name and (self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))) or nil
+	if not data then
+		if not self.Library then return nil, false, "library not set" end
+		data = collectData(self)
+	end
+	if next(data) == nil then return "{}", true end
+	return HttpService:JSONEncode(data), true
 end
 
 function SaveManager:LoadJSON(name, jsonStr)
+	if jsonStr == nil then jsonStr, name = name, nil end
 	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
 	if not ok or type(data) ~= "table" then return false, "invalid json" end
-	self:Save(name or "Imported", data)
-	return self:Load(name or "Imported")
+	if not self.Library then return false, "library not set" end
+	local valid, reason = validateData(data)
+	if not valid then return false, reason end
+	if name ~= nil then
+		local saved, err = self:Save(name, data)
+		if not saved then return false, err end
+		return self:Load(name)
+	end
+	return applyData(self, data)
 end
 
 function SaveManager:Add(name, data)

@@ -10,16 +10,36 @@ from urllib.request import Request, urlopen
 root = Path(__file__).resolve().parent.parent
 source = (root / "Library.lua").read_text(encoding="utf-8")
 tests = (root / "tests" / "matcha-regressions.luau").read_text(encoding="utf-8")
+save_manager = (root / "addons" / "SaveManager.lua").read_text(encoding="utf-8")
 if "]===]" in source:
     raise SystemExit("Library.lua contains the test harness delimiter!")
 
+save_manager_mock = """
+local function buildFakeSaveManager(state)
+    local http = game:GetService("HttpService")
+    local _G = {}
+    local game = { GetService = function(_, name) assert(name == "HttpService"); return http end }
+    local function isfile(path) return state.files[path] ~= nil end
+    local function isfolder() return true end
+    local function makefolder() end
+    local function readfile(path) return state.files[path] end
+    local function writefile(path, data)
+        assert(not state.failWrite, "write denied")
+        state.files[path] = data
+        state.writes = state.writes + 1
+    end
+    local function delfile(path) state.files[path] = nil end
+"""
 payload = {
     "jsonrpc": "2.0",
     "id": 1,
     "method": "tools/call",
     "params": {
         "name": "matcha_exec",
-        "arguments": {"code": "local SOURCE=[===[\n" + source + "\n]===]\n" + tests},
+        "arguments": {
+            "code": "local SOURCE=[===[\n" + source + "\n]===]\n"
+            + save_manager_mock + save_manager + "\nend\n" + tests,
+        },
     },
 }
 request = Request(

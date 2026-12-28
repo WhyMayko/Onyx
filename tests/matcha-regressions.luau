@@ -322,6 +322,36 @@ local ok, result = pcall(function()
         window.SearchText = ""
         tab:Select()
     end)
+
+    test("JSON config export, import and write failures", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeSaveManager(files)
+        local toggle = { Type = "Toggle", value = true }
+        function toggle:Get() return self.value end
+        function toggle:Set(value) self.value = value end
+        manager.Library = { Options = {}, Toggles = { Flag = toggle } }
+        local json, exported = manager:SaveJSON("Unsaved")
+        assert(exported and type(json) == "string" and files.writes == 0)
+        toggle.value = false
+        assert(manager:LoadJSON(json) and toggle.value == true and files.writes == 0)
+        toggle.value = false
+        assert(manager:LoadJSON("Stored", json) and toggle.value == true and files.writes == 1)
+        local cached = manager._data.Stored
+        files.failWrite = true
+        toggle.value = false
+        local saved, reason = manager:LoadJSON("Stored", json)
+        assert(not saved and tostring(reason):find("write denied", 1, true))
+        assert(toggle.value == false and manager._data.Stored == cached and files.writes == 1)
+        files.failWrite = false
+        local invalid = game:GetService("HttpService"):JSONEncode({ Flag = true })
+        assert(not manager:LoadJSON("Stored", invalid) and files.writes == 1)
+        local upstream = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = { { type = "Toggle", idx = "Flag", value = true } } })
+        local loaded, unsupported = manager:LoadJSON(upstream)
+        assert(not loaded and tostring(unsupported):find("Obsidian", 1, true))
+        manager.Library = { Options = {}, Toggles = {} }
+        local empty, emptyOk = manager:SaveJSON()
+        assert(emptyOk and empty == "{}" and manager:LoadJSON(empty))
+    end)
 end)
 
 if not ok then
