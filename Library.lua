@@ -3543,9 +3543,11 @@ function Onyx:CreateWindow(options)
             if active then
                 local visibleCount = 0
                 local gap = math.floor(8 * scale)
+                local padX = math.floor(7 * scale)
+                local innerW = math.max(1, (widget._calcWidth or math.floor(200 * scale)) - padX * 2)
                 for _, child in ipairs(active.widgets) do
                     if child.visible ~= false and dependencyVisible(child) then
-                        child._calcWidth = (widget._calcWidth or math.floor(200 * scale))
+                        child._calcWidth = innerW
                         height = height + self:_widgetHeight(child)
                         visibleCount = visibleCount + 1
                     end
@@ -4248,15 +4250,20 @@ function Onyx:CreateWindow(options)
         end
 	end
 
+    function Window:_rowMetrics(y, scale, textSize)
+        local rowH = math.floor(18 * scale + 0.5)
+        local swatchSize = math.floor(18 * scale)
+        local swatchY = y + math.floor((rowH - swatchSize) / 2)
+        local scaledTextSize = math.floor((textSize or 14) * scale + 0.5)
+        local textY = y + math.floor(rowH / 2) - math.floor(scaledTextSize / 2)
+        return rowH, swatchSize, swatchY, scaledTextSize, textY
+    end
+
     function Window:_renderColorPicker(widget, x, y, w, z)
         local disabled = widget.disabled == true
         local scale = self:GetScale()
-        local rowH = math.floor(18 * scale + 0.5)
-        local swatchSize = math.floor(18 * scale)
+        local rowH, swatchSize, swatchY, _, textY = self:_rowMetrics(y, scale, 14)
         local swatchX = x + w - swatchSize
-        local swatchY = y + math.floor((rowH - swatchSize) / 2)
-        local scaledTextSize = math.floor(14 * scale + 0.5)
-        local textY = y + math.floor(rowH / 2) - math.floor(scaledTextSize / 2)
         local textMaxW = math.max(0, w - swatchSize - math.floor(6 * scale))
         self:_tooltip(widget, x, y, w, rowH, widget)
         self:_text(
@@ -4409,7 +4416,7 @@ function Onyx:CreateWindow(options)
             local addonStartX = addonCount > 0 and (x + w - addonAreaW) or nil
             local labelMaxW = addonCount > 0 and (addonStartX - x - math.floor(6 * scale)) or w
             local textSize = widget.size or 14
-            local scaledLabelTextSize = math.floor(textSize * scale + 0.5)
+            local _, _, addonY, scaledLabelTextSize, baseTextY = self:_rowMetrics(y, scale, textSize)
             local lineCount
             if widget.doesWrap ~= false then
                 local lines = wrapTextLines(widget.text or "", math.max(math.floor(50 * scale), labelMaxW), textSize, 8, Theme.Font)
@@ -4418,7 +4425,7 @@ function Onyx:CreateWindow(options)
                     self:_text(
                         fitTextToWidth(line, labelMaxW, textSize, Theme.Font),
                         x,
-                        y + math.floor(math.floor(18 * scale) / 2) - math.floor(scaledLabelTextSize / 2) + (i - 1) * math.floor(textSize * scale),
+                        baseTextY + (i - 1) * math.floor(textSize * scale),
                         Theme.Text,
                         textSize,
                         Drawing.Fonts.SystemBold,
@@ -4431,7 +4438,7 @@ function Onyx:CreateWindow(options)
                 lineCount = 1
                 self:_text(
                     fitTextToWidth(widget.text or "", labelMaxW, textSize, Theme.Font),
-                    x, y + math.floor(math.floor(18 * scale) / 2) - math.floor(scaledLabelTextSize / 2),
+                    x, baseTextY,
                     Theme.Text, textSize,
                     Drawing.Fonts.SystemBold, false, true, z + 2
                 )
@@ -4444,9 +4451,9 @@ function Onyx:CreateWindow(options)
                     if addon.visible ~= false then
                         local aw = addonWidths[i] or addonSize
                         if addon.type == "keybind" then
-                            self:_renderAddonKeybind(addon, ax, y, aw, addonSize, addonTextSize, z, true)
+                            self:_renderAddonKeybind(addon, ax, addonY, aw, addonSize, addonTextSize, z, true)
                         else
-                            self:_renderColorSwatch(addon, ax, y, addonSize, z + 1)
+                            self:_renderColorSwatch(addon, ax, addonY, addonSize, z + 1)
                         end
                         ax = ax + aw + addonGap
                     end
@@ -4603,14 +4610,24 @@ function Onyx:CreateWindow(options)
         local columnW = math.floor((w - pad * 2 - columnGap) / 2)
         local warningBox = tab.WarningBox
         local warningH = (warningBox and warningBox.Visible == true) and math.floor(44 * scale) or 0
-        local leftY = y + pad + (warningH > 0 and (warningH + pad) or 0)
-        local rightY = y + pad + (warningH > 0 and (warningH + pad) or 0)
+        local startY = y + pad + (warningH > 0 and (warningH + pad) or 0)
+        local leftY = startY
+        local rightY = startY
         local layouts = {}
         tab._scrollOwners = tab._scrollOwners or { Left = {}, Right = {} }
         if type(self.TabScroll[tab]) ~= "table" then
             self.TabScroll[tab] = { Left = 0, Right = 0 }
         end
         local scrollState = self.TabScroll[tab]
+
+        local function setSectionCalcWidth(section, sw)
+            local isHidden = not section.Name or section.Name:sub(1, 2) == "__"
+            local isTabboxOnly = isHidden and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
+            local widgetW = isTabboxOnly and math.max(1, sw - 2) or math.max(1, sw - math.floor(14 * scale))
+            for _, widget in ipairs(section.widgets) do
+                widget._calcWidth = widgetW
+            end
+        end
 
         for index, section in ipairs(tab.Sections) do
             if not section.PoppedOut and self:_sectionVisible(section) then
@@ -4623,10 +4640,7 @@ function Onyx:CreateWindow(options)
                 local sx = useRight and (x + pad + columnW + columnGap) or (x + pad)
                 local sy = useRight and rightY or leftY
                 local sw = columnW
-                local widgetW = sw - math.floor(14 * scale)
-                for _, widget in ipairs(section.widgets) do
-                    widget._calcWidth = widgetW
-                end
+                setSectionCalcWidth(section, sw)
                 local sh = self:_sectionHeight(section)
                 layouts[#layouts + 1] = { section = section, side = sideName, x = sx, y = sy, w = sw, h = sh }
 
@@ -4639,16 +4653,13 @@ function Onyx:CreateWindow(options)
         end
         local columnHeights = { Left = leftY - y, Right = rightY - y }
         local scrollMax = { Left = math.max(0, columnHeights.Left - h), Right = math.max(0, columnHeights.Right - h) }
-        local nextY = { Left = y + pad, Right = y + pad }
+        local nextY = { Left = startY, Right = startY }
         local sectionGap = math.floor(8 * scale)
         local anyScrolled = (scrollMax.Left or 0) > 0 or (scrollMax.Right or 0) > 0
         for _, layout in ipairs(layouts) do
             if (scrollMax[layout.side] or 0) > 0 then
                 layout.w = math.max(40, columnW - scrollSlot)
-                local widgetW = layout.w - math.floor(14 * scale)
-                for _, widget in ipairs(layout.section.widgets) do
-                    widget._calcWidth = widgetW
-                end
+                setSectionCalcWidth(layout.section, layout.w)
                 layout.y = nextY[layout.side]
                 layout.h = self:_sectionHeight(layout.section)
                 nextY[layout.side] = layout.y + layout.h + sectionGap
