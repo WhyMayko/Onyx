@@ -31,6 +31,7 @@ Onyx.Options = {}
 Onyx.Toggles = {}
 Onyx.Labels = {}
 Onyx.Buttons = {}
+Onyx.Tabs = {}
 
 Onyx.Unloaded = false
 Onyx.Destroyed = false
@@ -4899,7 +4900,18 @@ function Onyx:CreateWindow(options)
         if not widget or widget.destroyed then return end
         self:_closeClippedWidget(widget)
         if widget.type == "sectiontabs" then
-            if widget._tabbox then widget._tabbox.Destroyed = true end
+            if widget._tabbox then
+                local tabbox = widget._tabbox
+                tabbox.Destroyed = true
+                local registry = widget._section._tab.Tabboxes
+                if tabbox.Name then
+                    if registry[tabbox.Name] == tabbox then registry[tabbox.Name] = nil end
+                else
+                    for i = #registry, 1, -1 do
+                        if registry[i] == tabbox then table.remove(registry, i); break end
+                    end
+                end
+            end
             for _, subtab in ipairs(widget.tabs) do
                 for i = #subtab.widgets, 1, -1 do
                     if subtab.widgets[i] then self:_destroyWidget(subtab.widgets[i]) end
@@ -7267,6 +7279,7 @@ function Onyx:CreateWindow(options)
             DialogManager.Dialogs = {}
         end
         self.Tabs = {}
+        if Onyx.ActiveWindow == self then table.clear(Onyx.Tabs) end
         self.ActiveTab = nil
         self.LoadingOverlay = nil
         if self.Watermark then
@@ -7320,6 +7333,8 @@ function Onyx:CreateWindow(options)
             Badge = tabBadge,
             BadgeColor = tabBadgeColor,
             Sections = {},
+            Groupboxes = {},
+            Tabboxes = {},
             HasSubTabs = hasSubTabs and (parentTab == nil),
             SubTabs = {},
             ActiveSubTab = nil,
@@ -7328,6 +7343,8 @@ function Onyx:CreateWindow(options)
             ParentTab = parentTab,
             _Window = self,
         }
+        Tab._registryKey = parentTab and (tostring(parentTab.Name) .. "/" .. tostring(Tab.Name)) or Tab.Name
+        Onyx.Tabs[Tab._registryKey] = Tab
 
         if parentTab then
             parentTab.SubTabs[#parentTab.SubTabs + 1] = Tab
@@ -7367,6 +7384,7 @@ function Onyx:CreateWindow(options)
         function Tab:Destroy()
             if self.destroyed then return end
             self.destroyed, self.Destroyed = true, true
+            if Onyx.Tabs[self._registryKey] == self then Onyx.Tabs[self._registryKey] = nil end
             local parent = self.ParentTab
             local siblings = parent and parent.SubTabs or Window.Tabs
             for i = #siblings, 1, -1 do
@@ -7428,6 +7446,7 @@ function Onyx:CreateWindow(options)
                 PopOutScroll = 0,
             }
             self.Sections[#self.Sections + 1] = Section
+            if Section.Name:sub(1, 2) ~= "__" then self.Groupboxes[Section.Name] = Section end
 
             local function register(widget)
                 assert(not Section.destroyed, "Section was destroyed!")
@@ -7623,8 +7642,10 @@ function Onyx:CreateWindow(options)
 
             function Section:AddTabbox(tabNames)
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
-                local Tabbox = { Widget = widget, Tabs = widget.tabs, Destroyed = false }
+                local boxName = type(tabNames) == "table" and tabNames.Name or nil
+                local Tabbox = { Widget = widget, Tabs = widget.tabs, Name = boxName, Destroyed = false }
                 widget._tabbox = Tabbox
+                if boxName then Tab.Tabboxes[boxName] = Tabbox else Tab.Tabboxes[#Tab.Tabboxes + 1] = Tabbox end
                 local function attachTabApi(tab)
                     return setmetatable(tab, {
                         __index = function(_, key)
@@ -8198,6 +8219,7 @@ function Onyx:CreateWindow(options)
                 Section.destroyed = true
                 Section.Destroyed = true
                 Section.visible = false
+                if Tab.Groupboxes[Section.Name] == Section then Tab.Groupboxes[Section.Name] = nil end
                 invalidateWindowSearch(Window)
                 Window:_closeClippedWidget(Section)
                 for i = #Section.widgets, 1, -1 do
@@ -8294,14 +8316,13 @@ function Onyx:CreateWindow(options)
             end
             return tabbox
         end
-        function Tab:AddLeftTabbox(config)
-            local section = Tab:AddSection("__tabbox", "Left", nil, config)
-            return attachTabboxPopOut(section:AddTabbox(), section)
+        local function addStandaloneTabbox(side, config)
+            local name = type(config) == "string" and config or (type(config) == "table" and config.Name or nil)
+            local section = Tab:AddSection("__tabbox", side, nil, type(config) == "table" and config or nil)
+            return attachTabboxPopOut(section:AddTabbox(name and { Name = name } or nil), section)
         end
-        function Tab:AddRightTabbox(config)
-            local section = Tab:AddSection("__tabbox", "Right", nil, config)
-            return attachTabboxPopOut(section:AddTabbox(), section)
-        end
+        function Tab:AddLeftTabbox(config) return addStandaloneTabbox("Left", config) end
+        function Tab:AddRightTabbox(config) return addStandaloneTabbox("Right", config) end
         Tab.AddTabbox = Tab.AddLeftTabbox
 
         function Tab:AddKeyBox(callback)
@@ -8594,6 +8615,7 @@ function Onyx:Unload()
     if type(self.Toggles) == "table" then table.clear(self.Toggles) end
     if type(self.Labels) == "table" then table.clear(self.Labels) end
     if type(self.Buttons) == "table" then table.clear(self.Buttons) end
+    if type(self.Tabs) == "table" then table.clear(self.Tabs) end
 
     self.Unloading = false
 end
