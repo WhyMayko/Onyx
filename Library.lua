@@ -7906,7 +7906,20 @@ function Onyx:CreateWindow(options)
     end
 
     task.spawn(function()
+        local nextGameCheck = tick() + 1.0
         while Window.Running and not Window.Destroyed do
+            local nowTick = tick()
+            if nowTick >= nextGameCheck then
+                nextGameCheck = nowTick + 1.0
+                local okG, inGame = pcall(function()
+                    local pid, gid = tonumber(game.PlaceId), tonumber(game.GameId)
+                    return game:IsLoaded() and pid and pid > 0 and gid and gid > 0 and Players and Players.LocalPlayer ~= nil
+                end)
+                if not okG or not inGame then
+                    Onyx:Unload()
+                    break
+                end
+            end
             if UI and UI.GetValue then
                 local curState = UI.GetValue(UI_STATE_KEY)
                 if curState == "unload" or (Window._uiStateToken and curState ~= nil and curState ~= "" and curState ~= Window._uiStateToken) then
