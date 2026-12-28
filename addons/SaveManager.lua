@@ -232,12 +232,20 @@ local function normalizeData(self, data)
 		count = count + 1
 	end
 	if count ~= #objects then return nil, "Invalid Obsidian config objects!" end
-	local converted = {}
+	local converted, layouts, seenLayouts = {}, {}, {}
 	for _, entry in ipairs(objects) do
 		if type(entry) ~= "table" or type(entry.idx) ~= "string" or entry.idx == "" then
 			return nil, "Invalid Obsidian config entry!"
 		end
 		local index, kind, value = entry.idx, entry.type, entry.value
+		if kind == "Groupbox" or kind == "Tabbox" then
+			if type(entry.tabIdx) ~= "string" or entry.tabIdx == "" then return nil, "Invalid Obsidian layout tab: " .. index end
+			local layoutKey = kind .. "\0" .. entry.tabIdx .. "\0" .. index
+			if seenLayouts[layoutKey] then return nil, "Duplicate Obsidian layout: " .. index end
+			seenLayouts[layoutKey] = true
+			if self:IsAllowedIndex(index) then layouts[#layouts + 1] = entry end
+			continue
+		end
 		if converted[index] ~= nil then return nil, "Duplicate Obsidian config index: " .. index end
 		if kind == "Toggle" then
 			if type(value) ~= "boolean" then return nil, "Invalid Obsidian toggle: " .. index end
@@ -278,7 +286,7 @@ local function normalizeData(self, data)
 			return nil, "Obsidian config type mismatch: " .. index
 		end
 	end
-	return converted
+	return converted, nil, layouts
 end
 
 local function validateData(data)
@@ -288,7 +296,47 @@ local function validateData(data)
 	return true
 end
 
-local function applyData(self, data)
+local function resolveLayouts(self, layouts)
+	local actions = {}
+	local function finite(value)
+		return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+	end
+	for _, entry in ipairs(layouts or {}) do
+		local tab = (self.Library.Tabs or {})[entry.tabIdx]
+		local registry = tab and (entry.type == "Groupbox" and tab.Groupboxes or tab.Tabboxes)
+		local target = registry and registry[entry.idx]
+		if not target or target.Destroyed then return nil, "Obsidian layout target not found: " .. entry.type .. " " .. entry.idx end
+		if type(target.SetPoppedOut) ~= "function" or (entry.type == "Groupbox" and type(target.SetCollapsed) ~= "function") then
+			return nil, "Unsupported Obsidian layout target: " .. entry.idx
+		end
+		if (entry.collapsed ~= nil and type(entry.collapsed) ~= "boolean") or (entry.poppedOut ~= nil and type(entry.poppedOut) ~= "boolean") then
+			return nil, "Invalid Obsidian layout state: " .. entry.idx
+		end
+		if entry.poppedOut == true and target.PopOutEnabled == false then return nil, "Obsidian popout is disabled: " .. entry.idx end
+		if entry.collapsed == true and target.disableCollapsing == true then return nil, "Obsidian collapse is disabled: " .. entry.idx end
+		local position
+		if entry.popoutPos ~= nil then
+			local pos = entry.popoutPos
+			if type(pos) ~= "table" or type(pos.X) ~= "table" or type(pos.Y) ~= "table" then return nil, "Invalid Obsidian popout position: " .. entry.idx end
+			local xScale, xOffset, yScale, yOffset = pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset
+			if not finite(xScale) or not finite(xOffset) or not finite(yScale) or not finite(yOffset) then
+				return nil, "Invalid Obsidian popout position: " .. entry.idx
+			end
+			local viewport
+			if xScale ~= 0 or yScale ~= 0 then
+				local camera = workspace.CurrentCamera
+				viewport = camera and camera.ViewportSize
+				if not viewport then return nil, "Viewport unavailable for Obsidian popout: " .. entry.idx end
+			end
+			position = { X = xOffset + (viewport and xScale * viewport.X or 0), Y = yOffset + (viewport and yScale * viewport.Y or 0) }
+		end
+		actions[#actions + 1] = { target = target, kind = entry.type, collapsed = entry.collapsed == true,
+			poppedOut = entry.poppedOut == true, position = position }
+	end
+	return actions
+end
+
+local function applyData(self, data, actions)
 	local Library = self.Library
 	if not Library then return false, "library not set" end
 	local valid, reason = validateData(data)
@@ -348,6 +396,11 @@ local function applyData(self, data)
 			applyEntry(index, values)
 		end
 	end
+	for _, action in ipairs(actions or {}) do
+		if action.target.Destroyed then return false, "Obsidian layout target was destroyed!" end
+		if action.kind == "Groupbox" then action.target:SetCollapsed(action.collapsed) end
+		action.target:SetPoppedOut(action.poppedOut, action.position)
+	end
 
 	return true
 end
@@ -357,13 +410,14 @@ function SaveManager:Load(name)
 	if not name or name == "" then return false, "no name" end
 	local data = readTable(ConfigFolder .. "/" .. fileName(name)) or self._data[name]
 	if not data then return false, "not found" end
-	local normalized, normalizeError = normalizeData(self, data)
+	local normalized, normalizeError, layouts = normalizeData(self, data)
 	if not normalized then return false, normalizeError end
-	data = normalized
-	local valid, reason = validateData(data)
+	local valid, reason = validateData(normalized)
 	if not valid then return false, reason end
+	local actions, layoutError = resolveLayouts(self, layouts)
+	if not actions then return false, layoutError end
 	self._data[name] = data
-	return applyData(self, data)
+	return applyData(self, normalized, actions)
 end
 
 function SaveManager:Delete(name)
@@ -625,17 +679,18 @@ function SaveManager:LoadJSON(name, jsonStr)
 	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
 	if not ok or type(data) ~= "table" then return false, "invalid json" end
 	if not self.Library then return false, "library not set" end
-	local normalized, normalizeError = normalizeData(self, data)
+	local normalized, normalizeError, layouts = normalizeData(self, data)
 	if not normalized then return false, normalizeError end
-	data = normalized
-	local valid, reason = validateData(data)
+	local valid, reason = validateData(normalized)
 	if not valid then return false, reason end
+	local actions, layoutError = resolveLayouts(self, layouts)
+	if not actions then return false, layoutError end
 	if name ~= nil then
 		local saved, err = self:Save(name, data)
 		if not saved then return false, err end
 		return self:Load(name)
 	end
-	return applyData(self, data)
+	return applyData(self, normalized, actions)
 end
 
 function SaveManager:Add(name, data)

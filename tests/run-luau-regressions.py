@@ -57,7 +57,7 @@ code = (
     + "\ndo\n"
     + "local Window={}\nlocal function isrbxactive() return true end\n"
     + "local function iskeypressed() return true end\nlocal function keyCodeFromName() return 70 end\n"
-    + section("function Window:_processHotkeys(", "local function makeColorPickerAddon(")
+    + section("function Window:_visitSections(", "local function makeColorPickerAddon(")
     + hotkey_tests
     + "\nend\n"
 )

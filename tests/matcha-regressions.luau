@@ -348,10 +348,10 @@ local ok, result = pcall(function()
         local upstream = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = { { type = "Toggle", idx = "Flag", value = true } } })
         assert(manager:LoadJSON(upstream) and toggle.value == true)
         local unsupported = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
-            { type = "Toggle", idx = "Flag", value = false }, { type = "Groupbox", idx = "Layout" },
+            { type = "Toggle", idx = "Flag", value = false }, { type = "UnsupportedWidget", idx = "Layout" },
         } })
         local loaded, reason = manager:LoadJSON(unsupported)
-        assert(not loaded and tostring(reason):find("Groupbox", 1, true) and toggle.value == true)
+        assert(not loaded and tostring(reason):find("UnsupportedWidget", 1, true) and toggle.value == true)
         local duplicate = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
             { type = "Toggle", idx = "Flag", value = false }, { type = "Toggle", idx = "Flag", value = true },
         } })
@@ -443,6 +443,55 @@ local ok, result = pcall(function()
         assert(key:GetState() == true and toggle.Value == true)
     end)
 
+    test("Obsidian layouts import and reload with preflight validation", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeSaveManager(files)
+        manager.Library = library
+        local owner = window:AddTab("ImportedLayout")
+        local group = owner:AddLeftGroupbox("LayoutGroup")
+        local toggle = group:AddToggle("layoutFlag", { Default = true })
+        local box = owner:AddRightTabbox("LayoutBox")
+        box:AddTab("Inside"):AddLabel("Content")
+        local original = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Toggle", idx = "layoutFlag", value = false },
+            { type = "Groupbox", idx = "LayoutGroup", tabIdx = "ImportedLayout", collapsed = true, poppedOut = true,
+                popoutPos = { X = { Scale = 0, Offset = 25 }, Y = { Scale = 0, Offset = 35 } } },
+            { type = "Tabbox", idx = "LayoutBox", tabIdx = "ImportedLayout", poppedOut = true,
+                popoutPos = { X = { Scale = 0, Offset = 45 }, Y = { Scale = 0, Offset = 55 } } },
+        } })
+        assert(manager:LoadJSON("ImportedLayoutConfig", original))
+        assert(toggle.Value == false and group.collapsed and group.PoppedOut and box.PoppedOut)
+        assert(group.PopOutPos.X == 25 and group.PopOutPos.Y == 35)
+        assert(box.Widget._section.PopOutPos.X == 45 and box.Widget._section.PopOutPos.Y == 55)
+        toggle:SetValue(true)
+        group:SetCollapsed(false)
+        group:SetPoppedOut(false)
+        box:SetPoppedOut(false)
+        assert(manager:Load("ImportedLayoutConfig"))
+        assert(toggle.Value == false and group.collapsed and group.PoppedOut and box.PoppedOut)
+        local invalid = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Toggle", idx = "layoutFlag", value = true },
+            { type = "Groupbox", idx = "Missing", tabIdx = "ImportedLayout", collapsed = true },
+        } })
+        local writes = files.writes
+        local loaded, reason = manager:LoadJSON("InvalidLayout", invalid)
+        assert(not loaded and tostring(reason):find("Missing", 1, true))
+        assert(toggle.Value == false and files.writes == writes)
+        group.PopOutEnabled = false
+        loaded, reason = manager:LoadJSON("DisabledPopout", original)
+        assert(not loaded and tostring(reason):find("disabled", 1, true) and files.writes == writes)
+        group.PopOutEnabled = true
+        local viewport = workspace.CurrentCamera.ViewportSize
+        local scaled = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Groupbox", idx = "LayoutGroup", tabIdx = "ImportedLayout", poppedOut = true,
+                popoutPos = { X = { Scale = 0.25, Offset = 5 }, Y = { Scale = 0.5, Offset = 10 } } },
+        } })
+        assert(manager:LoadJSON(scaled))
+        assert(math.abs(group.PopOutPos.X - (viewport.X * 0.25 + 5)) < 0.01)
+        assert(math.abs(group.PopOutPos.Y - (viewport.Y * 0.5 + 10)) < 0.01)
+        owner:Destroy()
+    end)
+
     test("keybinds in main subtabs are processed", function()
         local group = window:AddTab({ Name = "HotkeyGroup", SubTabs = true })
         local child = group:AddSubTab("HotkeyChild")
@@ -455,6 +504,77 @@ local ok, result = pcall(function()
         window:_processHotkeys()
         window.Tabs = tabs
         assert(calls == 1)
+    end)
+
+    test("keybind menu includes main subtabs", function()
+        local group = window:AddTab({ Name = "MenuGroup", SubTabs = true })
+        local child = group:AddSubTab("MenuChild")
+        child:AddLeftGroupbox("Hotkeys"):AddLabel("Test"):AddKeyPicker("subtabMenuKey", {
+            Default = "F", Mode = "Toggle", Text = "Subtab Key",
+        })
+        local tabs = window.Tabs
+        window.Tabs = { group }
+        local rows = window:_collectKeybindRows()
+        window.Tabs = tabs
+        assert(#rows == 1 and rows[1].widget.id == "subtabMenuKey")
+        group:Destroy()
+    end)
+
+    test("keybind popup and menu visibility are independent", function()
+        local owner = window:AddTab("KeyMenuVisibility")
+        local label = owner:AddLeftGroupbox("Keys"):AddLabel("Test")
+        label:AddKeyPicker("visibleNoPopup", { Default = "F", Mode = "Toggle", Popup = false })
+        label:AddKeyPicker("hiddenNoUI", { Default = "G", Mode = "Toggle", NoUI = true })
+        local oldTabs = window.Tabs
+        window.Tabs = { owner }
+        local rows = window:_collectKeybindRows()
+        local visible = library.Options.visibleNoPopup
+        local hidden = library.Options.hiddenNoUI
+        visible:SetMenuVisibility(false)
+        local hiddenRows = window:_collectKeybindRows()
+        visible:SetMenuVisibility(true)
+        hidden:SetMenuVisibility(true)
+        local restoredRows = window:_collectKeybindRows()
+        window.Tabs = oldTabs
+        assert(#rows == 1 and rows[1].widget.id == "visibleNoPopup")
+        assert(#hiddenRows == 0 and #restoredRows == 1 and restoredRows[1].widget.id == "visibleNoPopup")
+        assert(visible.MenuVisible and hidden.NoUI)
+        owner:Destroy()
+    end)
+
+    test("keybind menu cannot change disabled controls", function()
+        local owner = window:AddTab("DisabledMenu")
+        local parent = owner:AddLeftGroupbox("Controls"):AddToggle("menuDisabled", { Default = false, Disabled = true })
+        local calls = 0
+        parent:AddKeyPicker("menuDisabledKey", { Default = "F", Mode = "Toggle", SyncToggleState = true,
+            Callback = function() calls = calls + 1 end })
+        local key = library.Options.menuDisabledKey
+        local oldTabs, oldVisible, oldX, oldY = window.Tabs, window.ShowKeybindMenu, window.KeybindMenuX, window.KeybindMenuY
+        local oldHover, oldClick, oldClamp = window._hover, window._click, window._clampToViewport
+        local oldSquare, oldText, oldLine, oldIcon = window._square, window._text, window._line, window._drawIcon
+        window.Tabs, window.ShowKeybindMenu, window.KeybindMenuX, window.KeybindMenuY = { owner }, true, 100, 100
+        window._hover = function() return false end
+        window._click = function() return true end
+        window._clampToViewport = function(_, x, y) return x, y end
+        window._square, window._text, window._line, window._drawIcon = function() end, function() end, function() end, function() end
+        window:_renderKeybindMenu()
+        local disabledValue = parent.Value
+        parent:SetDisabled(false)
+        window:_renderKeybindMenu()
+        local enabledValue = parent.Value
+        local enabledState, enabledCalls = key:GetState(), calls
+        parent:SetValue(false)
+        key.Widget.syncToggleState = false
+        key.Widget._state = false
+        calls = 0
+        window:_renderKeybindMenu()
+        local independentValue, independentState, independentCalls = parent.Value, key:GetState(), calls
+        window.Tabs, window.ShowKeybindMenu, window.KeybindMenuX, window.KeybindMenuY = oldTabs, oldVisible, oldX, oldY
+        window._hover, window._click, window._clampToViewport = oldHover, oldClick, oldClamp
+        window._square, window._text, window._line, window._drawIcon = oldSquare, oldText, oldLine, oldIcon
+        assert(disabledValue == false and enabledValue == true and enabledState == true and enabledCalls == 1)
+        assert(independentValue == false and independentState == true and independentCalls == 1)
+        owner:Destroy()
     end)
 
     test("destroyed sections stop processing keybinds", function()

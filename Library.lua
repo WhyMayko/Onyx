@@ -1190,6 +1190,10 @@ local function makeHandle(widget)
         widget.tooltip = tooltip and tostring(tooltip) or nil
         invalidateSearch(widget)
     end
+    function handle:SetMenuVisibility(visible)
+        assert(widget.type == "keybind" and type(visible) == "boolean", "Keybind menu visibility must be a boolean!")
+        widget.menuVisible = visible
+    end
     function handle:SetKey(key)
         local resolved = (key ~= 0 and key ~= "None" and key ~= "") and key or nil
         if widget.type == "keybind" then
@@ -1422,6 +1426,8 @@ local function makeHandle(widget)
             if k == "Disabled" then
                 return widget.disabled == true
             end
+            if k == "MenuVisible" and widget.type == "keybind" then return widget.menuVisible ~= false end
+            if k == "NoUI" and widget.type == "keybind" then return widget.noUI == true end
             if k == "Transparency" and widget.type == "colorpicker" then
                 return widget.transparency
             end
@@ -3298,6 +3304,16 @@ function Onyx:CreateWindow(options)
         end
         self:_processHotkeys()
     end
+    function Window:_visitSections(callback)
+        local function visit(tab)
+            for _, section in ipairs(tab.Sections or {}) do
+                if section.destroyed ~= true then callback(section) end
+            end
+            for _, subtab in ipairs(tab.SubTabs or {}) do visit(subtab) end
+        end
+        for _, tab in ipairs(self.Tabs) do visit(tab) end
+    end
+
     function Window:_processHotkeys()
         if self.SearchFocused or self.TextTarget or self.KeyListenTarget or self.DropdownSearch then
             return nil
@@ -3413,19 +3429,11 @@ function Onyx:CreateWindow(options)
                 widget._prevHeld = keyHeld
             end
         end
-        local function processTab(tab)
-            for _, section in ipairs(tab.Sections or {}) do
-                if section.destroyed ~= true then
-                    for _, widget in ipairs(section.widgets or {}) do
-                        processWidget(widget)
-                    end
-                end
+        self:_visitSections(function(section)
+            for _, widget in ipairs(section.widgets or {}) do
+                processWidget(widget)
             end
-            for _, subtab in ipairs(tab.SubTabs or {}) do processTab(subtab) end
-        end
-        for _, tab in ipairs(self.Tabs) do
-            processTab(tab)
-        end
+        end)
     end
 
     local function makeColorPickerAddon(name, info)
@@ -3463,6 +3471,8 @@ function Onyx:CreateWindow(options)
             value = (info.Default ~= 0 and info.Default ~= "None" and info.Default ~= "") and info.Default or nil,
             mode = info.Mode or "Hold",
             syncToggleState = info.SyncToggleState == true,
+            noUI = info.NoUI == true,
+            menuVisible = info.MenuVisible ~= false,
             callback = info.Callback,
             changed = info.Changed or info.ChangedCallback,
             tooltip = info.Tooltip,
@@ -5604,9 +5614,10 @@ function Onyx:CreateWindow(options)
     function Window:_collectKeybindRows()
         local rows = {}
         local function push(widget)
-            if widget.visible == false or widget.popupEnabled == false then
+            if widget.destroyed == true or widget.visible == false then
                 return nil
             end
+            if widget.type == "keybind" and (widget.noUI == true or widget.menuVisible == false) then return end
             if widget.type == "keybind" and widget.value and widget.value ~= 0 and widget.value ~= "None" and widget.value ~= "" then
                 local keyName = TextManager:KeyName(widget.value)
                 if keyName and keyName ~= "None" and keyName ~= "" then
@@ -5642,13 +5653,11 @@ function Onyx:CreateWindow(options)
                 push(addon)
             end
         end
-        for _, tab in ipairs(self.Tabs) do
-            for _, section in ipairs(tab.Sections) do
-                for _, widget in ipairs(section.widgets) do
-                    push(widget)
-                end
+        self:_visitSections(function(section)
+            for _, widget in ipairs(section.widgets) do
+                push(widget)
             end
-        end
+        end)
         return rows
     end
     function Window:_renderKeybindMenu()
@@ -5705,49 +5714,39 @@ function Onyx:CreateWindow(options)
             for i, row in ipairs(rows) do
                 local ry = y + dragH + math.floor(4 * scale) + (i - 1) * rowH
                 local textX = x + math.floor(10 * scale)
+                local rowDisabled = row.widget and (row.widget.disabled == true
+                    or (row.widget.parent and row.widget.parent.disabled == true))
                 if row.toggle then
                     local cbX = x + math.floor(10 * scale)
                     local cbSize = math.floor(12 * scale)
                     local cbY = ry + math.floor((rowH - cbSize) / 2)
                     local rowKey = "keybindMenu.checkbox." .. tostring(i)
-                    local checkboxBg =
-                        (row.checked and Theme.Surface or Theme.Main)
-                    local checkboxOutline =
-                        (row.checked and Theme.Outline2 or Theme.Outline)
+                    local checkboxBg = rowDisabled and Theme.Background or (row.checked and Theme.Surface or Theme.Main)
+                    local checkboxOutline = rowDisabled and Theme.SoftOutline or (row.checked and Theme.Outline2 or Theme.Outline)
                     self:_square(cbX, cbY, cbSize, cbSize, checkboxBg, true, 1, 2, 2)
                     self:_square(cbX, cbY, cbSize, cbSize, checkboxOutline, false, 1, 2, 3)
                     if row.checked then
                         self:_drawIcon("check", cbX + math.floor(cbSize / 2), cbY + math.floor(cbSize / 2), math.floor(10 * scale), true, 4)
                     end
-                    if self:_click(cbX, cbY, cbSize, cbSize) then
+                    if not rowDisabled and self:_click(cbX, cbY, cbSize, cbSize) then
                         local target = row.widget
                         if target and _isToggle(target) then
-                            target.value = not target.value
-                            _fire(target, target.value)
+                            self:_flipWidget(target)
                         elseif target and target.type == "keybind" then
-                            if target.parent and _isToggle(target.parent) then
-                                if target.mode == "Always" then
-                                    target.mode = "Toggle"
-                                    target.parent.value = not target.parent.value
-                                    _fire(target.parent, target.parent.value)
-                                else
-                                    target.parent.value = not target.parent.value
-                                    _fire(target.parent, target.parent.value)
-                                end
-                            elseif target.mode == "Always" then
-                                target.mode = "Toggle"
-                                target._state = not target._state
-                                safeCall(target.callback, target._state)
-                            else
-                                target._state = not target._state
-                                safeCall(target.callback, target._state)
+                            if target.mode == "Always" then target.mode = "Toggle" end
+                            target._state = not target._state
+                            if target.syncToggleState and target.parent and _isToggle(target.parent) then
+                                target.parent.value = target._state
+                                self:_syncToggleKeypickerAddons(target.parent)
+                                _fire(target.parent, target._state)
                             end
+                            safeCall(target.callback, target._state)
                         end
                         self.Mouse1Clicked = false
                     end
                     textX = x + math.floor(28 * scale)
                 end
-                local textColor = (row.checked and Theme.Text or Theme.Muted)
+                local textColor = rowDisabled and Theme.DimText or (row.checked and Theme.Text or Theme.Muted)
                 local scaledRowTextSize = math.floor(14 * scale + 0.5)
                 self:_text(
                     fitTextToWidth(row.text, width - (textX - x) - math.floor(10 * scale), 14, Theme.Font),
@@ -5760,7 +5759,7 @@ function Onyx:CreateWindow(options)
                     true,
                     2
                 )
-                if row.widget and row.widget.type == "keybind" and self.Mouse2Clicked and self:_hover(x, ry, width, rowH, row.widget) then
+                if not rowDisabled and row.widget and row.widget.type == "keybind" and self.Mouse2Clicked and self:_hover(x, ry, width, rowH, row.widget) then
                     self:_openKeybindModePopup(row.widget, mouse.X, mouse.Y - math.floor(23 * scale), math.floor(80 * scale))
                 end
             end
@@ -8037,6 +8036,8 @@ function Onyx:CreateWindow(options)
                     label = info and (info.Text or info.Label) or label or "Keybind",
                     value = resolvedKey,
                     mode = info and (info.Mode or info.ModeName) or "Hold",
+                    noUI = info and info.NoUI == true,
+                    menuVisible = not (info and info.MenuVisible == false),
                     callback = info and (info.Callback or info.Clicked) or callback,
                     changed = info and (info.Changed or info.ChangedCallback) or nil,
                     tooltip = info and info.Tooltip,

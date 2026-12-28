@@ -30,7 +30,7 @@ local function buildFakeSaveManager(state)
     end
     local function delfile(path) state.files[path] = nil end
 """
-hotkey_start = source.index("function Window:_processHotkeys(")
+hotkey_start = source.index("function Window:_visitSections(")
 hotkey_end = source.index("local function makeColorPickerAddon(", hotkey_start)
 hotkey_mock = """
 local function buildFakeHotkeyProcessor()
