@@ -1090,20 +1090,22 @@ local function makeHandle(widget)
             if not pair.left and not pair.right then
                 pair.destroyed = true
                 pair.visible = false
-                if pair._section and pair._section.widgets then
-                    for i = #pair._section.widgets, 1, -1 do
-                        if pair._section.widgets[i] == pair then
-                            table.remove(pair._section.widgets, i)
+                local pairContainer = pair._container or (pair._section and pair._section.widgets)
+                if pairContainer then
+                    for i = #pairContainer, 1, -1 do
+                        if pairContainer[i] == pair then
+                            table.remove(pairContainer, i)
                             break
                         end
                     end
                 end
             end
         end
-        if widget._section and widget._section.widgets then
-            for i = #widget._section.widgets, 1, -1 do
-                if widget._section.widgets[i] == widget then
-                    table.remove(widget._section.widgets, i)
+        local container = widget._container or (widget._section and widget._section.widgets)
+        if container then
+            for i = #container, 1, -1 do
+                if container[i] == widget then
+                    table.remove(container, i)
                     break
                 end
             end
@@ -3496,16 +3498,42 @@ function Onyx:CreateWindow(options)
         return child ~= nil and child.destroyed ~= true and child.visible ~= false and dependencyVisible(child)
     end
 
-    function Window:_matchesSearch(widget, section)
-        if widget.destroyed == true or widget.visible == false or not dependencyVisible(widget) then
+    local function isWidgetActive(widget)
+        if not widget or widget.destroyed == true or widget.visible == false or not dependencyVisible(widget) then
             return false
         end
         if widget.type == "colorpair" or widget.type == "buttonpair" then
-            local leftOn = isPairChildActive(widget.left)
-            local rightOn = isPairChildActive(widget.right)
-            if not leftOn and not rightOn then
-                return false
+            return isPairChildActive(widget.left) or isPairChildActive(widget.right)
+        end
+        return true
+    end
+
+    local function widgetSearchText(widget)
+        if not isWidgetActive(widget) then
+            return ""
+        end
+        if widget.type == "colorpair" or widget.type == "buttonpair" then
+            local leftLabel = isPairChildActive(widget.left) and tostring(widget.left.label or "") or ""
+            local rightLabel = isPairChildActive(widget.right) and tostring(widget.right.label or "") or ""
+            return leftLabel .. " " .. rightLabel
+        elseif widget.type == "sectiontabs" then
+            local parts = {}
+            for _, tab in ipairs(widget.tabs) do
+                parts[#parts + 1] = tostring(tab.name or "")
+                for _, child in ipairs(tab.widgets) do
+                    if isWidgetActive(child) then
+                        parts[#parts + 1] = widgetSearchText(child)
+                    end
+                end
             end
+            return table.concat(parts, " ")
+        end
+        return tostring(widget.label or widget.text or "")
+    end
+
+    function Window:_matchesSearch(widget, section)
+        if not isWidgetActive(widget) then
+            return false
         end
         local search = string.lower(self.SearchText or "")
         if search == "" then
@@ -3517,25 +3545,7 @@ function Onyx:CreateWindow(options)
                 return true
             end
         end
-        local text = tostring(widget.label or widget.text or "")
-        if widget.type == "colorpair" then
-            text = tostring(
-                (widget.left and widget.left.label or "") .. " " .. (widget.right and widget.right.label or "")
-            )
-        elseif widget.type == "buttonpair" then
-            text = tostring(
-                (widget.left and widget.left.label or "") .. " " .. (widget.right and widget.right.label or "")
-            )
-        elseif widget.type == "sectiontabs" then
-            text = ""
-            for _, tab in ipairs(widget.tabs) do
-                text = text .. " " .. tostring(tab.name or "")
-                for _, child in ipairs(tab.widgets) do
-                    text = text .. " " .. tostring(child.label or child.text or "")
-                end
-            end
-        end
-        return string.find(string.lower(text), search, 1, true) ~= nil
+        return string.find(string.lower(widgetSearchText(widget)), search, 1, true) ~= nil
     end
 
     function Window:_labelAddonMetrics(widget, scale)
@@ -3595,7 +3605,7 @@ function Onyx:CreateWindow(options)
                 local padX = math.floor(7 * scale)
                 local innerW = math.max(1, (widget._calcWidth or math.floor(200 * scale)) - padX * 2)
                 for _, child in ipairs(active.widgets) do
-                    if child.visible ~= false and dependencyVisible(child) then
+                    if isWidgetActive(child) then
                         child._calcWidth = innerW
                         height = height + self:_widgetHeight(child)
                         visibleCount = visibleCount + 1
@@ -4407,11 +4417,11 @@ function Onyx:CreateWindow(options)
         local cy = barY + tabBarH + math.floor(8 * scale)
         local visibleCount = 0
         for _, child in ipairs(active.widgets) do
-            if child.visible ~= false and dependencyVisible(child) then visibleCount = visibleCount + 1 end
+            if isWidgetActive(child) then visibleCount = visibleCount + 1 end
         end
         local childIdx = 0
         for _, child in ipairs(active.widgets) do
-            if child.visible ~= false and dependencyVisible(child) then
+            if isWidgetActive(child) then
                 child._calcWidth = innerW
                 local childH = self:_widgetHeight(child)
                 self:_renderWidget(child, x + padX, cy, innerW, z + 4, contentClipTop, self._clipBottom)
@@ -4636,7 +4646,7 @@ function Onyx:CreateWindow(options)
             local visibleCount = 0
             local scale = self:GetScale()
             for _, widget in ipairs(section.widgets) do
-                if widget.visible ~= false then
+                if isWidgetActive(widget) then
                     widget._calcWidth = contentW
                     totalH = totalH + self:_widgetHeight(widget)
                     visibleCount = visibleCount + 1
@@ -4652,7 +4662,7 @@ function Onyx:CreateWindow(options)
             local clipBottom = clipBottomOverride or (y + h)
             local widgetIdx = 0
             for _, widget in ipairs(section.widgets) do
-                if widget.visible ~= false then
+                if isWidgetActive(widget) then
                     local wh = self:_widgetHeight(widget)
                     if wy < clipBottom and wy + wh > clipTop then
                         self:_renderWidget(widget, sx, wy, contentW, z + 5, clipTop, clipBottom)
@@ -6452,7 +6462,7 @@ function Onyx:CreateWindow(options)
                 local contentH = 0
                 local visibleCount = 0
                 for _, widget in ipairs(section.widgets) do
-                    if widget.visible ~= false then
+                    if isWidgetActive(widget) then
                         widget._calcWidth = widgetW
                         contentH = contentH + self:_widgetHeight(widget)
                         visibleCount = visibleCount + 1
@@ -6530,7 +6540,7 @@ function Onyx:CreateWindow(options)
                     local wy = py + headerH + pad - section.PopOutScroll
                     local wIdx = 0
                     for _, widget in ipairs(section.widgets) do
-                        if widget.visible ~= false then
+                        if isWidgetActive(widget) then
                             local wh = self:_widgetHeight(widget)
                             if wy + wh <= clipTop then
                                 self:_closeClippedWidget(widget)
@@ -7244,7 +7254,6 @@ function Onyx:CreateWindow(options)
                 local handle = Window:_widgetHandle(widget)
                 handle.AddButton = function(_, subInfo)
                     subInfo = type(subInfo) == "table" and subInfo or { Text = tostring(subInfo or "Sub button") }
-                    widget.visible = false
                     local origCb = subInfo.Callback or subInfo.Func
                     local rightWidget = {
                         type = "button",
@@ -7255,8 +7264,29 @@ function Onyx:CreateWindow(options)
                         visible = subInfo.Visible ~= false,
                         _doubleConfirm = subInfo.DoubleClick == true or nil,
                         _confirmPending = false,
+                        _section = Section,
                     }
-                    local pair = register({ type = "buttonpair", left = widget, right = rightWidget, visible = true })
+                    local container = widget._container or Section.widgets
+                    local pair = {
+                        type = "buttonpair",
+                        left = widget,
+                        right = rightWidget,
+                        visible = true,
+                        _section = Section,
+                        _container = container,
+                        dependencyBox = widget.dependencyBox,
+                    }
+                    local replaced = false
+                    for i = 1, #container do
+                        if container[i] == widget then
+                            container[i] = pair
+                            replaced = true
+                            break
+                        end
+                    end
+                    if not replaced then
+                        container[#container + 1] = pair
+                    end
                     widget._parentPair = pair
                     rightWidget._parentPair = pair
                     return Window:_widgetHandle(rightWidget)
@@ -7308,6 +7338,7 @@ function Onyx:CreateWindow(options)
                                 local r1, r2 = method(Section, ...)
                                 while #Section.widgets > prevLen do
                                     local moved = table.remove(Section.widgets, prevLen + 1)
+                                    moved._container = tab.widgets
                                     tab.widgets[#tab.widgets + 1] = moved
                                 end
                                 return r1, r2
@@ -7816,11 +7847,14 @@ function Onyx:CreateWindow(options)
                         local method = Section[key]
                         if type(method) ~= "function" then return nil end
                         return function(_, ...)
-                            local handle = method(Section, ...)
-                            if handle and handle.Widget then
-                                handle.Widget.dependencyBox = box
+                            local prevLen = #Section.widgets
+                            local r1, r2 = method(Section, ...)
+                            for i = prevLen + 1, #Section.widgets do
+                                Section.widgets[i].dependencyBox = box
                             end
-                            return handle
+                            if r1 and r1.Widget then r1.Widget.dependencyBox = box end
+                            if r2 and r2.Widget then r2.Widget.dependencyBox = box end
+                            return r1, r2
                         end
                     end,
                 })
