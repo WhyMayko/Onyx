@@ -82,6 +82,17 @@ local ok, result = pcall(function()
         multi:Destroy()
     end)
 
+    test("dropdown constructor filters invalid defaults", function()
+        local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
+        assert(single.Value == nil)
+        local multi = section:AddDropdown("filteredDefault", {
+            Values = { "A", "B" }, Multi = true, Default = { "A", "missing" },
+        })
+        assert(multi.Value.A and not multi.Value.missing)
+        single:Destroy()
+        multi:Destroy()
+    end)
+
     test("dropdown refresh, selection and reset", function()
         local calls = 0
         local single = section:AddDropdown("refreshSingle", {

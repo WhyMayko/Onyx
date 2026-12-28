@@ -7636,9 +7636,10 @@ function Onyx:CreateWindow(options)
                 optionsList = optionsList or {}
                 local searchable = config.Searchable == true
                 local id = config.Index or config.Idx or label
-                if type(default) == "number" and optionsList[default] then
+                if type(default) == "number" and optionsList[default] ~= nil then
                     default = optionsList[default]
                 end
+                if default ~= nil and not hasOption(optionsList, default) then default = nil end
                 local widget = register({
                     type = "dropdown",
                     id = id,
@@ -7707,19 +7708,20 @@ function Onyx:CreateWindow(options)
                     if type(default) == "table" then
                         if #default > 0 and type(default[1]) ~= "boolean" then
                             for _, value in ipairs(default) do
-                                local resolved = (type(value) == "number" and optionsList[value]) or value
-                                selected[resolved] = true
+                                local resolved = value
+                                if type(value) == "number" and optionsList[value] ~= nil then resolved = optionsList[value] end
+                                if hasOption(optionsList, resolved) then selected[resolved] = true end
                             end
                         else
                             for k, v in pairs(default) do
-                                if v == true then
+                                if v == true and hasOption(optionsList, k) then
                                     selected[k] = true
                                 end
                             end
                         end
                     elseif type(default) == "number" and optionsList[default] ~= nil then
                         selected[optionsList[default]] = true
-                    else
+                    elseif hasOption(optionsList, default) then
                         selected[default] = true
                     end
                 end

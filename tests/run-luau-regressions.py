@@ -21,12 +21,22 @@ def section(start, end):
 
 
 prelude = "local Onyx={}\nlocal function safeCall(f, ...) if f then f(...) end end\n"
+constructor_context = """
+local Section = {}
+local function register(widget) return widget end
+local function specialDropdownValues() return nil end
+local function refreshSpecialDropdown() end
+local Window = {}
+function Window:_widgetHandle(widget) return makeHandle(widget) end
+"""
 code = (
     prelude
     + section("local function clamp(", "Onyx.Version =")
     + section("local function roundNumber(", "local function formatNumber(")
     + section("local function _isToggle(", "local function setDrawingValue(")
     + section("local function makeHandle(", "local function estimateTextWidth(")
+    + constructor_context
+    + section("function Section:AddDropdown(", "function Section:AddKeybind(")
     + tests
 )
 with tempfile.TemporaryDirectory(prefix="onyx-luau-") as directory:
