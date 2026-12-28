@@ -3599,71 +3599,103 @@ function Onyx:CreateWindow(options)
         return (lowerSearchText(value):gsub("%s+", ""))
     end
 
-    local function searchTextContains(value, search)
-        if value == nil then return false end
-        local text = lowerSearchText(value)
-        if string.find(text, search, 1, true) then return true end
-        local queryPos, textPos = 1, 1
-        while queryPos <= #search do
-            local nextPos = queryPos + 1
-            while nextPos <= #search do
-                local byte = string.byte(search, nextPos)
-                if byte < 128 or byte > 191 then break end
-                nextPos = nextPos + 1
-            end
-            local _, endPos = string.find(text, search:sub(queryPos, nextPos - 1), textPos, true)
-            if not endPos then return false end
-            textPos, queryPos = endPos + 1, nextPos
+    local function nextSearchCharacter(text, pos)
+        local nextPos = pos + 1
+        while nextPos <= #text do
+            local byte = string.byte(text, nextPos)
+            if byte < 128 or byte > 191 then break end
+            nextPos = nextPos + 1
         end
-        return true
+        return text:sub(pos, nextPos - 1), nextPos
     end
 
-    local function widgetMatchesSearch(window, widget, search)
+    local function searchTextScore(value, search)
+        if value == nil then return nil end
+        local text = normalizeSearch(value)
+        if text == "" then return nil end
+        local exact = string.find(text, search, 1, true)
+        if exact then
+            local previous = exact > 1 and text:sub(exact - 1, exact - 1) or ""
+            local boundary = exact == 1 or previous:match("[%s%p_]") ~= nil
+            return 100000 - exact + (boundary and 500 or 0) + #search * 5 + (text == search and 1000 or 0)
+        end
+        local queryPos, textPos, index, lastMatch, run, count, score = 1, 1, 0, 0, 0, 0, 0
+        local wanted, nextQuery = nextSearchCharacter(search, queryPos)
+        local previous = ""
+        while textPos <= #text do
+            local character, nextText = nextSearchCharacter(text, textPos)
+            index = index + 1
+            if character == wanted then
+                local boundary = index == 1 or previous:match("[%s%p_]") ~= nil
+                run = lastMatch == index - 1 and run + 1 or 1
+                score = score + 1 + (boundary and 6 or 0) + math.min(run - 1, 5) * 3
+                lastMatch, count, queryPos = index, count + 1, nextQuery
+                if queryPos > #search then return score - (lastMatch - count) * 0.05 end
+                wanted, nextQuery = nextSearchCharacter(search, queryPos)
+            end
+            previous, textPos = character, nextText
+        end
+        return nil
+    end
+
+    local function bestSearchScore(left, right)
+        if left == nil then return right end
+        if right == nil then return left end
+        return math.max(left, right)
+    end
+
+    local function widgetSearchScore(window, widget, search)
         if not isWidgetActive(widget) then
-            return false
+            return nil
         end
         local cache = window._searchCache
         if not cache then cache = setmetatable({}, { __mode = "k" }); window._searchCache = cache end
         local revision = window._searchRevision or 0
         local previous = cache[widget]
-        if previous and previous.search == search and previous.revision == revision then return previous.result end
-        local result = false
+        if previous and previous.search == search and previous.revision == revision then return previous.score end
+        local score
         if widget.type == "colorpair" or widget.type == "buttonpair" then
-            result = (widget.left and widgetMatchesSearch(window, widget.left, search))
-                or (widget.right and widgetMatchesSearch(window, widget.right, search)) or false
+            if widget.left then score = widgetSearchScore(window, widget.left, search) end
+            if widget.right then score = bestSearchScore(score, widgetSearchScore(window, widget.right, search)) end
         elseif widget.type == "sectiontabs" then
             for _, tab in ipairs(widget.tabs) do
-                if searchTextContains(tab.name, search) then result = true; break end
+                local hasActive = false
                 for _, child in ipairs(tab.widgets) do
-                    if widgetMatchesSearch(window, child, search) then result = true; break end
+                    if isWidgetActive(child) then
+                        hasActive = true
+                        score = bestSearchScore(score, widgetSearchScore(window, child, search))
+                    end
                 end
-                if result then break end
+                if hasActive then score = bestSearchScore(score, searchTextScore(tab.name, search)) end
             end
-        elseif searchTextContains(widget.label or widget.text, search)
-            or searchTextContains(widget.tooltip, search)
-            or searchTextContains(widget.disabledTooltip, search) then
-            result = true
-        elseif widget.type == "dropdown" or widget.type == "multidropdown" then
-            for i, value in ipairs(widget.options) do
-                if i > 200 then break end
-                if searchTextContains(value, search) then result = true; break end
+        else
+            score = searchTextScore(widget.label or widget.text, search)
+            if score == nil and (searchTextScore(widget.tooltip, search) ~= nil or searchTextScore(widget.disabledTooltip, search) ~= nil) then
+                score = 0
+            end
+            if score == nil and (widget.type == "dropdown" or widget.type == "multidropdown") then
+                for i, value in ipairs(widget.options) do
+                    if i > 200 then break end
+                    if searchTextScore(value, search) ~= nil then score = 0; break end
+                end
             end
         end
-        cache[widget] = { search = search, revision = revision, result = result }
-        return result
+        cache[widget] = { search = search, revision = revision, score = score }
+        return score
     end
 
-    local function searchMatchesContainer(section, search)
-        if not section then return false end
+    local function searchContainerScore(section, search)
+        if not section then return nil end
+        local score
         local sectionName = section.Name or ""
-        if sectionName:sub(1, 2) ~= "__" and searchTextContains(sectionName, search) then return true end
-        if section.description and searchTextContains(section.description, search) then return true end
+        if sectionName:sub(1, 2) ~= "__" then score = searchTextScore(sectionName, search) end
+        score = bestSearchScore(score, searchTextScore(section.description, search))
         local tab = section._tab
         if tab then
-            if searchTextContains(tab.Name, search) then return true end
-            if tab.Description and searchTextContains(tab.Description, search) then return true end
+            score = bestSearchScore(score, searchTextScore(tab.Name, search))
+            score = bestSearchScore(score, searchTextScore(tab.Description, search))
         end
-        return false
+        return score
     end
 
     function Window:_matchesSearch(widget, section)
@@ -3674,41 +3706,62 @@ function Onyx:CreateWindow(options)
         if search == "" then
             return true
         end
-        if searchMatchesContainer(section, search) then return true end
-        return widgetMatchesSearch(self, widget, search)
+        if widget.type == "sectiontabs" then
+            local hasActive = false
+            for _, tab in ipairs(widget.tabs) do
+                for _, child in ipairs(tab.widgets) do
+                    if isWidgetActive(child) then hasActive = true; break end
+                end
+                if hasActive then break end
+            end
+            if not hasActive then return false end
+        end
+        if searchContainerScore(section, search) ~= nil then return true end
+        return widgetSearchScore(self, widget, search) ~= nil
     end
 
     function Window:_selectSearchTab()
-        if normalizeSearch(self.SearchText) == "" or (self.ActiveTab and self.ActiveTab.IsKeyTab) then return end
-        local function matches(tab)
-            if tab.IsKeyTab then return false end
+        local search = normalizeSearch(self.SearchText)
+        if search == "" or (self.ActiveTab and self.ActiveTab.IsKeyTab) then return end
+        local function scoreTab(tab)
+            if tab.IsKeyTab then return nil end
+            local score
             for _, section in ipairs(tab.Sections) do
                 if section.visible ~= false and not section.destroyed then
+                    local containerScore = searchContainerScore(section, search)
                     for _, widget in ipairs(section.widgets) do
-                        if self:_matchesSearch(widget, section) then return true end
+                        if isWidgetActive(widget) then
+                            score = bestSearchScore(score, bestSearchScore(containerScore, widgetSearchScore(self, widget, search)))
+                        end
                     end
                 end
             end
-            return false
+            return score
         end
-        if self.ActiveTab and matches(self.ActiveTab) then return end
+        local best, bestScore, activeScore
+        local function consider(tab)
+            local score = scoreTab(tab)
+            if tab == self.ActiveTab then activeScore = score end
+            if score ~= nil and (bestScore == nil or score > bestScore) then best, bestScore = tab, score end
+        end
         for _, tab in ipairs(self.Tabs) do
             if tab.HasSubTabs then
                 for _, subtab in ipairs(tab.SubTabs) do
-                    if matches(subtab) then subtab:Select(true); return end
+                    consider(subtab)
                 end
-            elseif matches(tab) then
-                tab:Select(true)
-                return
+            else
+                consider(tab)
             end
         end
+        if activeScore ~= nil and (bestScore == nil or activeScore >= bestScore) then return end
+        if best then best:Select(true) end
     end
 
     local function tabboxShowsAll(window, widget, tab)
         local search = normalizeSearch(window.SearchText)
         if search == "" then return true end
-        if searchMatchesContainer(widget._section, search) then return true end
-        return searchTextContains(tab.name, search)
+        if searchContainerScore(widget._section, search) ~= nil then return true end
+        return searchTextScore(tab.name, search) ~= nil
     end
 
     local function tabboxChildVisible(window, widget, tab, child)
@@ -3717,20 +3770,28 @@ function Onyx:CreateWindow(options)
 
     local function tabboxActiveForSearch(window, widget)
         local active = widget.tabs[widget.active or 1]
-        local function matches(tab)
-            if tabboxShowsAll(window, widget, tab) then return true end
+        local search = normalizeSearch(window.SearchText)
+        if search == "" then return active end
+        local containerScore = searchContainerScore(widget._section, search)
+        local function scoreTab(tab)
+            local score, hasActive
             for _, child in ipairs(tab.widgets) do
-                if tabboxChildVisible(window, widget, tab, child) then return true end
+                if isWidgetActive(child) then
+                    hasActive = true
+                    score = bestSearchScore(score, widgetSearchScore(window, child, search))
+                end
             end
-            return false
+            if hasActive then score = bestSearchScore(score, bestSearchScore(containerScore, searchTextScore(tab.name, search))) end
+            return score
         end
-        if active and matches(active) then return active end
+        local best, bestScore, activeScore
         for i, tab in ipairs(widget.tabs) do
-            if matches(tab) then
-                widget.active = i
-                return tab
-            end
+            local score = scoreTab(tab)
+            if tab == active then activeScore = score end
+            if score ~= nil and (bestScore == nil or score > bestScore) then best, bestScore = i, score end
         end
+        if activeScore ~= nil and (bestScore == nil or activeScore >= bestScore) then return active end
+        if best then widget.active = best; return widget.tabs[best] end
         return active
     end
 

@@ -50,8 +50,26 @@ print("PASS hidden pair children do not match search")
 box.tabs[1].widgets = { { type = "label", text = "beta first", doesWrap = false } }
 box.active = 1
 window.SearchText = "beta"
+assert(window:_widgetHeight(box) == 67 and box.active == 2)
+box.tabs[1].widgets[1].text = "beta"
+invalidateWindowSearch(window)
+box.active = 1
 assert(window:_widgetHeight(box) == 67 and box.active == 1)
-print("PASS matching active subtab remains selected")
+print("PASS exact subtab match outranks partial match and ties preserve selection")
+
+local emptyBox = {
+    type = "sectiontabs", active = 1, _section = { Name = "Controls" },
+    tabs = {
+        { name = "NeedleEmpty", widgets = {} },
+        { name = "Other", widgets = { { type = "label", text = "NeedleEmpty", doesWrap = false } } },
+    },
+}
+window.SearchText = "needleempty"
+assert(window:_widgetHeight(emptyBox) == 67 and emptyBox.active == 2)
+emptyBox.tabs[2].widgets[1].visible = false
+window.SearchText = "controls"
+assert(not window:_matchesSearch(emptyBox, emptyBox._section))
+print("PASS empty matching subtabs do not capture search")
 
 local first = { Name = "First", Sections = {} }
 local second = { Name = "TargetGlobal", Sections = {} }
@@ -92,7 +110,17 @@ window:_selectSearchTab()
 assert(window.ActiveTab == second)
 print("PASS global search finds nested main subtabs")
 
+firstSection.widgets = { { type = "label", text = "Automatic Aim", doesWrap = false } }
+secondSection.widgets = { { type = "label", text = "Aim", doesWrap = false } }
+window.Tabs = { first, second }
+window.ActiveTab = first
+window.SearchText = "aim"
+window:_selectSearchTab()
+assert(window.ActiveTab == second)
+print("PASS global search prioritizes the strongest match")
+
 firstSection.widgets = { { type = "label", text = "beta", doesWrap = false, visible = false } }
+secondSection.widgets = { beta }
 window.Tabs = { first, second }
 window.ActiveTab = first
 window.SearchText = "beta"

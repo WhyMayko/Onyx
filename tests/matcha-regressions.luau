@@ -223,6 +223,18 @@ local ok, result = pcall(function()
         window.SearchText = "regression"
         box.Widget.active = 1
         assert(window:_widgetHeight(box.Widget) == 67 and box.Widget.active == 1)
+        box:GetTab(1):AddLabel("Automatic Aim")
+        box:GetTab(2):AddLabel("Aim")
+        window.SearchText = "aim"
+        box.Widget.active = 1
+        assert(window:_widgetHeight(box.Widget) == 67 and box.Widget.active == 2)
+        local emptyBox = section:AddTabbox({ "NeedleEmpty", "Other" })
+        local onlyChild = emptyBox:GetTab(2):AddLabel("NeedleEmpty")
+        window.SearchText = "needleempty"
+        assert(window:_widgetHeight(emptyBox.Widget) == 67 and emptyBox.Widget.active == 2)
+        onlyChild:SetVisible(false)
+        window.SearchText = "regression"
+        assert(not window:_matchesSearch(emptyBox.Widget, section))
         window._square, window._line, window._textCenter = oldSquare, oldLine, oldTextCenter
         window._click, window._renderWidget, window._closeClippedWidget = oldClick, oldRender, oldClose
         window.SearchText = ""
@@ -272,6 +284,14 @@ local ok, result = pcall(function()
         window.SearchText = "nesteduniqueneedle"
         window:_render()
         assert(window.ActiveTab == child and group.ActiveSubTab == child)
+        local partial = window:AddTab("PartialResults")
+        partial:AddLeftGroupbox("Controls"):AddLabel("Automatic Photon")
+        local exact = window:AddTab("ExactResults")
+        exact:AddLeftGroupbox("Options"):AddLabel("Photon")
+        partial:Select()
+        window.SearchText = "photon"
+        window:_render()
+        assert(window.ActiveTab == exact)
         local dropdown = targetSection:AddDropdown("SearchDropdown", {
             Values = { "Crimson", "Azure" }, Tooltip = "Choose carefully", DisabledTooltip = "Requires Beta",
         })

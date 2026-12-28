@@ -17,8 +17,8 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 
 ## Search differences requiring further review
 
-- Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx keeps an active tab with a matching visible control or selects the first matching tab, including nested tabs, while keeping search focus. Matcha regression checks cover this behavior, dynamic text updates and the key tab. Both support in-order fuzzy matching; Onyx does not yet rank matching tabs by score.
-- Upstream search can select the best matching tabbox subtab. Onyx keeps a matching active subtab or selects the first matching subtab and filters its contents. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified. Onyx does not yet rank matching subtabs by score.
+- Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx now scores visible results, selects a stronger matching tab when needed, and keeps the active tab on a tie. Matcha checks cover focus, nested tabs, dynamic changes and the key tab. The score function was compared with upstream in 2,000 generated cases plus Unicode examples using local Luau.
+- Upstream search can select the best matching tabbox subtab. Onyx scores matching subtabs and filters their contents, retaining the active one on a tie. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified.
 - Search changes need interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
 - Both implementations search tooltip text and dropdown values as well as control labels, group and tab names/descriptions, tabbox names and pair children. Onyx checks at most 200 dropdown options per control, matching the upstream scan limit. Matcha and isolated tests cover these search inputs and case-insensitive fuzzy matching in Latin, Greek and Cyrillic text.
 
