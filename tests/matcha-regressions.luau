@@ -352,6 +352,38 @@ local ok, result = pcall(function()
         local empty, emptyOk = manager:SaveJSON()
         assert(emptyOk and empty == "{}" and manager:LoadJSON(empty))
     end)
+
+    test("configuration round trip for supported controls", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeSaveManager(files)
+        local toggle = section:AddToggle("roundToggle", { Default = true })
+        local slider = section:AddSlider("roundSlider", { Min = 0, Max = 5, Default = 1.25, Precision = 2 })
+        local single = section:AddDropdown("roundSingle", { Values = { "A", "B" }, Default = 1 })
+        local multi = section:AddDropdown("roundMulti", { Values = { "A", "B" }, Default = { "A", "B" }, Multi = true })
+        local color = section:AddColorPicker("roundColor", { Default = Color3.new(0.2, 0.4, 0.6), Transparency = 0.3 })
+        local key = section:AddKeyPicker("roundKey", { Default = "F", Mode = "Toggle" })
+        manager.Library = {
+            Options = { Slider = slider, Single = single, Multi = multi, Color = color, Key = key },
+            Toggles = { Toggle = toggle },
+        }
+        assert(manager:Save("RoundTrip"))
+        toggle:SetValue(false)
+        slider:SetValue(4)
+        single:SetValue("B")
+        multi:SetValue({})
+        color:SetValueRGB(Color3.new(1, 0, 0), 0)
+        key:SetValue("G", "Hold")
+        assert(manager:Load("RoundTrip"))
+        assert(toggle.Value == true and slider.Value == 1.25 and single.Value == "A")
+        assert(multi.Value.A == true and multi.Value.B == true)
+        local restored, transparency = color:Get()
+        assert(math.abs(restored.R - 0.2) < 0.001 and math.abs(restored.G - 0.4) < 0.001 and math.abs(restored.B - 0.6) < 0.001)
+        assert(math.abs(transparency - 0.3) < 0.001 and key.Value == "F" and key.Mode == "Toggle")
+        multi:SetValue({})
+        assert(manager:Save("EmptyMulti"))
+        multi:SetValue({ A = true })
+        assert(manager:Load("EmptyMulti") and next(multi.Value) == nil)
+    end)
 end)
 
 if not ok then
