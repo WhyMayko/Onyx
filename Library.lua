@@ -7488,18 +7488,14 @@ function Onyx:CreateWindow(options)
                 local id = config.Index or config.Idx or label
                 local minValue = config.Min or 0
                 local maxValue = config.Max or 100
-                local rounding = config.Rounding or 0
+                local rounding = config.Rounding or config.Precision or 0
+                if config.Round == false then rounding = false end
                 local default = config.Default
                 if default == nil then
                     default = minValue
                 end
                 default = clamp(default, minValue, maxValue)
-                if rounding == 0 then
-                    default = math.floor(default + 0.5)
-                else
-                    local p = 10 ^ rounding
-                    default = math.floor(default * p + 0.5) / p
-                end
+                if rounding ~= false then default = roundNumber(default, rounding) end
                 local widget = register({
                     type = "slider",
                     id = id,
@@ -7514,7 +7510,7 @@ function Onyx:CreateWindow(options)
                     _default = clamp(default, minValue, maxValue),
                     prefix = config.Prefix or "",
                     suffix = config.Suffix or "",
-                    rounding = config.Round == false and false or (config.Rounding or config.Precision or 0),
+                    rounding = rounding,
                     integer = config.Integer == true,
                     compact = config.Compact == true,
                     hideMax = config.HideMax == true,
