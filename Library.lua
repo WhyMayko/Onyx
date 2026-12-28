@@ -1063,11 +1063,43 @@ local function makeHandle(widget)
     end
     function handle:SetVisible(visible)
         widget.visible = visible == true
+        if not widget.visible then
+            local win = widget._window or Onyx.ActiveWindow
+            if win and win._closeClippedWidget then
+                win:_closeClippedWidget(widget)
+            end
+        end
     end
     function handle:Destroy()
         if widget.destroyed then return end
         widget.destroyed = true
         widget.visible = false
+        widget.popup = nil
+        local win = widget._window or Onyx.ActiveWindow
+        if win and win._closeClippedWidget then
+            win:_closeClippedWidget(widget)
+        end
+        if widget._parentPair then
+            local pair = widget._parentPair
+            if pair.left == widget then
+                pair.left = nil
+            elseif pair.right == widget then
+                pair.right = nil
+            end
+            widget._parentPair = nil
+            if not pair.left and not pair.right then
+                pair.destroyed = true
+                pair.visible = false
+                if pair._section and pair._section.widgets then
+                    for i = #pair._section.widgets, 1, -1 do
+                        if pair._section.widgets[i] == pair then
+                            table.remove(pair._section.widgets, i)
+                            break
+                        end
+                    end
+                end
+            end
+        end
         if widget._section and widget._section.widgets then
             for i = #widget._section.widgets, 1, -1 do
                 if widget._section.widgets[i] == widget then
@@ -3460,9 +3492,20 @@ function Onyx:CreateWindow(options)
         return handle
     end
 
+    local function isPairChildActive(child)
+        return child ~= nil and child.destroyed ~= true and child.visible ~= false and dependencyVisible(child)
+    end
+
     function Window:_matchesSearch(widget, section)
-        if widget.visible == false or not dependencyVisible(widget) then
+        if widget.destroyed == true or widget.visible == false or not dependencyVisible(widget) then
             return false
+        end
+        if widget.type == "colorpair" or widget.type == "buttonpair" then
+            local leftOn = isPairChildActive(widget.left)
+            local rightOn = isPairChildActive(widget.right)
+            if not leftOn and not rightOn then
+                return false
+            end
         end
         local search = string.lower(self.SearchText or "")
         if search == "" then
@@ -3534,8 +3577,14 @@ function Onyx:CreateWindow(options)
         elseif widget.type == "colorpicker" then
             base = 18
         elseif widget.type == "colorpair" then
+            if not isPairChildActive(widget.left) and not isPairChildActive(widget.right) then
+                return 0
+            end
             base = 18
         elseif widget.type == "buttonpair" then
+            if not isPairChildActive(widget.left) and not isPairChildActive(widget.right) then
+                return 0
+            end
             base = 21
         elseif widget.type == "sectiontabs" then
             local height = math.floor(49 * scale)
@@ -4251,10 +4300,11 @@ function Onyx:CreateWindow(options)
 	end
 
     function Window:_rowMetrics(y, scale, textSize)
-        local rowH = math.floor(18 * scale + 0.5)
+        local ts = textSize or 14
+        local rowH = math.floor(math.max(18, ts + 4) * scale + 0.5)
         local swatchSize = math.floor(18 * scale)
         local swatchY = y + math.floor((rowH - swatchSize) / 2)
-        local scaledTextSize = math.floor((textSize or 14) * scale + 0.5)
+        local scaledTextSize = math.floor(ts * scale + 0.5)
         local textY = y + math.floor(rowH / 2) - math.floor(scaledTextSize / 2)
         return rowH, swatchSize, swatchY, scaledTextSize, textY
     end
@@ -4402,10 +4452,20 @@ function Onyx:CreateWindow(options)
             self:_renderColorPicker(widget, x, y, w, z)
         elseif widget.type == "colorpair" then
             local scale = self:GetScale()
-            local gap = math.floor(14 * scale)
-            local itemW = math.floor((w - gap) / 2)
-            self:_renderColorPicker(widget.left, x, y, itemW, z)
-            self:_renderColorPicker(widget.right, x + itemW + gap, y, w - itemW - gap, z)
+            local leftOn = isPairChildActive(widget.left)
+            local rightOn = isPairChildActive(widget.right)
+            if not leftOn and widget.left then self:_closeClippedWidget(widget.left) end
+            if not rightOn and widget.right then self:_closeClippedWidget(widget.right) end
+            if leftOn and rightOn then
+                local gap = math.floor(14 * scale)
+                local itemW = math.floor((w - gap) / 2)
+                self:_renderColorPicker(widget.left, x, y, itemW, z)
+                self:_renderColorPicker(widget.right, x + itemW + gap, y, w - itemW - gap, z)
+            elseif leftOn then
+                self:_renderColorPicker(widget.left, x, y, w, z)
+            elseif rightOn then
+                self:_renderColorPicker(widget.right, x, y, w, z)
+            end
         elseif widget.type == "label" then
             local scale = self:GetScale()
             local addons = widget.addons or {}
@@ -4463,10 +4523,18 @@ function Onyx:CreateWindow(options)
             self:_renderButtonWidget(widget, x, y, w, z)
         elseif widget.type == "buttonpair" then
             local scale = self:GetScale()
-            local gap = math.floor(9 * scale)
-            local itemW = math.floor((w - gap) / 2)
-            self:_renderButtonWidget(widget.left, x, y, itemW, z)
-            self:_renderButtonWidget(widget.right, x + itemW + gap, y, w - itemW - gap, z)
+            local leftOn = isPairChildActive(widget.left)
+            local rightOn = isPairChildActive(widget.right)
+            if leftOn and rightOn then
+                local gap = math.floor(9 * scale)
+                local itemW = math.floor((w - gap) / 2)
+                self:_renderButtonWidget(widget.left, x, y, itemW, z)
+                self:_renderButtonWidget(widget.right, x + itemW + gap, y, w - itemW - gap, z)
+            elseif leftOn then
+                self:_renderButtonWidget(widget.left, x, y, w, z)
+            elseif rightOn then
+                self:_renderButtonWidget(widget.right, x, y, w, z)
+            end
         elseif widget.type == "sectiontabs" then
             self:_renderSectionTabs(widget, x, y, w, z)
         elseif widget.type == "checkbox" then
@@ -5038,7 +5106,12 @@ function Onyx:CreateWindow(options)
 
     function Window:_renderColorPickerPopup()
         local widget = self.ColorPickerTarget
-        if not widget or not widget.popup then
+        if not widget or not widget.popup or widget.destroyed == true or widget.visible == false or widget.disabled == true then
+            if self.ColorPickerTarget then
+                self:_releaseInteraction(self.ColorPickerTarget)
+                self.ColorPickerTarget = nil
+                self.ColorPickerDrag = nil
+            end
             return nil
         end
         if not self.ColorPickerDrag then
@@ -7183,7 +7256,9 @@ function Onyx:CreateWindow(options)
                         _doubleConfirm = subInfo.DoubleClick == true or nil,
                         _confirmPending = false,
                     }
-                    register({ type = "buttonpair", left = widget, right = rightWidget, visible = true })
+                    local pair = register({ type = "buttonpair", left = widget, right = rightWidget, visible = true })
+                    widget._parentPair = pair
+                    rightWidget._parentPair = pair
                     return Window:_widgetHandle(rightWidget)
                 end
                 return handle
@@ -7214,7 +7289,9 @@ function Onyx:CreateWindow(options)
                     _doubleConfirm = rightInfo.DoubleClick == true or nil,
                     _confirmPending = false,
                 }
-                register({ type = "buttonpair", left = leftWidget, right = rightWidget, visible = true })
+                local pair = register({ type = "buttonpair", left = leftWidget, right = rightWidget, visible = true })
+                leftWidget._parentPair = pair
+                rightWidget._parentPair = pair
                 return Window:_widgetHandle(leftWidget), Window:_widgetHandle(rightWidget)
             end
 
@@ -7681,7 +7758,9 @@ function Onyx:CreateWindow(options)
                 end
                 local leftWidget = makeWidget(leftLabel, leftInfo)
                 local rightWidget = makeWidget(rightLabel, rightInfo)
-                register({ type = "colorpair", left = leftWidget, right = rightWidget, visible = true })
+                local pair = register({ type = "colorpair", left = leftWidget, right = rightWidget, visible = true })
+                leftWidget._parentPair = pair
+                rightWidget._parentPair = pair
                 return Window:_widgetHandle(leftWidget), Window:_widgetHandle(rightWidget)
             end
 
