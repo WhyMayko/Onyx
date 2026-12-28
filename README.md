@@ -1,12 +1,13 @@
 # Onyx
 
-Matcha Drawing-API UI library modeled 1:1 on Obsidian.
+Matcha Drawing-API UI library modeled on Obsidian.
 
 ## Quick Start
 
 ```lua
-local Onyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Loader.lua"))()
-local Library = Onyx.Library
+local repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
+loadstring(game:HttpGet(repo .. "Loader.lua"))()
+local Library, ThemeManager, SaveManager, EssentialsManager = _G.Onyx()
 
 local Window = Library:CreateWindow({
     Title = "Onyx",
@@ -20,3 +21,40 @@ local Window = Library:CreateWindow({
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Example.lua"))()
 ```
+
+## Color Pickers
+
+Both attached and standalone color pickers use the same `18px` row height (+ `8px` section gap = `26px` pitch at 100% scale) and `18x18px` swatch:
+
+```lua
+-- Attached to a label or toggle (Obsidian-compatible)
+Groupbox:AddLabel("Box Color"):AddColorPicker("BoxColor", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = "Box Color",
+    Transparency = 0,
+})
+
+-- Standalone picker (Onyx extension)
+Groupbox:AddColorPicker("CommonCol", {
+    Text = "Common",
+    Title = "Common",
+    Default = Color3.fromRGB(255, 246, 232),
+})
+
+-- Side-by-side pair (Onyx extension)
+Groupbox:AddColorPickerPair(
+    "AllyCol", { Text = "Ally", Default = Color3.fromRGB(70, 220, 120) },
+    "EnemyCol", { Text = "Enemy", Default = Color3.fromRGB(255, 70, 70) }
+)
+```
+
+## Differences from Original Obsidian & Matcha Limits
+
+Original Obsidian renders through Roblox `ScreenGui` / `Instance.new` / `TweenService`. Onyx renders purely through Matcha's `Drawing` API:
+
+- **Swatch size (`18x18px` vs `21x21px`):** Onyx uses `18x18px` swatches so standalone, label-attached, and toggle-attached rows stay flush inside `18px` rows without overlapping the `8px` section gap or clipping at 125%/150%/200% DPI scaling.
+- **Color picker popup:** The SV map reserves `200px` and the hue/alpha bars reserve `16px` externally, with a `2px` inner frame padding for border contrast. Clicking the HEX or RGB fields copies the value to clipboard (inline text editing inside the popup and popup resizing are not implemented to keep Drawing pool usage low).
+- **Standalone `Section:AddColorPicker` / `AddColorPickerPair`:** Onyx extensions in addition to Obsidian's `Label:AddColorPicker` / `Toggle:AddColorPicker`. Row text resolves `Text` -> `Label` -> `Title` -> `id`.
+- **`Section:AddDropdown` without `Text`:** Onyx falls back to the widget ID and keeps the `39px` row height (title + `21px` box), whereas Obsidian omits the title row when `Text` is omitted.
+- **Section headers:** Onyx uses a fixed `34px` header height and fits long titles to available width; Obsidian sizes headers dynamically to content.
+- **Fonts & input:** Matcha exposes a fixed set of `Drawing.Fonts` (`SystemBold` default) and VK numeric keycodes via `Library:KeyCode(...)` rather than Roblox `Enum.KeyCode` or `TextBox` focus events.

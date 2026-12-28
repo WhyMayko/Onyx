@@ -133,18 +133,35 @@ local function BuildShowcase(customLib)
     SubAim:AddLeftGroupbox("Targeting", "crosshair"):AddToggle("SubAimToggle", { Text = "Lock Target", Default = false })
     SubTrig:AddLeftGroupbox("Triggerbot", "zap"):AddSlider("TriggerDelay", { Text = "Delay", Default = 40, Min = 0, Max = 250, Rounding = 0, Suffix = "ms" })
 
-    -- Visuals Tab
-    local VisLeft = Tabs.Visuals:AddLeftGroupbox("Colors", "palette")
+    -- Visuals Tab (demonstrates standalone, label-attached, and paired color pickers)
+    local VisLeft = Tabs.Visuals:AddLeftGroupbox("Attached Pickers", "palette")
     VisLeft:AddLabel("Box Color"):AddColorPicker("BoxColor", {
         Default = Color3.fromRGB(255, 255, 255),
         Title = "Box Color",
         Transparency = 0,
+    })
+    VisLeft:AddLabel("Outline Color"):AddColorPicker("OutlineColor", {
+        Default = Color3.fromRGB(125, 85, 255),
+        Title = "Outline Color",
     })
     VisLeft:AddLabel("Panic Key"):AddKeyPicker("PanicKey", {
         Default = "End",
         Mode = "Toggle",
         Text = "Panic Key",
     })
+    VisLeft:AddColorPickerPair(
+        "PairLeft", { Text = "Ally", Default = Color3.fromRGB(70, 220, 120) },
+        "PairRight", { Text = "Enemy", Default = Color3.fromRGB(255, 70, 70) }
+    )
+
+    local VisRight = Tabs.Visuals:AddRightGroupbox("Rarity Colors", "palette")
+    VisRight:AddColorPicker("CommonCol", { Text = "Common", Title = "Common", Default = Color3.fromRGB(255, 246, 232) })
+    VisRight:AddColorPicker("UncommonCol", { Text = "Uncommon", Title = "Uncommon", Default = Color3.fromRGB(84, 184, 104) })
+    VisRight:AddColorPicker("RareCol", { Text = "Rare", Title = "Rare", Default = Color3.fromRGB(152, 98, 216) })
+    VisRight:AddColorPicker("MythicCol", { Text = "Mythic", Title = "Mythic", Default = Color3.fromRGB(208, 62, 58) })
+    VisRight:AddColorPicker("LegendaryCol", { Text = "Legendary", Title = "Legendary", Default = Color3.fromRGB(228, 184, 62) })
+    VisRight:AddColorPicker("SecretCol", { Text = "Secret", Title = "Secret", Default = Color3.fromRGB(110, 60, 170) })
+    VisRight:AddColorPicker("BoundlessCol", { Text = "Boundless", Title = "Boundless", Default = Color3.fromRGB(80, 255, 150) })
 
     Lib:SetupSettingsTab(Window)
 
