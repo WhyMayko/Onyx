@@ -26,7 +26,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Ex
 
 With Matcha MCP running locally and no Onyx window active, run `python tests/run-matcha-regressions.py`. The checks create and unload a hidden test window and report failures in the terminal.
 
-For isolated dropdown and slider handle tests without Matcha, run `python tests/run-luau-regressions.py <path-to-luau>`. These tests use the Luau CLI and simulated dependencies; they do not replace Matcha runtime tests.
+For isolated dropdown, slider and tabbox search tests without Matcha, run `python tests/run-luau-regressions.py <path-to-luau>`. These tests use the Luau CLI and simulated dependencies; they do not replace Matcha runtime tests.
 
 ## Color Pickers
 

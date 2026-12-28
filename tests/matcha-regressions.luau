@@ -199,6 +199,35 @@ local ok, result = pcall(function()
         end
     end)
 
+    test("tabbox search opens and filters matching subtab", function()
+        local box = section:AddTabbox({ "First", "Second" })
+        box:GetTab(1):AddLabel("Alpha")
+        box:GetTab(2):AddLabel("Beta")
+        box:GetTab(2):AddLabel("Gamma")
+        window.SearchText = "beta"
+        assert(window:_widgetHeight(box.Widget) == 67 and box.Widget.active == 2)
+        local drawn = {}
+        local oldSquare, oldLine, oldTextCenter = window._square, window._line, window._textCenter
+        local oldClick, oldRender, oldClose = window._click, window._renderWidget, window._closeClippedWidget
+        window._square, window._line, window._textCenter = function() end, function() end, function() end
+        window._click = function() return false end
+        window._renderWidget = function(_, widget) drawn[#drawn + 1] = widget end
+        window._closeClippedWidget = function() end
+        window:_renderSectionTabs(box.Widget, 0, 0, 200, 1)
+        assert(#drawn == 1 and drawn[1].text == "Beta")
+        window.SearchText = "second"
+        assert(window:_widgetHeight(box.Widget) == 93)
+        drawn = {}
+        window:_renderSectionTabs(box.Widget, 0, 0, 200, 1)
+        assert(#drawn == 2 and drawn[1].text == "Beta" and drawn[2].text == "Gamma")
+        window.SearchText = "regression"
+        box.Widget.active = 1
+        assert(window:_widgetHeight(box.Widget) == 67 and box.Widget.active == 1)
+        window._square, window._line, window._textCenter = oldSquare, oldLine, oldTextCenter
+        window._click, window._renderWidget, window._closeClippedWidget = oldClick, oldRender, oldClose
+        window.SearchText = ""
+    end)
+
     test("disabled dependency hides its controls", function()
         local toggle = section:AddToggle("dependency", { Default = true })
         local box = section:AddDependencyBox()

@@ -3597,6 +3597,40 @@ function Onyx:CreateWindow(options)
         return string.find(string.lower(widgetSearchText(widget)), search, 1, true) ~= nil
     end
 
+    local function tabboxShowsAll(window, widget, tab)
+        local search = string.lower(window.SearchText or "")
+        if search == "" then return true end
+        local sectionName = widget._section and widget._section.Name
+        if sectionName then
+            sectionName = string.lower(sectionName)
+            if sectionName:sub(1, 2) ~= "__" and string.find(sectionName, search, 1, true) then return true end
+        end
+        return string.find(string.lower(tab.name or ""), search, 1, true) ~= nil
+    end
+
+    local function tabboxChildVisible(window, widget, tab, child)
+        return isWidgetActive(child) and (tabboxShowsAll(window, widget, tab) or window:_matchesSearch(child))
+    end
+
+    local function tabboxActiveForSearch(window, widget)
+        local active = widget.tabs[widget.active or 1]
+        local function matches(tab)
+            if tabboxShowsAll(window, widget, tab) then return true end
+            for _, child in ipairs(tab.widgets) do
+                if tabboxChildVisible(window, widget, tab, child) then return true end
+            end
+            return false
+        end
+        if active and matches(active) then return active end
+        for i, tab in ipairs(widget.tabs) do
+            if matches(tab) then
+                widget.active = i
+                return tab
+            end
+        end
+        return active
+    end
+
     function Window:_labelAddonMetrics(widget, scale)
         local addons = widget.addons
         if not addons or #addons == 0 then
@@ -3647,14 +3681,14 @@ function Onyx:CreateWindow(options)
             base = 21
         elseif widget.type == "sectiontabs" then
             local height = math.floor(49 * scale)
-            local active = widget.tabs[widget.active or 1]
+            local active = tabboxActiveForSearch(self, widget)
             if active then
                 local visibleCount = 0
                 local gap = math.floor(8 * scale)
                 local padX = math.floor(7 * scale)
                 local innerW = math.max(1, (widget._calcWidth or math.floor(200 * scale)) - padX * 2)
                 for _, child in ipairs(active.widgets) do
-                    if isWidgetActive(child) then
+                    if tabboxChildVisible(self, widget, active, child) then
                         child._calcWidth = innerW
                         height = height + self:_widgetHeight(child)
                         visibleCount = visibleCount + 1
@@ -4433,6 +4467,7 @@ function Onyx:CreateWindow(options)
     end
 
     function Window:_renderSectionTabs(widget, x, y, w, z)
+        tabboxActiveForSearch(self, widget)
         local scale = self:GetScale()
         local tabBarH = math.floor(34 * scale)
         local barY = y
@@ -4468,16 +4503,18 @@ function Onyx:CreateWindow(options)
         local cy = barY + tabBarH + math.floor(8 * scale)
         local visibleCount = 0
         for _, child in ipairs(active.widgets) do
-            if isWidgetActive(child) then visibleCount = visibleCount + 1 end
+            if tabboxChildVisible(self, widget, active, child) then visibleCount = visibleCount + 1 end
         end
         local childIdx = 0
         for _, child in ipairs(active.widgets) do
-            if isWidgetActive(child) then
+            if tabboxChildVisible(self, widget, active, child) then
                 child._calcWidth = innerW
                 local childH = self:_widgetHeight(child)
                 self:_renderWidget(child, x + padX, cy, innerW, z + 4, contentClipTop, self._clipBottom)
                 childIdx = childIdx + 1
                 cy = cy + childH + (childIdx < visibleCount and gap or 0)
+            else
+                self:_closeClippedWidget(child)
             end
         end
     end

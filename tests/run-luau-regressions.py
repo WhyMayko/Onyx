@@ -10,6 +10,7 @@ import tempfile
 root = Path(__file__).resolve().parent.parent
 source = (root / "Library.lua").read_text(encoding="utf-8")
 tests = (root / "tests" / "dropdown-regressions.luau").read_text(encoding="utf-8")
+search_tests = (root / "tests" / "search-regressions.luau").read_text(encoding="utf-8")
 luau = sys.argv[1] if len(sys.argv) > 1 else shutil.which("luau")
 if not luau:
     raise SystemExit("Provide the path to the Luau CLI as the first argument!")
@@ -29,6 +30,13 @@ local function refreshSpecialDropdown() end
 local Window = {}
 function Window:_widgetHandle(widget) return makeHandle(widget) end
 """
+search_context = """
+local Window = {}
+function Window:GetScale() return 1 end
+local function dependencyVisible(widget) return widget.dependencyHidden ~= true end
+local function fitTextToWidth(text) return text end
+local Theme = {}
+"""
 code = (
     prelude
     + section("local function clamp(", "Onyx.Version =")
@@ -38,6 +46,13 @@ code = (
     + constructor_context
     + section("function Section:AddDropdown(", "function Section:AddKeybind(")
     + tests
+    + "\ndo\n"
+    + search_context
+    + section("local function isPairChildActive(", "function Window:_labelAddonMetrics(")
+    + section("function Window:_widgetHeight(", "function Window:_sectionHeight(")
+    + section("function Window:_renderSectionTabs(", "function Window:_renderWidget(")
+    + search_tests
+    + "\nend\n"
 )
 with tempfile.TemporaryDirectory(prefix="onyx-luau-") as directory:
     script = Path(directory) / "regressions.luau"
