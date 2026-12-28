@@ -17,9 +17,10 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 
 ## Search differences requiring further review
 
-- Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx evaluates its search while rendering the active tab and does not implement that global tab selection.
+- Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx now keeps an active tab with a matching visible control or selects the first matching tab, including nested tabs, while keeping search focus. Matcha regression checks cover this behavior, dynamic text updates and the key tab. Onyx does not yet implement upstream fuzzy scoring or ranking.
 - Upstream search can select the best matching tabbox subtab. Onyx now keeps a matching active subtab or selects the first matching subtab and filters its contents. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified. Onyx does not implement upstream fuzzy scoring.
 - Search changes need interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
+- Upstream also searches tooltip text and dropdown values. Onyx currently searches control labels, group and tab names/descriptions, tabbox names and pair children. Tooltip and dropdown-value matching remain compatibility gaps.
 
 ## Runtime and verification
 

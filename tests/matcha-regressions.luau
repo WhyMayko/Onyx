@@ -241,6 +241,43 @@ local ok, result = pcall(function()
         label:Destroy()
         toggle:Destroy()
     end)
+
+    test("global search keeps input focus and selects matching tabs", function()
+        local target = window:AddTab("TargetGlobal")
+        local targetSection = target:AddLeftGroupbox("Network")
+        local match = targetSection:AddLabel("FluxQuantumUnique")
+        tab:Select()
+        window.SearchFocused = true
+        window.InputFocus = "Search"
+        window.SearchText = "fluxquantumunique"
+        window:_render()
+        assert(window.ActiveTab == target and window.SearchFocused and window.InputFocus == "Search")
+        tab:Select()
+        window.SearchText = "targetglobal"
+        window:_render()
+        assert(window.ActiveTab == target and window:_matchesSearch(match.Widget, targetSection))
+        tab:Select()
+        window.SearchText = "dynamicuniqueneedle"
+        window._lastSearchText = window.SearchText
+        match:SetText("DynamicUniqueNeedle")
+        assert(window._lastSearchText == nil)
+        window:_render()
+        assert(window.ActiveTab == target)
+        local group = window:AddTab({ Name = "SearchGroup", SubTabs = true })
+        local child = group:AddSubTab("SearchChild")
+        child:AddLeftGroupbox("Nested"):AddLabel("NestedUniqueNeedle")
+        tab:Select()
+        window.SearchText = "nesteduniqueneedle"
+        window:_render()
+        assert(window.ActiveTab == child and group.ActiveSubTab == child)
+        local keyTab = window:AddKeyTab("SearchKey")
+        keyTab:Select()
+        window.SearchText = "dynamicuniqueneedle"
+        window:_render()
+        assert(window.ActiveTab == keyTab)
+        window.SearchText = ""
+        tab:Select()
+    end)
 end)
 
 if not ok then

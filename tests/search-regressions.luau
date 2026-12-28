@@ -52,3 +52,55 @@ box.active = 1
 window.SearchText = "beta"
 assert(window:_widgetHeight(box) == 67 and box.active == 1)
 print("PASS matching active subtab remains selected")
+
+local first = { Name = "First", Sections = {} }
+local second = { Name = "TargetGlobal", Sections = {} }
+local firstSection = { Name = "Controls", widgets = { alpha }, _tab = first }
+local secondSection = { Name = "Network", widgets = { beta }, _tab = second }
+first.Sections = { firstSection }
+second.Sections = { secondSection }
+function first:Select(preserve) assert(preserve); window.ActiveTab = self end
+function second:Select(preserve) assert(preserve); window.ActiveTab = self end
+window.Tabs = { first, second }
+window.ActiveTab = first
+window.SearchText = "beta"
+window:_selectSearchTab()
+assert(window.ActiveTab == second)
+print("PASS global search selects a matching tab")
+
+window.ActiveTab = first
+window.SearchText = "targetglobal"
+window:_selectSearchTab()
+assert(window.ActiveTab == second and window:_matchesSearch(beta, secondSection))
+print("PASS tab-name search reveals its controls")
+
+window.ActiveTab = first
+window.SearchText = "alpha"
+window:_selectSearchTab()
+assert(window.ActiveTab == first)
+window.ActiveTab = { IsKeyTab = true }
+window.SearchText = "beta"
+window:_selectSearchTab()
+assert(window.ActiveTab.IsKeyTab)
+print("PASS active result and key tab are preserved")
+
+local parent = { Name = "Parent", HasSubTabs = true, SubTabs = { second } }
+window.Tabs = { first, parent }
+window.ActiveTab = first
+window.SearchText = "beta"
+window:_selectSearchTab()
+assert(window.ActiveTab == second)
+print("PASS global search finds nested main subtabs")
+
+firstSection.widgets = { { type = "label", text = "beta", doesWrap = false, visible = false } }
+window.Tabs = { first, second }
+window.ActiveTab = first
+window.SearchText = "beta"
+window:_selectSearchTab()
+assert(window.ActiveTab == second)
+firstSection.visible = false
+firstSection.widgets[1].visible = true
+window.ActiveTab = first
+window:_selectSearchTab()
+assert(window.ActiveTab == second)
+print("PASS hidden controls and sections do not capture global search")

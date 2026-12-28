@@ -841,8 +841,13 @@ local function formatNumber(value, decimals)
 end
 local function _scaled(x, s) return math.floor(x * s + 0.5) end
 local function _isToggle(w) return w.type == "toggle" or w.type == "checkbox" end
+local function invalidateSearch(widget)
+    local window = widget._window or Onyx.ActiveWindow
+    if window and window.SearchText and window.SearchText ~= "" then window._lastSearchText = nil end
+end
 local function _fire(w, ...)
     if w.disabled == true then return end
+    if _isToggle(w) or w.type == "dropdown" or w.type == "multidropdown" then invalidateSearch(w) end
     safeCall(w.callback, ...)
     safeCall(w.changed, ...)
 end
@@ -1087,9 +1092,11 @@ local function makeHandle(widget)
     function handle:SetText(text)
         widget.label = tostring(text or "")
         widget.text = tostring(text or "")
+        invalidateSearch(widget)
     end
     function handle:SetVisible(visible)
         widget.visible = visible == true
+        invalidateSearch(widget)
         if not widget.visible then
             local win = widget._window or Onyx.ActiveWindow
             if win and win._closeClippedWidget then
@@ -1101,6 +1108,7 @@ local function makeHandle(widget)
         if widget.destroyed then return end
         widget.destroyed = true
         widget.visible = false
+        invalidateSearch(widget)
         widget.popup = nil
         local win = widget._window or Onyx.ActiveWindow
         if win and win._closeClippedWidget then
@@ -1156,6 +1164,7 @@ local function makeHandle(widget)
     end
     function handle:SetDisabled(disabled)
         widget.disabled = disabled == true
+        invalidateSearch(widget)
         if widget.disabled then
             local win = widget._window or Onyx.ActiveWindow
             if win and win._closeClippedWidget then
@@ -3580,6 +3589,19 @@ function Onyx:CreateWindow(options)
         return tostring(widget.label or widget.text or "")
     end
 
+    local function searchMatchesContainer(section, search)
+        if not section then return false end
+        local sectionName = string.lower(section.Name or "")
+        if sectionName:sub(1, 2) ~= "__" and string.find(sectionName, search, 1, true) then return true end
+        if section.description and string.find(string.lower(section.description), search, 1, true) then return true end
+        local tab = section._tab
+        if tab then
+            if string.find(string.lower(tab.Name or ""), search, 1, true) then return true end
+            if tab.Description and string.find(string.lower(tab.Description), search, 1, true) then return true end
+        end
+        return false
+    end
+
     function Window:_matchesSearch(widget, section)
         if not isWidgetActive(widget) then
             return false
@@ -3588,23 +3610,40 @@ function Onyx:CreateWindow(options)
         if search == "" then
             return true
         end
-        if section and section.Name then
-            local sectionName = string.lower(section.Name)
-            if sectionName:sub(1, 2) ~= "__" and string.find(sectionName, search, 1, true) then
-                return true
+        if searchMatchesContainer(section, search) then return true end
+        return string.find(string.lower(widgetSearchText(widget)), search, 1, true) ~= nil
+    end
+
+    function Window:_selectSearchTab()
+        if (self.SearchText or "") == "" or (self.ActiveTab and self.ActiveTab.IsKeyTab) then return end
+        local function matches(tab)
+            if tab.IsKeyTab then return false end
+            for _, section in ipairs(tab.Sections) do
+                if section.visible ~= false and not section.destroyed then
+                    for _, widget in ipairs(section.widgets) do
+                        if self:_matchesSearch(widget, section) then return true end
+                    end
+                end
+            end
+            return false
+        end
+        if self.ActiveTab and matches(self.ActiveTab) then return end
+        for _, tab in ipairs(self.Tabs) do
+            if tab.HasSubTabs then
+                for _, subtab in ipairs(tab.SubTabs) do
+                    if matches(subtab) then subtab:Select(true); return end
+                end
+            elseif matches(tab) then
+                tab:Select(true)
+                return
             end
         end
-        return string.find(string.lower(widgetSearchText(widget)), search, 1, true) ~= nil
     end
 
     local function tabboxShowsAll(window, widget, tab)
         local search = string.lower(window.SearchText or "")
         if search == "" then return true end
-        local sectionName = widget._section and widget._section.Name
-        if sectionName then
-            sectionName = string.lower(sectionName)
-            if sectionName:sub(1, 2) ~= "__" and string.find(sectionName, search, 1, true) then return true end
-        end
+        if searchMatchesContainer(widget._section, search) then return true end
         return string.find(string.lower(tab.name or ""), search, 1, true) ~= nil
     end
 
@@ -6063,6 +6102,10 @@ function Onyx:CreateWindow(options)
         if not self.Running or self.Destroyed then
             return nil
         end
+        if self._lastSearchText ~= self.SearchText then
+            self._lastSearchText = self.SearchText
+            self:_selectSearchTab()
+        end
         self:_resetPool()
         local renderNow = os.clock()
         if self._lastRenderTime then
@@ -7119,6 +7162,7 @@ function Onyx:CreateWindow(options)
         end
         local Tab = {
             Name = tabName or "Tab",
+            Description = type(config) == "table" and config.Description or nil,
             Icon = tabIcon,
             Badge = tabBadge,
             BadgeColor = tabBadgeColor,
@@ -7146,14 +7190,15 @@ function Onyx:CreateWindow(options)
             end
             self.Tabs[#self.Tabs + 1] = Tab
         end
+        if self.SearchText ~= "" then self._lastSearchText = nil end
 
-        function Tab:Select()
+        function Tab:Select(preserveSearch)
             if self.HasSubTabs and self.SubTabs and #self.SubTabs > 0 then
                 local targetSub = self.ActiveSubTab or self.SubTabs[1]
                 self.ActiveSubTab = targetSub
                 self.SubTabExpanded = true
                 self._Window.ActiveTab = targetSub
-                self._Window:_closeFloating()
+                self._Window:_closeFloating(preserveSearch and "search" or nil)
                 return
             end
             if self.ParentTab then
@@ -7161,7 +7206,7 @@ function Onyx:CreateWindow(options)
                 self.ParentTab.SubTabExpanded = true
             end
             self._Window.ActiveTab = self
-            self._Window:_closeFloating()
+            self._Window:_closeFloating(preserveSearch and "search" or nil)
         end
         Tab.Show = Tab.Select
 
@@ -7189,6 +7234,7 @@ function Onyx:CreateWindow(options)
             end
             local Section = {
                 Name = sectionName or "Section",
+                _tab = Tab,
                 widgets = {},
                 side = side,
                 Icon = icon,
@@ -7214,6 +7260,7 @@ function Onyx:CreateWindow(options)
                 end
                 widget._section = Section
                 Section.widgets[#Section.widgets + 1] = widget
+                if Window.SearchText ~= "" then Window._lastSearchText = nil end
                 return widget
             end
             local function infoArgs(label, info)
@@ -7438,6 +7485,7 @@ function Onyx:CreateWindow(options)
                     local tab =
                         attachTabApi({ name = tostring(name or ("Tab " .. tostring(#widget.tabs + 1))), widgets = {} })
                     widget.tabs[#widget.tabs + 1] = tab
+                    if Window.SearchText ~= "" then Window._lastSearchText = nil end
                     return tab
                 end
                 function Tabbox:GetTab(index)
@@ -7962,15 +8010,17 @@ function Onyx:CreateWindow(options)
             end
             function Section:SetVisible(visible)
                 Section.visible = visible == true
+                if Window.SearchText ~= "" then Window._lastSearchText = nil end
             end
             function Section:Show()
-                Section.visible = true
+                self:SetVisible(true)
             end
             function Section:Hide()
-                Section.visible = false
+                self:SetVisible(false)
             end
             function Section:SetDescription(desc)
                 Section.description = desc and tostring(desc) or nil
+                if Window.SearchText ~= "" then Window._lastSearchText = nil end
             end
             function Section:Resize()
             end
@@ -7980,6 +8030,7 @@ function Onyx:CreateWindow(options)
                 end
                 Section.destroyed = true
                 Section.visible = false
+                if Window.SearchText ~= "" then Window._lastSearchText = nil end
             end
             function Section:SetBadge(text, color)
                 Section.Badge = text and tostring(text) or nil

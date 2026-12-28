@@ -80,3 +80,20 @@ assert(mapped.Value.A and not mapped.Value.missing)
 local falseValue = Section:AddDropdown("falseValue", { Values = { false, true }, Default = 1 })
 assert(falseValue.Value == false)
 print("PASS dropdown constructor defaults")
+
+Onyx.ActiveWindow = { SearchText = "needle", _lastSearchText = "needle" }
+local label = makeHandle({ type = "label", text = "old" })
+label:SetText("needle")
+assert(Onyx.ActiveWindow._lastSearchText == nil)
+Onyx.ActiveWindow._lastSearchText = "needle"
+label:SetVisible(false)
+assert(Onyx.ActiveWindow._lastSearchText == nil)
+Onyx.ActiveWindow._lastSearchText = "needle"
+local toggle = makeHandle({ type = "toggle", value = false })
+toggle:SetValue(true)
+assert(Onyx.ActiveWindow._lastSearchText == nil)
+Onyx.ActiveWindow._lastSearchText = "needle"
+toggle:SetDisabled(true)
+assert(Onyx.ActiveWindow._lastSearchText == nil)
+Onyx.ActiveWindow = nil
+print("PASS dynamic changes invalidate search")
