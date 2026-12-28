@@ -846,6 +846,12 @@ local function _fire(w, ...)
     safeCall(w.callback, ...)
     safeCall(w.changed, ...)
 end
+local function hasOption(options, value)
+    for _, option in ipairs(options) do
+        if option == value then return true end
+    end
+    return false
+end
 local function setDrawingValue(object, meta, key, value)
     if key == "Color" then
         local r, g, b = value.R, value.G, value.B
@@ -927,7 +933,7 @@ local function makeHandle(widget)
             widget.value = v
             _fire(widget, widget.value)
         elseif widget.type == "dropdown" then
-            widget.value = value
+            if value == nil or hasOption(widget.options, value) then widget.value = value end
             _fire(widget, widget.value)
         elseif widget.type == "multidropdown" then
             widget.selected = {}
@@ -935,16 +941,16 @@ local function makeHandle(widget)
             if type(value) == "table" then
                 if #value > 0 and type(value[1]) ~= "boolean" then
                     for _, v in ipairs(value) do
-                        widget.selected[v] = true
+                        if hasOption(widget.options, v) then widget.selected[v] = true end
                     end
                 else
                     for k, v in pairs(value) do
-                        if v == true then
+                        if v == true and hasOption(widget.options, k) then
                             widget.selected[k] = true
                         end
                     end
                 end
-            elseif value ~= nil then
+            elseif value ~= nil and hasOption(widget.options, value) then
                 widget.selected[value] = true
             end
             _fire(widget, widget.selected)
