@@ -1220,6 +1220,18 @@ local function makeHandle(widget)
     function handle:SetValues(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.options = values or {}
+            local available = {}
+            for _, value in ipairs(widget.options) do available[value] = true end
+            local changed = false
+            if widget.type == "multidropdown" then
+                for value in pairs(widget.selected) do
+                    if not available[value] then widget.selected[value] = nil; changed = true end
+                end
+                if changed then _fire(widget, widget.selected) end
+            elseif widget.value ~= nil and not available[widget.value] then
+                widget.value = nil
+                _fire(widget, nil)
+            end
         end
     end
     function handle:AddValues(values)
