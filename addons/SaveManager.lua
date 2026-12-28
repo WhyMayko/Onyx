@@ -177,7 +177,10 @@ local function collectData(self)
 		for index, option in pairs(Library.Options or {}) do
 			if self:IsAllowedIndex(index) and option.Get and _configurableTypes[option.Type] then
 				if option.Type == "KeyPicker" or option.Type == "Keybind" then
-					data[index] = { Key = option:Get(), Mode = option.Mode, Modifiers = option.Modifiers }
+					local toggled
+					if option.Mode == "Toggle" then toggled = option:GetState() end
+					data[index] = { Key = option:Get(), Mode = option.Mode, Modifiers = option.Modifiers,
+						Toggled = toggled }
 				elseif option.Type == "ColorPicker" then
 					local color, trans = option:Get()
 					data[index] = { color.R, color.G, color.B, trans or 0 }
@@ -216,10 +219,69 @@ function SaveManager:Save(name, overrideData)
 	return true
 end
 
-local function validateData(data)
-	if type(data.objects) == "table" and (type(data.timestamp) == "string" or type(data.name) == "string") then
-		return false, "Obsidian config format is not supported!"
+local function normalizeData(self, data)
+	local objects = data.objects
+	local first = type(objects) == "table" and objects[1] or nil
+	local upstream = type(objects) == "table" and (type(data.timestamp) == "string" or type(data.name) == "string"
+		or (type(first) == "table" and type(first.idx) == "string" and type(first.type) == "string"))
+	if not upstream then return data end
+	if data.keybindMenu ~= nil then return nil, "Obsidian keybind menu state is not supported!" end
+	local count = 0
+	for index in pairs(objects) do
+		if type(index) ~= "number" or index < 1 or index % 1 ~= 0 then return nil, "Invalid Obsidian config objects!" end
+		count = count + 1
 	end
+	if count ~= #objects then return nil, "Invalid Obsidian config objects!" end
+	local converted = {}
+	for _, entry in ipairs(objects) do
+		if type(entry) ~= "table" or type(entry.idx) ~= "string" or entry.idx == "" then
+			return nil, "Invalid Obsidian config entry!"
+		end
+		local index, kind, value = entry.idx, entry.type, entry.value
+		if converted[index] ~= nil then return nil, "Duplicate Obsidian config index: " .. index end
+		if kind == "Toggle" then
+			if type(value) ~= "boolean" then return nil, "Invalid Obsidian toggle: " .. index end
+			converted[index] = { value }
+		elseif kind == "Slider" then
+			local number = tonumber(value)
+			if not number or number ~= number or number == math.huge or number == -math.huge then return nil, "Invalid Obsidian slider: " .. index end
+			converted[index] = { number }
+		elseif kind == "Dropdown" then
+			local valueType = type(value)
+			if value ~= nil and valueType ~= "string" and valueType ~= "number" and valueType ~= "boolean" and valueType ~= "table" then
+				return nil, "Invalid Obsidian dropdown: " .. index
+			end
+			converted[index] = { value }
+		elseif kind == "Input" then
+			if type(entry.text) ~= "string" then return nil, "Invalid Obsidian input: " .. index end
+			converted[index] = { entry.text }
+		elseif kind == "ColorPicker" then
+			if type(value) ~= "string" or not value:match("^#?%x%x%x%x%x%x$") then return nil, "Invalid Obsidian color: " .. index end
+			local alpha = entry.transparency
+			if alpha ~= nil and (type(alpha) ~= "number" or alpha < 0 or alpha > 1) then return nil, "Invalid Obsidian transparency: " .. index end
+			local color = Color3.fromHex(value)
+			converted[index] = { color.R, color.G, color.B, alpha or 0 }
+		elseif kind == "KeyPicker" then
+			if type(entry.mode) ~= "string" or (entry.key ~= nil and type(entry.key) ~= "string" and type(entry.key) ~= "number")
+				or (entry.modifiers ~= nil and type(entry.modifiers) ~= "table")
+				or (entry.toggled ~= nil and type(entry.toggled) ~= "boolean") then return nil, "Invalid Obsidian keybind: " .. index end
+			converted[index] = { Key = entry.key, Mode = entry.mode, Modifiers = entry.modifiers, Toggled = entry.toggled }
+		else
+			return nil, "Unsupported Obsidian config item: " .. tostring(kind)
+		end
+		local option, toggle = (self.Library.Options or {})[index], (self.Library.Toggles or {})[index]
+		if option and toggle then return nil, "Ambiguous Obsidian config index: " .. index end
+		local target
+		if kind == "Toggle" then target = toggle else target = option end
+		if self:IsAllowedIndex(index) and not target then return nil, "Obsidian config target not found: " .. index end
+		if target and target.Type ~= kind and not (kind == "KeyPicker" and target.Type == "Keybind") then
+			return nil, "Obsidian config type mismatch: " .. index
+		end
+	end
+	return converted
+end
+
+local function validateData(data)
 	for index, values in pairs(data) do
 		if type(values) ~= "table" then return false, "invalid config entry: " .. tostring(index) end
 	end
@@ -242,6 +304,16 @@ local function applyData(self, data)
 		elseif object.Set then
 			if object.Type == "KeyPicker" or object.Type == "Keybind" or values.Key ~= nil or values[2] ~= nil or values.Modifiers ~= nil then
 				object:Set(values)
+				if values.Toggled ~= nil and object.Mode == "Toggle" and object.Widget then
+					local keybind = object.Widget
+					keybind._state = values.Toggled == true
+					local parent = keybind.parent
+					if keybind.syncToggleState and parent and (parent.type == "toggle" or parent.type == "checkbox")
+						and not parent.disabled and parent.value ~= keybind._state then
+						local parentHandle = assert((Library.Toggles or {})[parent.id], "Synchronized keybind parent is unavailable!")
+						parentHandle:SetValue(keybind._state)
+					end
+				end
 			else
 				object:Set(values[1])
 			end
@@ -285,6 +357,9 @@ function SaveManager:Load(name)
 	if not name or name == "" then return false, "no name" end
 	local data = readTable(ConfigFolder .. "/" .. fileName(name)) or self._data[name]
 	if not data then return false, "not found" end
+	local normalized, normalizeError = normalizeData(self, data)
+	if not normalized then return false, normalizeError end
+	data = normalized
 	local valid, reason = validateData(data)
 	if not valid then return false, reason end
 	self._data[name] = data
@@ -550,6 +625,9 @@ function SaveManager:LoadJSON(name, jsonStr)
 	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
 	if not ok or type(data) ~= "table" then return false, "invalid json" end
 	if not self.Library then return false, "library not set" end
+	local normalized, normalizeError = normalizeData(self, data)
+	if not normalized then return false, normalizeError end
+	data = normalized
 	local valid, reason = validateData(data)
 	if not valid then return false, reason end
 	if name ~= nil then

@@ -1156,16 +1156,17 @@ local function makeHandle(widget)
                 addon.destroyed = true
                 addon.visible = false
                 if addon.id then
-                    Onyx.Options[addon.id] = nil
+                    local registered = Onyx.Options[addon.id]
+                    if registered and registered.Widget == addon then Onyx.Options[addon.id] = nil end
                 end
             end
             widget.addons = {}
         end
         if widget.id then
-            Onyx.Options[widget.id] = nil
-            Onyx.Toggles[widget.id] = nil
-            Onyx.Labels[widget.id] = nil
-            Onyx.Buttons[widget.id] = nil
+            for _, registry in ipairs({ Onyx.Options, Onyx.Toggles, Onyx.Labels, Onyx.Buttons }) do
+                local registered = registry[widget.id]
+                if registered and registered.Widget == widget then registry[widget.id] = nil end
+            end
         end
     end
     function handle:SetDisabled(disabled)
@@ -3304,6 +3305,7 @@ function Onyx:CreateWindow(options)
             return nil
         end
         local function processWidget(widget)
+            if widget.destroyed == true or (widget.parent and widget.parent.destroyed == true) then return end
             if widget.type == "sectiontabs" then
                 for _, tab in ipairs(widget.tabs or {}) do
                     for _, child in ipairs(tab.widgets or {}) do
@@ -3343,6 +3345,7 @@ function Onyx:CreateWindow(options)
                 widget.type == "keybind"
                 and (widget.value or widget.mode == "Always")
                 and widget.disabled ~= true
+                and (not widget.parent or widget.parent.disabled ~= true)
                 and widget.listening ~= true
             then
                 local mode = tostring(widget.mode or "Hold")
@@ -3409,12 +3412,18 @@ function Onyx:CreateWindow(options)
                 widget._prevHeld = keyHeld
             end
         end
-        for _, tab in ipairs(self.Tabs) do
+        local function processTab(tab)
             for _, section in ipairs(tab.Sections or {}) do
-                for _, widget in ipairs(section.widgets or {}) do
-                    processWidget(widget)
+                if section.destroyed ~= true then
+                    for _, widget in ipairs(section.widgets or {}) do
+                        processWidget(widget)
+                    end
                 end
             end
+            for _, subtab in ipairs(tab.SubTabs or {}) do processTab(subtab) end
+        end
+        for _, tab in ipairs(self.Tabs) do
+            processTab(tab)
         end
     end
 
@@ -4836,11 +4845,11 @@ function Onyx:CreateWindow(options)
                 return true
             end
         end
-        if widget.type == "colorpair" then
-            return widget.left == target or widget.right == target
+        if widget.type == "colorpair" or widget.type == "buttonpair" then
+            return self:_widgetContainsTarget(widget.left, target) or self:_widgetContainsTarget(widget.right, target)
         end
-        if widget.type == "buttonpair" then
-            return widget.left == target or widget.right == target
+        for _, child in ipairs(widget.widgets or {}) do
+            if self:_widgetContainsTarget(child, target) then return true end
         end
         if widget.type == "sectiontabs" then
             for _, tab in ipairs(widget.tabs or {}) do
@@ -7480,22 +7489,6 @@ function Onyx:CreateWindow(options)
                     assert(value and value >= 0 and value <= 1, "Image transparency must be between zero and one!")
                     widget.transparency = value
                 end
-                function handle:Destroy()
-                    if widget.destroyed then
-                        return
-                    end
-                    widget.destroyed = true
-                    widget.visible = false
-                    for i = #Section.widgets, 1, -1 do
-                        if Section.widgets[i] == widget then
-                            table.remove(Section.widgets, i)
-                            break
-                        end
-                    end
-                    if widget.id and Window.Options[widget.id] == handle then
-                        Window.Options[widget.id] = nil
-                    end
-                end
                 return handle
             end
 
@@ -8151,12 +8144,34 @@ function Onyx:CreateWindow(options)
             function Section:Resize()
             end
             function Section:Destroy()
+                if Section.destroyed then return end
                 if Section.PoppedOut then
                     Section:SetPoppedOut(false)
                 end
                 Section.destroyed = true
                 Section.visible = false
                 invalidateWindowSearch(Window)
+                Window:_closeClippedWidget(Section)
+                local function destroyWidget(widget)
+                    if widget.type == "sectiontabs" then
+                        for _, subtab in ipairs(widget.tabs) do
+                            for i = #subtab.widgets, 1, -1 do
+                                if subtab.widgets[i] then destroyWidget(subtab.widgets[i]) end
+                            end
+                        end
+                    elseif widget.type == "colorpair" or widget.type == "buttonpair" then
+                        if widget.left then destroyWidget(widget.left) end
+                        if widget.right then destroyWidget(widget.right) end
+                    end
+                    makeHandle(widget):Destroy()
+                end
+                for i = #Section.widgets, 1, -1 do
+                    if Section.widgets[i] then destroyWidget(Section.widgets[i]) end
+                end
+                table.clear(Section.widgets)
+                for i = #Tab.Sections, 1, -1 do
+                    if Tab.Sections[i] == Section then table.remove(Tab.Sections, i); break end
+                end
             end
             function Section:SetBadge(text, color)
                 Section.Badge = text and tostring(text) or nil

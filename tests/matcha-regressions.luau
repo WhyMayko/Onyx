@@ -346,8 +346,22 @@ local ok, result = pcall(function()
         local invalid = game:GetService("HttpService"):JSONEncode({ Flag = true })
         assert(not manager:LoadJSON("Stored", invalid) and files.writes == 1)
         local upstream = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = { { type = "Toggle", idx = "Flag", value = true } } })
-        local loaded, unsupported = manager:LoadJSON(upstream)
-        assert(not loaded and tostring(unsupported):find("Obsidian", 1, true))
+        assert(manager:LoadJSON(upstream) and toggle.value == true)
+        local unsupported = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Toggle", idx = "Flag", value = false }, { type = "Groupbox", idx = "Layout" },
+        } })
+        local loaded, reason = manager:LoadJSON(unsupported)
+        assert(not loaded and tostring(reason):find("Groupbox", 1, true) and toggle.value == true)
+        local duplicate = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Toggle", idx = "Flag", value = false }, { type = "Toggle", idx = "Flag", value = true },
+        } })
+        loaded, reason = manager:LoadJSON(duplicate)
+        assert(not loaded and tostring(reason):find("Duplicate", 1, true) and toggle.value == true)
+        local menu = game:GetService("HttpService"):JSONEncode({ name = "Original", keybindMenu = { visible = true }, objects = {
+            { type = "Toggle", idx = "Flag", value = false },
+        } })
+        loaded, reason = manager:LoadJSON(menu)
+        assert(not loaded and tostring(reason):find("keybind menu", 1, true) and toggle.value == true)
         manager.Library = { Options = {}, Toggles = {} }
         local empty, emptyOk = manager:SaveJSON()
         assert(emptyOk and empty == "{}" and manager:LoadJSON(empty))
@@ -360,10 +374,11 @@ local ok, result = pcall(function()
         local slider = section:AddSlider("roundSlider", { Min = 0, Max = 5, Default = 1.25, Precision = 2 })
         local single = section:AddDropdown("roundSingle", { Values = { "A", "B" }, Default = 1 })
         local multi = section:AddDropdown("roundMulti", { Values = { "A", "B" }, Default = { "A", "B" }, Multi = true })
+        local input = section:AddInput("roundInput", { Default = "Before" })
         local color = section:AddColorPicker("roundColor", { Default = Color3.new(0.2, 0.4, 0.6), Transparency = 0.3 })
         local key = section:AddKeyPicker("roundKey", { Default = "F", Mode = "Toggle" })
         manager.Library = {
-            Options = { Slider = slider, Single = single, Multi = multi, Color = color, Key = key },
+            Options = { Slider = slider, Single = single, Multi = multi, Input = input, Color = color, Key = key },
             Toggles = { Toggle = toggle },
         }
         assert(manager:Save("RoundTrip"))
@@ -371,10 +386,12 @@ local ok, result = pcall(function()
         slider:SetValue(4)
         single:SetValue("B")
         multi:SetValue({})
+        input:SetValue("Changed")
         color:SetValueRGB(Color3.new(1, 0, 0), 0)
         key:SetValue("G", "Hold")
         assert(manager:Load("RoundTrip"))
         assert(toggle.Value == true and slider.Value == 1.25 and single.Value == "A")
+        assert(input.Value == "Before")
         assert(multi.Value.A == true and multi.Value.B == true)
         local restored, transparency = color:Get()
         assert(math.abs(restored.R - 0.2) < 0.001 and math.abs(restored.G - 0.4) < 0.001 and math.abs(restored.B - 0.6) < 0.001)
@@ -383,6 +400,132 @@ local ok, result = pcall(function()
         assert(manager:Save("EmptyMulti"))
         multi:SetValue({ A = true })
         assert(manager:Load("EmptyMulti") and next(multi.Value) == nil)
+        local original = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Toggle", idx = "Toggle", value = false },
+            { type = "Slider", idx = "Slider", value = "3.14" },
+            { type = "Dropdown", idx = "Single", value = "B" },
+            { type = "Dropdown", idx = "Multi", value = { A = true } },
+            { type = "Input", idx = "Input", text = "Imported" },
+            { type = "ColorPicker", idx = "Color", value = "336699", transparency = 0.25 },
+            { type = "KeyPicker", idx = "Key", key = "G", mode = "Toggle", toggled = true },
+        } })
+        assert(manager:LoadJSON("ImportedOriginal", original))
+        assert(toggle.Value == false and slider.Value == 3.14 and single.Value == "B")
+        assert(input.Value == "Imported")
+        assert(multi.Value.A and not multi.Value.B and key.Value == "G" and key:GetState() == true)
+        restored, transparency = color:Get()
+        assert(math.abs(restored.R - 0.2) < 0.001 and math.abs(restored.G - 0.4) < 0.001 and math.abs(restored.B - 0.6) < 0.001)
+        assert(math.abs(transparency - 0.25) < 0.001)
+        key.Widget._state = false
+        assert(manager:Load("ImportedOriginal") and key:GetState() == true)
+        key.Widget._state = false
+        assert(manager:Save("FalseKeyState"))
+        key.Widget._state = true
+        assert(manager:Load("FalseKeyState") and key:GetState() == false)
+        local malformed = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "Toggle", idx = "Toggle", value = true },
+            { type = "ColorPicker", idx = "Color", value = "not-a-color" },
+        } })
+        local loaded, reason = manager:LoadJSON(malformed)
+        assert(not loaded and tostring(reason):find("color", 1, true) and toggle.Value == false)
+    end)
+
+    test("imported synchronized keybind updates its parent toggle", function()
+        local manager = buildFakeSaveManager({ files = {}, writes = 0 })
+        local toggle = section:AddToggle("syncParent", { Default = false })
+        toggle:AddKeyPicker("syncKey", { Default = "F", Mode = "Toggle", SyncToggleState = true })
+        local key = library.Options.syncKey
+        manager.Library = { Options = { syncKey = key }, Toggles = { syncParent = toggle } }
+        local source = game:GetService("HttpService"):JSONEncode({ name = "Original", objects = {
+            { type = "KeyPicker", idx = "syncKey", key = "F", mode = "Toggle", toggled = true },
+        } })
+        assert(manager:LoadJSON(source))
+        assert(key:GetState() == true and toggle.Value == true)
+    end)
+
+    test("keybinds in main subtabs are processed", function()
+        local group = window:AddTab({ Name = "HotkeyGroup", SubTabs = true })
+        local child = group:AddSubTab("HotkeyChild")
+        local calls = 0
+        child:AddLeftGroupbox("Hotkeys"):AddLabel("Test"):AddKeyPicker("subtabAlways", {
+            Mode = "Always", Callback = function(active) if active then calls = calls + 1 end end,
+        })
+        local tabs = window.Tabs
+        window.Tabs = { group }
+        window:_processHotkeys()
+        window.Tabs = tabs
+        assert(calls == 1)
+    end)
+
+    test("destroyed sections stop processing keybinds", function()
+        local isolated = window:AddTab("DestroyedHotkeys")
+        local box = isolated:AddLeftGroupbox("Destroyed")
+        local calls = 0
+        box:AddLabel("Test"):AddKeyPicker("destroyedAlways", {
+            Mode = "Always", Callback = function(active) if active then calls = calls + 1 end end,
+        })
+        box:AddToggle("destroyedToggle", { Default = false })
+        local dropdown = box:AddDropdown("destroyedDropdown", { Values = { "A" } })
+        window.DropdownTarget, window.DropdownSearch = dropdown.Widget, dropdown.Widget
+        box:Destroy()
+        local tabs = window.Tabs
+        window.Tabs = { isolated }
+        window:_processHotkeys()
+        window.Tabs = tabs
+        assert(calls == 0)
+        assert(library.Options.destroyedAlways == nil and library.Toggles.destroyedToggle == nil)
+        assert(library.Options.destroyedDropdown == nil and window.DropdownTarget == nil and window.DropdownSearch == nil)
+    end)
+
+    test("disabled parent blocks simulated keybind input", function()
+        local fakeWindow = buildFakeHotkeyProcessor()
+        local probe = setmetatable({ Tabs = {}, Open = false }, { __index = fakeWindow })
+        function probe:_syncToggleKeypickerAddons() end
+        local parent = { type = "toggle", value = false, disabled = true }
+        local key = { type = "keybind", parent = parent, syncToggleState = true, value = "F", mode = "Toggle", _state = false }
+        parent.addons = { key }
+        probe.Tabs = { { Sections = { { widgets = { parent } } } } }
+        probe:_processHotkeys()
+        assert(parent.value == false and key._state == false)
+        parent.disabled = false
+        probe:_processHotkeys()
+        assert(parent.value == true and key._state == true)
+    end)
+
+    test("section cleanup covers nested controls and preserves replacement IDs", function()
+        local owner = window:AddTab("Cleanup")
+        local first = owner:AddLeftGroupbox("First")
+        local second = owner:AddRightGroupbox("Second")
+        first:AddDropdown("duplicateId", { Values = { "A" } })
+        local replacement = second:AddDropdown("duplicateId", { Values = { "B" } })
+        local left, right = first:AddColorPickerPair("cleanupLeft", {}, "cleanupRight", {})
+        local box = first:AddTabbox({ "Inner" })
+        local inner = box:GetTab(1)
+        inner:AddToggle("cleanupToggle", { Default = false })
+        inner:AddLabel("Inner key"):AddKeyPicker("cleanupKey", { Mode = "Toggle" })
+        window.ColorPickerTarget, window.ColorPickerDrag, window.InputFocus = left.Widget, "sv", left.Widget
+        first:Destroy()
+        assert(window.ColorPickerTarget == nil and window.ColorPickerDrag == nil and window.InputFocus == nil)
+        assert(left.Widget.destroyed and right.Widget.destroyed)
+        assert(library.Options.cleanupLeft == nil and library.Options.cleanupRight == nil)
+        assert(library.Toggles.cleanupToggle == nil and library.Options.cleanupKey == nil)
+        assert(library.Options.duplicateId == replacement)
+        for _, remaining in ipairs(owner.Sections) do assert(remaining ~= first) end
+        first:Destroy()
+        second:Destroy()
+        assert(library.Options.duplicateId == nil)
+    end)
+
+    test("destroyed images are removed from tabboxes", function()
+        local host = window:AddTab("ImageCleanup"):AddLeftGroupbox("Images")
+        local box = host:AddTabbox({ "Inner" })
+        local inner = box:GetTab(1)
+        local png = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
+        local image = inner:AddImage(png, { Height = 20 })
+        assert(#inner.widgets == 1)
+        image:Destroy()
+        assert(image.Widget.destroyed and #inner.widgets == 0)
+        host:Destroy()
     end)
 end)
 

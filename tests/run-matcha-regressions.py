@@ -30,6 +30,18 @@ local function buildFakeSaveManager(state)
     end
     local function delfile(path) state.files[path] = nil end
 """
+hotkey_start = source.index("function Window:_processHotkeys(")
+hotkey_end = source.index("local function makeColorPickerAddon(", hotkey_start)
+hotkey_mock = """
+local function buildFakeHotkeyProcessor()
+    local Window = {}
+    local function isrbxactive() return true end
+    local function iskeypressed() return true end
+    local function keyCodeFromName() return 70 end
+    local function _isToggle(widget) return widget.type == "toggle" or widget.type == "checkbox" end
+    local function safeCall(callback, ...) if callback then callback(...) end end
+    local function _fire(widget, ...) if not widget.disabled and widget.callback then widget.callback(...) end end
+"""
 payload = {
     "jsonrpc": "2.0",
     "id": 1,
@@ -38,7 +50,8 @@ payload = {
         "name": "matcha_exec",
         "arguments": {
             "code": "local SOURCE=[===[\n" + source + "\n]===]\n"
-            + save_manager_mock + save_manager + "\nend\n" + tests,
+            + save_manager_mock + save_manager + "\nend\n"
+            + hotkey_mock + source[hotkey_start:hotkey_end] + "\nreturn Window\nend\n" + tests,
         },
     },
 }

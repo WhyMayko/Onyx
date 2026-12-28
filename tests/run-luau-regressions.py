@@ -11,6 +11,7 @@ root = Path(__file__).resolve().parent.parent
 source = (root / "Library.lua").read_text(encoding="utf-8")
 tests = (root / "tests" / "dropdown-regressions.luau").read_text(encoding="utf-8")
 search_tests = (root / "tests" / "search-regressions.luau").read_text(encoding="utf-8")
+hotkey_tests = (root / "tests" / "hotkey-regressions.luau").read_text(encoding="utf-8")
 luau = sys.argv[1] if len(sys.argv) > 1 else shutil.which("luau")
 if not luau:
     raise SystemExit("Provide the path to the Luau CLI as the first argument!")
@@ -52,6 +53,12 @@ code = (
     + section("function Window:_widgetHeight(", "function Window:_sectionHeight(")
     + section("function Window:_renderSectionTabs(", "function Window:_renderWidget(")
     + search_tests
+    + "\nend\n"
+    + "\ndo\n"
+    + "local Window={}\nlocal function isrbxactive() return true end\n"
+    + "local function iskeypressed() return true end\nlocal function keyCodeFromName() return 70 end\n"
+    + section("function Window:_processHotkeys(", "local function makeColorPickerAddon(")
+    + hotkey_tests
     + "\nend\n"
 )
 with tempfile.TemporaryDirectory(prefix="onyx-luau-") as directory:

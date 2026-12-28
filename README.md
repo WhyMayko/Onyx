@@ -26,7 +26,9 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Ex
 
 With Matcha MCP running locally and no Onyx window active, run `python tests/run-matcha-regressions.py`. The checks create and unload a hidden test window and report failures in the terminal.
 
-For isolated dropdown, slider and tabbox search tests without Matcha, run `python tests/run-luau-regressions.py <path-to-luau>`. These tests use the Luau CLI and simulated dependencies; they do not replace Matcha runtime tests.
+For isolated dropdown, slider, search and keybind tests without Matcha, run `python tests/run-luau-regressions.py <path-to-luau>`. These tests use the Luau CLI and simulated dependencies; they do not replace Matcha runtime tests.
+
+`SaveManager:LoadJSON(json)` applies Onyx JSON without writing a file. `SaveManager:LoadJSON(name, json)` also saves it under that name. Imports accept compatible Obsidian toggle, slider, dropdown, input, color and keybind entries; unsupported Obsidian layout or keybind-menu state is rejected before applying changes. Onyx exports use its own config format.
 
 ## Color Pickers
 
