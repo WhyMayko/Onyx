@@ -270,6 +270,21 @@ local ok, result = pcall(function()
         window.SearchText = "nesteduniqueneedle"
         window:_render()
         assert(window.ActiveTab == child and group.ActiveSubTab == child)
+        local dropdown = targetSection:AddDropdown("SearchDropdown", {
+            Values = { "Crimson", "Azure" }, Tooltip = "Choose carefully", DisabledTooltip = "Requires Beta",
+        })
+        tab:Select()
+        window.SearchText = "crimson"
+        window:_render()
+        assert(window.ActiveTab == target and window:_matchesSearch(dropdown.Widget, targetSection))
+        window.SearchText = "carefully"
+        assert(window:_matchesSearch(dropdown.Widget, targetSection))
+        window.SearchText = "requires beta"
+        assert(window:_matchesSearch(dropdown.Widget, targetSection))
+        window.SearchText = "newsearchoption"
+        window._lastSearchText = window.SearchText
+        dropdown:SetValues({ "NewSearchOption" })
+        assert(window._lastSearchText == nil and window:_matchesSearch(dropdown.Widget, targetSection))
         local keyTab = window:AddKeyTab("SearchKey")
         keyTab:Select()
         window.SearchText = "dynamicuniqueneedle"

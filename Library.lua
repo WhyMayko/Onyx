@@ -881,6 +881,7 @@ local function sameSelection(left, right)
 end
 local function updateDropdownOptions(widget, values)
     widget.options = values or {}
+    invalidateSearch(widget)
     local available = {}
     for _, value in ipairs(widget.options) do available[value] = true end
     local changed = false
@@ -1180,6 +1181,7 @@ local function makeHandle(widget)
     end
     function handle:SetTooltip(tooltip)
         widget.tooltip = tooltip and tostring(tooltip) or nil
+        invalidateSearch(widget)
     end
     function handle:SetKey(key)
         local resolved = (key ~= 0 and key ~= "None" and key ~= "") and key or nil
@@ -1235,6 +1237,7 @@ local function makeHandle(widget)
                 return
             end
             widget.options = newOptions or {}
+            invalidateSearch(widget)
             if widget.type == "multidropdown" then
                 local selected = dropdownSelection(widget.options, newDefault)
                 local changed = not sameSelection(widget.selected, selected)
@@ -1259,6 +1262,7 @@ local function makeHandle(widget)
             for _, v in ipairs(values or {}) do
                 widget.options[#widget.options + 1] = v
             end
+            invalidateSearch(widget)
         end
     end
     function handle:SetDisabledValues(values)
@@ -1293,6 +1297,7 @@ local function makeHandle(widget)
     function handle:AddOption(value)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.options[#widget.options + 1] = value
+            invalidateSearch(widget)
         end
     end
     function handle:RemoveOption(value)
@@ -1300,6 +1305,7 @@ local function makeHandle(widget)
             for i = #widget.options, 1, -1 do
                 if widget.options[i] == value then
                     table.remove(widget.options, i)
+                    invalidateSearch(widget)
                     if widget.type == "multidropdown" then
                         widget.selected[value] = nil
                     elseif widget.value == value then
@@ -1361,6 +1367,7 @@ local function makeHandle(widget)
     function handle:Clear()
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.options = {}
+            invalidateSearch(widget)
             if widget.type == "multidropdown" then
                 widget.selected = {}
             else
@@ -3566,27 +3573,36 @@ function Onyx:CreateWindow(options)
         return true
     end
 
-    local function widgetSearchText(widget)
+    local function searchTextContains(value, search)
+        return value ~= nil and string.find(string.lower(tostring(value)), search, 1, true) ~= nil
+    end
+
+    local function widgetMatchesSearch(widget, search)
         if not isWidgetActive(widget) then
-            return ""
+            return false
         end
         if widget.type == "colorpair" or widget.type == "buttonpair" then
-            local leftLabel = isPairChildActive(widget.left) and tostring(widget.left.label or "") or ""
-            local rightLabel = isPairChildActive(widget.right) and tostring(widget.right.label or "") or ""
-            return leftLabel .. " " .. rightLabel
+            return (widget.left and widgetMatchesSearch(widget.left, search))
+                or (widget.right and widgetMatchesSearch(widget.right, search)) or false
         elseif widget.type == "sectiontabs" then
-            local parts = {}
             for _, tab in ipairs(widget.tabs) do
-                parts[#parts + 1] = tostring(tab.name or "")
+                if searchTextContains(tab.name, search) then return true end
                 for _, child in ipairs(tab.widgets) do
-                    if isWidgetActive(child) then
-                        parts[#parts + 1] = widgetSearchText(child)
-                    end
+                    if widgetMatchesSearch(child, search) then return true end
                 end
             end
-            return table.concat(parts, " ")
+            return false
         end
-        return tostring(widget.label or widget.text or "")
+        if searchTextContains(widget.label or widget.text, search)
+            or searchTextContains(widget.tooltip, search)
+            or searchTextContains(widget.disabledTooltip, search) then return true end
+        if widget.type == "dropdown" or widget.type == "multidropdown" then
+            for i, value in ipairs(widget.options) do
+                if i > 200 then break end
+                if searchTextContains(value, search) then return true end
+            end
+        end
+        return false
     end
 
     local function searchMatchesContainer(section, search)
@@ -3611,7 +3627,7 @@ function Onyx:CreateWindow(options)
             return true
         end
         if searchMatchesContainer(section, search) then return true end
-        return string.find(string.lower(widgetSearchText(widget)), search, 1, true) ~= nil
+        return widgetMatchesSearch(widget, search)
     end
 
     function Window:_selectSearchTab()

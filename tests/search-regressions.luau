@@ -104,3 +104,27 @@ window.ActiveTab = first
 window:_selectSearchTab()
 assert(window.ActiveTab == second)
 print("PASS hidden controls and sections do not capture global search")
+
+local dropdown = { type = "dropdown", label = "Mode", tooltip = "Choose carefully", disabledTooltip = "Requires Beta", options = { "Crimson", "Azure" } }
+window.SearchText = "crimson"
+assert(window:_matchesSearch(dropdown))
+window.SearchText = "carefully"
+assert(window:_matchesSearch(dropdown))
+window.SearchText = "requires beta"
+assert(window:_matchesSearch(dropdown))
+window.SearchText = "missing"
+assert(not window:_matchesSearch(dropdown))
+dropdown.options = {}
+for i = 1, 200 do dropdown.options[i] = "Entry" .. i end
+dropdown.options[201] = "BeyondLimit"
+window.SearchText = "beyondlimit"
+assert(not window:_matchesSearch(dropdown))
+print("PASS dropdown values and tooltip search with bounded option scan")
+
+local nested = { type = "sectiontabs", tabs = { { name = "Nested", widgets = { dropdown } } } }
+dropdown.options[1] = "Crimson"
+window.SearchText = "crimson"
+assert(window:_matchesSearch(nested))
+dropdown.visible = false
+assert(not window:_matchesSearch(nested))
+print("PASS nested search excludes hidden controls")

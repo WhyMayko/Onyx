@@ -95,5 +95,12 @@ assert(Onyx.ActiveWindow._lastSearchText == nil)
 Onyx.ActiveWindow._lastSearchText = "needle"
 toggle:SetDisabled(true)
 assert(Onyx.ActiveWindow._lastSearchText == nil)
+Onyx.ActiveWindow._lastSearchText = "needle"
+local searchable = makeHandle(dropdown("A", false))
+searchable:SetValues({ "A", "needle" })
+assert(Onyx.ActiveWindow._lastSearchText == nil)
+Onyx.ActiveWindow._lastSearchText = "needle"
+label:SetTooltip("needle")
+assert(Onyx.ActiveWindow._lastSearchText == nil)
 Onyx.ActiveWindow = nil
 print("PASS dynamic changes invalidate search")
