@@ -259,8 +259,10 @@ local ok, result = pcall(function()
         tab:Select()
         window.SearchText = "dynamicuniqueneedle"
         window._lastSearchText = window.SearchText
+        assert(not window:_matchesSearch(match.Widget, targetSection))
         match:SetText("DynamicUniqueNeedle")
         assert(window._lastSearchText == nil)
+        assert(window:_matchesSearch(match.Widget, targetSection))
         window:_render()
         assert(window.ActiveTab == target)
         local group = window:AddTab({ Name = "SearchGroup", SubTabs = true })
@@ -281,6 +283,13 @@ local ok, result = pcall(function()
         assert(window:_matchesSearch(dropdown.Widget, targetSection))
         window.SearchText = "requires beta"
         assert(window:_matchesSearch(dropdown.Widget, targetSection))
+        window.SearchText = "dyun"
+        assert(window:_matchesSearch(match.Widget, targetSection))
+        local unicode = targetSection:AddLabel("AÇÃO ΔΕΛΤΑ ДАННЫЕ")
+        for _, query in ipairs({ "ação", "δελτα", "данные" }) do
+            window.SearchText = query
+            assert(window:_matchesSearch(unicode.Widget, targetSection), query)
+        end
         window.SearchText = "newsearchoption"
         window._lastSearchText = window.SearchText
         dropdown:SetValues({ "NewSearchOption" })

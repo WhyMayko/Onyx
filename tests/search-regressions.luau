@@ -126,5 +126,49 @@ dropdown.options[1] = "Crimson"
 window.SearchText = "crimson"
 assert(window:_matchesSearch(nested))
 dropdown.visible = false
+invalidateWindowSearch(window)
 assert(not window:_matchesSearch(nested))
 print("PASS nested search excludes hidden controls")
+
+local label = { type = "label", text = "Auto Aim Assist" }
+window.SearchText = "aam"
+assert(window:_matchesSearch(label))
+window.SearchText = "a a m"
+assert(window:_matchesSearch(label))
+window.SearchText = "zzq"
+assert(not window:_matchesSearch(label))
+window.SearchText = "   "
+assert(window:_matchesSearch(label))
+print("PASS fuzzy search and whitespace normalization")
+
+label.text = "AÇÃO ΔΕΛΤΑ ДАННЫЕ"
+for _, query in ipairs({ "ação", "δελτα", "данные" }) do
+    window.SearchText = query
+    assert(window:_matchesSearch(label), query)
+end
+print("PASS case-insensitive Latin, Greek and Cyrillic search")
+
+dropdown.visible = true
+dropdown.options = { false, true }
+window.SearchText = "false"
+assert(window:_matchesSearch(dropdown))
+print("PASS boolean dropdown values remain searchable")
+
+Onyx.ActiveWindow = window
+window.SearchText = "needlecache"
+local child = { type = "label", text = "before" }
+local parent = { type = "sectiontabs", tabs = { { name = "Nested", widgets = { child } } } }
+assert(not window:_matchesSearch(parent))
+local childHandle = makeHandle(child)
+childHandle:SetText("NeedleCache")
+assert(window:_matchesSearch(parent))
+childHandle:SetVisible(false)
+assert(not window:_matchesSearch(parent))
+local changing = dropdown
+changing.options = { "NeedleCache" }
+invalidateWindowSearch(window)
+assert(window:_matchesSearch(changing))
+makeHandle(changing):SetValues({ "Other" })
+assert(not window:_matchesSearch(changing))
+Onyx.ActiveWindow = nil
+print("PASS cached nested and option searches invalidate on mutation")

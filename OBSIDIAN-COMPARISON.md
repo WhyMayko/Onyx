@@ -17,10 +17,10 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 
 ## Search differences requiring further review
 
-- Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx now keeps an active tab with a matching visible control or selects the first matching tab, including nested tabs, while keeping search focus. Matcha regression checks cover this behavior, dynamic text updates and the key tab. Onyx does not yet implement upstream fuzzy scoring or ranking.
-- Upstream search can select the best matching tabbox subtab. Onyx now keeps a matching active subtab or selects the first matching subtab and filters its contents. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified. Onyx does not implement upstream fuzzy scoring.
+- Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx keeps an active tab with a matching visible control or selects the first matching tab, including nested tabs, while keeping search focus. Matcha regression checks cover this behavior, dynamic text updates and the key tab. Both support in-order fuzzy matching; Onyx does not yet rank matching tabs by score.
+- Upstream search can select the best matching tabbox subtab. Onyx keeps a matching active subtab or selects the first matching subtab and filters its contents. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified. Onyx does not yet rank matching subtabs by score.
 - Search changes need interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
-- Both implementations search tooltip text and dropdown values as well as control labels, group and tab names/descriptions, tabbox names and pair children. Onyx checks at most 200 dropdown options per control, matching the upstream scan limit. Matcha and isolated tests cover these search inputs; fuzzy matching and ranking remain compatibility gaps.
+- Both implementations search tooltip text and dropdown values as well as control labels, group and tab names/descriptions, tabbox names and pair children. Onyx checks at most 200 dropdown options per control, matching the upstream scan limit. Matcha and isolated tests cover these search inputs and case-insensitive fuzzy matching in Latin, Greek and Cyrillic text.
 
 ## Runtime and verification
 
