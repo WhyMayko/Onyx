@@ -1385,6 +1385,9 @@ local function makeHandle(widget)
             if k == "Value" then
                 return t:Get()
             end
+            if k == "Disabled" then
+                return widget.disabled == true
+            end
             if k == "Transparency" and widget.type == "colorpicker" then
                 return widget.transparency
             end

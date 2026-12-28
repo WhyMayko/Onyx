@@ -155,6 +155,20 @@ local ok, result = pcall(function()
             assert(#inner.widgets == 2)
         end
     end)
+
+    test("disabled dependency hides its controls", function()
+        local toggle = section:AddToggle("dependency", { Default = true })
+        local box = section:AddDependencyBox()
+        box:SetupDependencies({ { toggle, true } })
+        local label = box:AddLabel("Dependent")
+        assert(toggle.Disabled == false and window:_widgetHeight(label.Widget) == 18)
+        toggle:SetDisabled(true)
+        assert(toggle.Disabled == true and window:_widgetHeight(label.Widget) == 0)
+        toggle:SetDisabled(false)
+        assert(toggle.Disabled == false and window:_widgetHeight(label.Widget) == 18)
+        label:Destroy()
+        toggle:Destroy()
+    end)
 end)
 
 if not ok then
