@@ -1,0 +1,177 @@
+local previousOnyx = _G.Onyx
+local previousEntry = type(previousOnyx) == "table" and previousOnyx["Library.lua"] or nil
+local environment = type(getgenv) == "function" and getgenv() or nil
+local previousLibrary = environment and environment.Library or nil
+local previousState = UI.GetValue("onyx_ui_state")
+local library, window
+local failures = 0
+
+local function test(name, callback)
+    local ok, result = pcall(callback)
+    if ok then
+        print("PASS " .. name)
+    else
+        failures = failures + 1
+        print("FAIL " .. name .. ": " .. tostring(result))
+    end
+end
+
+local ok, result = pcall(function()
+    assert(_G.OnyxActiveWindow == nil, "An Onyx window is already active!")
+    assert(previousState == nil or previousState == "", "Onyx UI state is already in use!")
+    if type(previousOnyx) == "table" then previousOnyx["Library.lua"] = nil end
+    assert(loadstring(SOURCE))()
+    library = _G.Onyx["Library.lua"]
+    assert(library, "Onyx did not register its library!")
+    window = library:CreateWindow({ AutoShow = false, BlockRobloxInput = false, EnableImages = false })
+    local tab = window:AddTab("Regression")
+    local section = tab:AddLeftGroupbox("Regression")
+
+    test("wrapped text retains long words", function()
+        local lines = {}
+        local oldText, oldTooltip = window._text, window._tooltip
+        window._text = function(_, value) lines[#lines + 1] = value end
+        window._tooltip = function() end
+        for _, scale in ipairs({ 0.75, 1, 1.25, 1.5, 1.75, 2 }) do
+            window.DPIScale = scale * 100
+            local content = "Supercalifragilisticexpialidocious tail"
+            local width = math.floor(90 * scale)
+            local label = section:AddLabel({ Text = content, DoesWrap = true })
+            label.Widget._calcWidth = width
+            lines = {}
+            window:_renderWidget(label.Widget, 0, 0, width, 1)
+            assert(table.concat(lines, ""):gsub("%s", "") == content:gsub("%s", ""))
+            label:Destroy()
+        end
+        window.DPIScale = 100
+        local label = section:AddLabel({ Text = "ABCDEFGHIJKLMNO", DoesWrap = true })
+        label.Widget._calcWidth = 35
+        lines = {}
+        window:_renderWidget(label.Widget, 0, 0, 35, 1)
+        assert(table.concat(lines, "") == "ABCDEFGHIJKLMNO")
+        assert(window:_widgetHeight(label.Widget) == #lines * 14 + 4)
+        label:Destroy()
+        local content = "one\naçãoaçãoaçãoação final"
+        label = section:AddLabel({ Text = content, DoesWrap = true })
+        label.Widget._calcWidth = 70
+        lines = {}
+        window:_renderWidget(label.Widget, 0, 0, 70, 1)
+        assert(table.concat(lines, ""):gsub("%s", "") == content:gsub("%s", ""))
+        label:Destroy()
+        window._text, window._tooltip = oldText, oldTooltip
+    end)
+
+    test("dropdown values remain valid", function()
+        local calls = 0
+        local single = section:AddDropdown("single", {
+            Values = { "A", "B" }, Default = 1,
+            Callback = function() calls = calls + 1 end,
+        })
+        single:SetValue("missing")
+        assert(single.Value == "A" and calls == 1)
+        single:SetValues({ "B" })
+        assert(single.Value == nil and calls == 2)
+        local multi = section:AddDropdown("multi", {
+            Values = { "A", "B" }, Multi = true, Default = { "A", "B" },
+        })
+        multi:SetValues({ "B" })
+        assert(multi.Value.A == nil and multi.Value.B == true)
+        multi:SetValue({ B = true, missing = true })
+        assert(multi.Value.B == true and multi.Value.missing == nil)
+        single:Destroy()
+        multi:Destroy()
+    end)
+
+    test("slider precision and bounds", function()
+        local free = section:AddSlider("free", { Min = 0, Max = 5, Default = 1.25, Round = false })
+        assert(free.Value == 1.25)
+        free:SetValue(1.75)
+        assert(free.Value == 1.75)
+        local precise = section:AddSlider("precise", { Min = 0, Max = 5, Default = 1.25, Precision = 2 })
+        assert(precise.Value == 1.25)
+        precise:SetValue(1.234)
+        assert(precise.Value == 1.23)
+        local bounded = section:AddSlider("bounded", { Min = 1.2, Max = 5.6, Default = 2, Rounding = 0 })
+        bounded:SetValue(0)
+        assert(bounded.Value == 1.2)
+        bounded:SetValue(100)
+        assert(bounded.Value == 5.6)
+        free:Destroy()
+        precise:Destroy()
+        bounded:Destroy()
+    end)
+
+    test("pair lifecycle and popup cleanup", function()
+        local left = section:AddButton({ Text = "Left" })
+        local right = left:AddButton({ Text = "Right" })
+        local pair = left.Widget._parentPair
+        assert(pair == right.Widget._parentPair)
+        assert(window:_widgetHeight(pair) == 21)
+        left:SetVisible(false)
+        right:SetVisible(false)
+        assert(window:_widgetHeight(pair) == 0)
+        left:Destroy()
+        right:Destroy()
+        assert(pair.destroyed)
+
+        local first, second = section:AddColorPickerPair("first", {}, "second", {})
+        window.ColorPickerTarget, window.ColorPickerDrag = first.Widget, "sv"
+        first:SetDisabled(true)
+        assert(window.ColorPickerTarget == nil and window.ColorPickerDrag == nil)
+        first:SetDisabled(false)
+        window.ColorPickerTarget, window.ColorPickerDrag = first.Widget, "sv"
+        first:Lock("Beta")
+        assert(window.ColorPickerTarget == nil and window.ColorPickerDrag == nil)
+        first:Destroy()
+        second:Destroy()
+    end)
+
+    test("tabbox search, spacing, and repeated removal", function()
+        local box = section:AddTabbox({ "Colors" })
+        local inner = box:GetTab(1)
+        inner:AddLabel("One")
+        inner:AddLabel("Two")
+        local height = window:_widgetHeight(box.Widget)
+        local first, second = inner:AddColorPickerPair("first", { Text = "AlphaColor" }, "second", { Text = "BetaColor" })
+        assert(window:_widgetHeight(box.Widget) == height + 26)
+        second:SetVisible(false)
+        window.SearchText = "alphacolor"
+        assert(window:_matchesSearch(box.Widget, section))
+        window.SearchText = "betacolor"
+        assert(not window:_matchesSearch(box.Widget, section))
+        window.SearchText = ""
+        first:SetVisible(false)
+        assert(window:_widgetHeight(box.Widget) == height)
+        first:Destroy()
+        second:Destroy()
+        for i = 1, 5 do
+            local a, b = inner:AddColorPickerPair("left" .. i, {}, "right" .. i, {})
+            a:Destroy()
+            b:Destroy()
+            local c = inner:AddButton({ Text = "Left" })
+            local d = c:AddButton({ Text = "Right" })
+            c:Destroy()
+            d:Destroy()
+            assert(#inner.widgets == 2)
+        end
+    end)
+end)
+
+if not ok then
+    failures = failures + 1
+    print("SETUP FAIL: " .. tostring(result))
+end
+if library then
+    local cleaned, errorMessage = pcall(function() library:Unload() end)
+    if not cleaned then
+        failures = failures + 1
+        print("CLEANUP FAIL: " .. tostring(errorMessage))
+    end
+end
+if type(previousOnyx) == "table" then
+    previousOnyx["Library.lua"] = previousEntry
+end
+_G.Onyx = previousOnyx
+if environment then environment.Library = previousLibrary end
+UI.SetValue("onyx_ui_state", previousState or "")
+print("ONYX_REGRESSIONS failures=" .. failures)

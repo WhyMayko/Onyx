@@ -22,6 +22,10 @@ local Window = Library:CreateWindow({
 loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Example.lua"))()
 ```
 
+## Regression checks
+
+With Matcha MCP running locally and no Onyx window active, run `python tests/run-matcha-regressions.py`. The checks create and unload a hidden test window and report failures in the terminal.
+
 ## Color Pickers
 
 Both attached and standalone color pickers use the same `18px` row height (+ `8px` section gap = `26px` pitch at 100% scale) and `18x18px` swatch:
