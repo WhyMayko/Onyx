@@ -1,5 +1,6 @@
 ﻿*.obf.lua
 *.py
 !tests/run-matcha-regressions.py
+!tests/run-luau-regressions.py
 node_modules/
 

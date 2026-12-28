@@ -852,6 +852,43 @@ local function hasOption(options, value)
     end
     return false
 end
+local function dropdownSelection(options, value)
+    local selected = {}
+    if type(value) == "table" then
+        if #value > 0 and type(value[1]) ~= "boolean" then
+            for _, item in ipairs(value) do
+                if hasOption(options, item) then selected[item] = true end
+            end
+        else
+            for item, active in pairs(value) do
+                if active == true and hasOption(options, item) then selected[item] = true end
+            end
+        end
+    elseif value ~= nil and hasOption(options, value) then
+        selected[value] = true
+    end
+    return selected
+end
+local function sameSelection(left, right)
+    for value in pairs(left) do if not right[value] then return false end end
+    for value in pairs(right) do if not left[value] then return false end end
+    return true
+end
+local function updateDropdownOptions(widget, values)
+    widget.options = values or {}
+    local available = {}
+    for _, value in ipairs(widget.options) do available[value] = true end
+    local changed = false
+    if widget.type == "multidropdown" then
+        for value in pairs(widget.selected) do
+            if not available[value] then widget.selected[value] = nil; changed = true end
+        end
+    elseif widget.value ~= nil and not available[widget.value] then
+        widget.value = nil
+        changed = true
+    end
+    if changed then _fire(widget, widget.type == "multidropdown" and widget.selected or widget.value) end
+end
 local function setDrawingValue(object, meta, key, value)
     if key == "Color" then
         local r, g, b = value.R, value.G, value.B
@@ -936,23 +973,7 @@ local function makeHandle(widget)
             if value == nil or hasOption(widget.options, value) then widget.value = value end
             _fire(widget, widget.value)
         elseif widget.type == "multidropdown" then
-            widget.selected = {}
-
-            if type(value) == "table" then
-                if #value > 0 and type(value[1]) ~= "boolean" then
-                    for _, v in ipairs(value) do
-                        if hasOption(widget.options, v) then widget.selected[v] = true end
-                    end
-                else
-                    for k, v in pairs(value) do
-                        if v == true and hasOption(widget.options, k) then
-                            widget.selected[k] = true
-                        end
-                    end
-                end
-            elseif value ~= nil and hasOption(widget.options, value) then
-                widget.selected[value] = true
-            end
+            widget.selected = dropdownSelection(widget.options, value)
             _fire(widget, widget.selected)
         elseif widget.type == "colorpicker" then
             if value ~= nil then
@@ -1200,44 +1221,28 @@ local function makeHandle(widget)
     end
     function handle:Refresh(newOptions, newDefault)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
+            if newDefault == nil then
+                updateDropdownOptions(widget, newOptions)
+                return
+            end
             widget.options = newOptions or {}
-
-            if newDefault ~= nil then
-                if widget.type == "multidropdown" then
-                    local sel = {}
-                    if type(newDefault) == "table" then
-                        if #newDefault > 0 and type(newDefault[1]) ~= "boolean" then
-                            for _, v in ipairs(newDefault) do sel[v] = true end
-                        else
-                            for k, v in pairs(newDefault) do
-                                if v == true then sel[k] = true end
-                            end
-                        end
-                    else
-                        sel[newDefault] = true
-                    end
-                    widget.selected = sel
-                else
-                    widget.value = newDefault
-                end
+            if widget.type == "multidropdown" then
+                local selected = dropdownSelection(widget.options, newDefault)
+                local changed = not sameSelection(widget.selected, selected)
+                widget.selected = selected
+                if changed then _fire(widget, selected) end
+            else
+                local value
+                if hasOption(widget.options, newDefault) then value = newDefault end
+                local changed = widget.value ~= value
+                widget.value = value
+                if changed then _fire(widget, value) end
             end
         end
     end
     function handle:SetValues(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
-            widget.options = values or {}
-            local available = {}
-            for _, value in ipairs(widget.options) do available[value] = true end
-            local changed = false
-            if widget.type == "multidropdown" then
-                for value in pairs(widget.selected) do
-                    if not available[value] then widget.selected[value] = nil; changed = true end
-                end
-                if changed then _fire(widget, widget.selected) end
-            elseif widget.value ~= nil and not available[widget.value] then
-                widget.value = nil
-                _fire(widget, nil)
-            end
+            updateDropdownOptions(widget, values)
         end
     end
     function handle:AddValues(values)
@@ -1313,6 +1318,9 @@ local function makeHandle(widget)
         return countOnly and 1 or { widget.value }
     end
     function handle:Select(value)
+        if (widget.type == "dropdown" or widget.type == "multidropdown") and not hasOption(widget.options, value) then
+            return
+        end
         if widget.type == "dropdown" then
             widget.value = value
             _fire(widget, widget.value)
@@ -1371,8 +1379,11 @@ local function makeHandle(widget)
                 else
                     sel[widget._default] = true
                 end
-                widget.selected = sel
-                _fire(widget, widget.selected)
+                handle:Set(sel)
+            elseif widget.type == "dropdown" then
+                if hasOption(widget.options, widget._default) then handle:Set(widget._default) else handle:Set(nil) end
+            elseif widget.type == "slider" then
+                handle:Set(widget._default)
             else
                 widget.value = widget._default
                 _fire(widget, widget.value)
@@ -7580,7 +7591,7 @@ function Onyx:CreateWindow(options)
                     while Window.Running and not Onyx.Unloaded and not widget.destroyed do
                         task.wait(interval)
                         if Window.Running and not Onyx.Unloaded and not widget.destroyed then
-                            widget.options = specialDropdownValues(config) or {}
+                            updateDropdownOptions(widget, specialDropdownValues(config))
                         end
                     end
                 end)

@@ -1,0 +1,36 @@
+"""Run isolated tests of the real Onyx handle logic with a local Luau CLI."""
+
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+root = Path(__file__).resolve().parent.parent
+source = (root / "Library.lua").read_text(encoding="utf-8")
+tests = (root / "tests" / "dropdown-regressions.luau").read_text(encoding="utf-8")
+luau = sys.argv[1] if len(sys.argv) > 1 else shutil.which("luau")
+if not luau:
+    raise SystemExit("Provide the path to the Luau CLI as the first argument!")
+
+
+def section(start, end):
+    begin = source.index(start)
+    return source[begin : source.index(end, begin)]
+
+
+prelude = "local Onyx={}\nlocal function safeCall(f, ...) if f then f(...) end end\n"
+code = (
+    prelude
+    + section("local function clamp(", "Onyx.Version =")
+    + section("local function roundNumber(", "local function formatNumber(")
+    + section("local function _isToggle(", "local function setDrawingValue(")
+    + section("local function makeHandle(", "local function estimateTextWidth(")
+    + tests
+)
+with tempfile.TemporaryDirectory(prefix="onyx-luau-") as directory:
+    script = Path(directory) / "regressions.luau"
+    script.write_text(code, encoding="utf-8")
+    result = subprocess.run([luau, str(script)], check=False)
+sys.exit(result.returncode)

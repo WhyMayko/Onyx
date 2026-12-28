@@ -26,6 +26,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/WhyMayko/Onyx/main/Ex
 
 With Matcha MCP running locally and no Onyx window active, run `python tests/run-matcha-regressions.py`. The checks create and unload a hidden test window and report failures in the terminal.
 
+For isolated dropdown and slider handle tests without Matcha, run `python tests/run-luau-regressions.py <path-to-luau>`. These tests use the Luau CLI and simulated dependencies; they do not replace Matcha runtime tests.
+
 ## Color Pickers
 
 Both attached and standalone color pickers use the same `18px` row height (+ `8px` section gap = `26px` pitch at 100% scale) and `18x18px` swatch:
