@@ -930,7 +930,7 @@ local function makeHandle(widget)
             assert(v, "Slider value must be a number!")
             v = clamp(v, widget.min, widget.max)
             if widget.rounding ~= false then v = roundNumber(v, widget.rounding) end
-            widget.value = v
+            widget.value = clamp(v, widget.min, widget.max)
             _fire(widget, widget.value)
         elseif widget.type == "dropdown" then
             if value == nil or hasOption(widget.options, value) then widget.value = value end
@@ -4004,6 +4004,7 @@ function Onyx:CreateWindow(options)
                 if numeric then
                     numeric = clamp(numeric, widget.min, widget.max)
                     if widget.rounding ~= false then numeric = roundNumber(numeric, widget.rounding) end
+                    numeric = clamp(numeric, widget.min, widget.max)
                     if widget.value ~= numeric then widget.value = numeric; _fire(widget, widget.value) end
                 end
             end
@@ -4026,6 +4027,7 @@ function Onyx:CreateWindow(options)
             if widget.integer then
                 nextValue = math.floor(nextValue)
             end
+            nextValue = clamp(nextValue, widget.min, widget.max)
             if widget.value ~= nextValue then
                 widget.value = nextValue
                 _fire(widget, widget.value)
