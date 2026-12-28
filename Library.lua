@@ -4895,6 +4895,25 @@ function Onyx:CreateWindow(options)
         end
     end
 
+    function Window:_destroyWidget(widget)
+        if not widget or widget.destroyed then return end
+        self:_closeClippedWidget(widget)
+        if widget.type == "sectiontabs" then
+            if widget._tabbox then widget._tabbox.Destroyed = true end
+            for _, subtab in ipairs(widget.tabs) do
+                for i = #subtab.widgets, 1, -1 do
+                    if subtab.widgets[i] then self:_destroyWidget(subtab.widgets[i]) end
+                end
+                table.clear(subtab.widgets)
+            end
+            table.clear(widget.tabs)
+        elseif widget.type == "colorpair" or widget.type == "buttonpair" then
+            if widget.left then self:_destroyWidget(widget.left) end
+            if widget.right then self:_destroyWidget(widget.right) end
+        end
+        makeHandle(widget):Destroy()
+    end
+
     function Window:_renderSections(tab, x, y, w, h, z, clipTopOverride, clipBottomOverride)
         if tab.IsKeyTab then
             local section = tab.Sections[1]
@@ -7327,6 +7346,7 @@ function Onyx:CreateWindow(options)
         invalidateWindowSearch(self)
 
         function Tab:Select(preserveSearch)
+            assert(not self.destroyed, "Tab was destroyed!")
             if self.HasSubTabs and self.SubTabs and #self.SubTabs > 0 then
                 local targetSub = self.ActiveSubTab or self.SubTabs[1]
                 self.ActiveSubTab = targetSub
@@ -7344,13 +7364,34 @@ function Onyx:CreateWindow(options)
         end
         Tab.Show = Tab.Select
 
+        function Tab:Destroy()
+            if self.destroyed then return end
+            self.destroyed, self.Destroyed = true, true
+            local parent = self.ParentTab
+            local siblings = parent and parent.SubTabs or Window.Tabs
+            for i = #siblings, 1, -1 do
+                if siblings[i] == self then table.remove(siblings, i); break end
+            end
+            if parent and parent.ActiveSubTab == self then parent.ActiveSubTab = parent.SubTabs[1] end
+            for i = #self.SubTabs, 1, -1 do self.SubTabs[i]:Destroy() end
+            for i = #self.Sections, 1, -1 do self.Sections[i]:Destroy() end
+            Window.TabScroll[self] = nil
+            if Window.ActiveTab == self then
+                local replacement = parent and not parent.destroyed and (parent.ActiveSubTab or parent) or Window.Tabs[1]
+                if replacement then replacement:Select(true) else Window.ActiveTab = nil end
+            end
+            invalidateWindowSearch(Window)
+        end
+
         function Tab:AddSubTab(subName, subIcon, subDesc, subOrder)
+            assert(not self.destroyed, "Tab was destroyed!")
             assert(self.HasSubTabs, string.format("Tab '%s' was not created with SubTabs = true!", tostring(self.Name)))
             local subCfg = type(subName) == "table" and subName or { Name = subName, Icon = subIcon, Description = subDesc, Order = subOrder }
             return self._Window:_createTabObject(subCfg, nil, nil, self)
         end
 
         function Tab:AddSection(sectionName, side, icon, config)
+            assert(not self.destroyed, "Tab was destroyed!")
             local sectionBadge = nil
             local sectionBadgeColor = nil
             if type(sectionName) == "table" then
@@ -7389,6 +7430,7 @@ function Onyx:CreateWindow(options)
             self.Sections[#self.Sections + 1] = Section
 
             local function register(widget)
+                assert(not Section.destroyed, "Section was destroyed!")
                 if widget.visible == nil then
                     widget.visible = true
                 end
@@ -7581,7 +7623,8 @@ function Onyx:CreateWindow(options)
 
             function Section:AddTabbox(tabNames)
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
-                local Tabbox = { Widget = widget, Tabs = widget.tabs }
+                local Tabbox = { Widget = widget, Tabs = widget.tabs, Destroyed = false }
+                widget._tabbox = Tabbox
                 local function attachTabApi(tab)
                     return setmetatable(tab, {
                         __index = function(_, key)
@@ -7601,6 +7644,7 @@ function Onyx:CreateWindow(options)
                     })
                 end
                 function Tabbox:AddTab(name)
+                    assert(not widget.destroyed, "Tabbox was destroyed!")
                     local tab =
                         attachTabApi({ name = tostring(name or ("Tab " .. tostring(#widget.tabs + 1))), widgets = {} })
                     widget.tabs[#widget.tabs + 1] = tab
@@ -7614,6 +7658,9 @@ function Onyx:CreateWindow(options)
                     if widget.tabs[index] then
                         widget.active = index
                     end
+                end
+                function Tabbox:Destroy()
+                    Window:_destroyWidget(widget)
                 end
                 if type(tabNames) == "table" then
                     for _, name in ipairs(tabNames) do
@@ -8149,24 +8196,12 @@ function Onyx:CreateWindow(options)
                     Section:SetPoppedOut(false)
                 end
                 Section.destroyed = true
+                Section.Destroyed = true
                 Section.visible = false
                 invalidateWindowSearch(Window)
                 Window:_closeClippedWidget(Section)
-                local function destroyWidget(widget)
-                    if widget.type == "sectiontabs" then
-                        for _, subtab in ipairs(widget.tabs) do
-                            for i = #subtab.widgets, 1, -1 do
-                                if subtab.widgets[i] then destroyWidget(subtab.widgets[i]) end
-                            end
-                        end
-                    elseif widget.type == "colorpair" or widget.type == "buttonpair" then
-                        if widget.left then destroyWidget(widget.left) end
-                        if widget.right then destroyWidget(widget.right) end
-                    end
-                    makeHandle(widget):Destroy()
-                end
                 for i = #Section.widgets, 1, -1 do
-                    if Section.widgets[i] then destroyWidget(Section.widgets[i]) end
+                    if Section.widgets[i] then Window:_destroyWidget(Section.widgets[i]) end
                 end
                 table.clear(Section.widgets)
                 for i = #Tab.Sections, 1, -1 do
@@ -8253,6 +8288,9 @@ function Onyx:CreateWindow(options)
             end
             function tabbox:RefreshPopOutPlaceholder()
                 section:RefreshPopOutPlaceholder()
+            end
+            function tabbox:Destroy()
+                section:Destroy()
             end
             return tabbox
         end
