@@ -1635,24 +1635,27 @@ end
 
 local function dependencyVisible(widget)
     local box = widget and widget.dependencyBox
-    if not box then return true end
-    for _, dependency in ipairs(box.dependencies or {}) do
-        local source = dependency[1]
-        local expected = dependency[2]
-        local value
-        if source then
-            if source.Disabled == true then return false end
-            if source.Get then
-                value = source:Get()
-            else
-                value = source.Value
+    while box do
+        if box.destroyed then return false end
+        for _, dependency in ipairs(box.dependencies) do
+            local source = dependency[1]
+            local expected = dependency[2]
+            local value
+            if source then
+                if source.Disabled == true then return false end
+                if source.Get then
+                    value = source:Get()
+                else
+                    value = source.Value
+                end
+            end
+            if type(value) == "table" and type(expected) ~= "table" then
+                if value[expected] ~= true then return false end
+            elseif value ~= expected then
+                return false
             end
         end
-        if type(value) == "table" and type(expected) ~= "table" then
-            if value[expected] ~= true then return false end
-        elseif value ~= expected then
-            return false
-        end
+        box = rawget(box, "parent")
     end
     return true
 end
@@ -8208,17 +8211,45 @@ function Onyx:CreateWindow(options)
                     visible = info.Visible ~= false,
                 }))
             end
-            local function dependencyBox()
-                local box = { dependencies = {} }
+            local function dependencyBox(parent)
+                local box = { dependencies = {}, parent = parent, destroyed = false }
+                local function assertActive()
+                    local current = box
+                    while current do
+                        assert(not current.destroyed, "Dependency box was destroyed!")
+                        current = rawget(current, "parent")
+                    end
+                end
                 function box:SetupDependencies(dependencies)
-                    self.dependencies = dependencies or {}
+                    assertActive()
+                    assert(type(dependencies) == "table", "Dependencies must be a table!")
+                    for _, dependency in ipairs(dependencies) do
+                        assert(type(dependency) == "table" and dependency[1] ~= nil and dependency[2] ~= nil, "Invalid dependency!")
+                    end
+                    self.dependencies = dependencies
+                    invalidateWindowSearch(Window)
                     return self
+                end
+                function box:Destroy()
+                    if self.destroyed then return end
+                    self.destroyed = true
+                    for i = #Section.widgets, 1, -1 do
+                        local widget = Section.widgets[i]
+                        local owner = widget and widget.dependencyBox
+                        while owner and owner ~= self do owner = rawget(owner, "parent") end
+                        if owner == self then Window:_destroyWidget(widget) end
+                    end
+                    invalidateWindowSearch(Window)
                 end
                 return setmetatable(box, {
                     __index = function(_, key)
+                        if key == "AddDependencyBox" or key == "AddDependencyGroupbox" then
+                            return function() assertActive(); return dependencyBox(box) end
+                        end
                         local method = Section[key]
                         if type(method) ~= "function" then return nil end
                         return function(_, ...)
+                            assertActive()
                             local prevLen = #Section.widgets
                             local r1, r2 = method(Section, ...)
                             for i = prevLen + 1, #Section.widgets do
