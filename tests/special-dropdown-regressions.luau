@@ -1,0 +1,31 @@
+local localPlayer = { Name = "Local" }
+local other = { Name = "Other" }
+Players.LocalPlayer = localPlayer
+Players.list = { localPlayer, other }
+local single = Section:AddDropdown("Players", { SpecialType = "Player", ExcludeLocalPlayer = true })
+local multi = Section:AddMultiDropdown("PlayersMulti", { SpecialType = "Player" })
+assert(#single.Widget.options == 1 and single.Widget.options[1] == "Other")
+assert(#multi.Widget.options == 2 and multi.Widget.options[1] == "Local")
+single:SetValue("Other")
+multi:SetValue({ Other = true })
+Players.list = { localPlayer, { Name = "New" } }
+stepTasks()
+assert(single.Widget.options[1] == "New" and single.Value == nil)
+assert(#multi.Widget.options == 2 and not multi.Value.Other)
+single:Destroy(); multi:Destroy()
+stepTasks()
+assert(allTasksStopped())
+
+local red = { Name = "Red", IsA = function(_, class) return class == "Team" end }
+local blue = { Name = "Blue", IsA = red.IsA }
+Teams.list = { red }
+local team = Section:AddDropdown("Teams", { SpecialType = "Team" })
+assert(team.Widget.options[1] == "Red")
+team:SetValue("Red")
+Teams.list = { blue }
+stepTasks()
+assert(team.Widget.options[1] == "Blue" and team.Value == nil)
+team:Destroy()
+stepTasks()
+assert(allTasksStopped())
+print("PASS special dropdown polling, selection cleanup and task lifecycle with simulated services")

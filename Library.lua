@@ -8185,6 +8185,7 @@ function Onyx:CreateWindow(options)
                         or optionsList.Label ~= nil
                         or optionsList.Default ~= nil
                         or optionsList.Multi ~= nil
+                        or optionsList.SpecialType ~= nil
                     )
                 then
                     info = optionsList
@@ -8257,6 +8258,7 @@ function Onyx:CreateWindow(options)
                         or optionsList.Label ~= nil
                         or optionsList.Default ~= nil
                         or optionsList.Multi ~= nil
+                        or optionsList.SpecialType ~= nil
                     )
                 then
                     info = optionsList
@@ -8321,6 +8323,7 @@ function Onyx:CreateWindow(options)
                     dragSelect = config.AllowDragSelect == true or config.DragSelect == true,
                     searchable = searchable,
                     _searchText = searchable and "" or nil,
+                    specialType = config.SpecialType,
                     formatDisplayValue = config.FormatDisplayValue,
                     visible = config.Visible ~= false,
                     popup = nil,

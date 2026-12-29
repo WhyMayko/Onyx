@@ -12,6 +12,7 @@ source = (root / "Library.lua").read_text(encoding="utf-8")
 tests = (root / "tests" / "dropdown-regressions.luau").read_text(encoding="utf-8")
 search_tests = (root / "tests" / "search-regressions.luau").read_text(encoding="utf-8")
 hotkey_tests = (root / "tests" / "hotkey-regressions.luau").read_text(encoding="utf-8")
+special_tests = (root / "tests" / "special-dropdown-regressions.luau").read_text(encoding="utf-8")
 luau = sys.argv[1] if len(sys.argv) > 1 else shutil.which("luau")
 if not luau:
     raise SystemExit("Provide the path to the Luau CLI as the first argument!")
@@ -39,6 +40,21 @@ local function fitTextToWidth(text) return text end
 local Theme = {}
 local mouse = { X = 0, Y = 0 }
 """
+special_context = """
+local Section, Window = {}, { Running = true }
+local Players, Teams = {}, {}
+function Players:GetPlayers() return self.list end
+function Teams:GetChildren() return self.list end
+local game = { GetService = function(_, name) assert(name == "Teams"); return Teams end }
+local tasks = {}
+local task = {}
+function task.spawn(fn) local co = coroutine.create(fn); tasks[#tasks + 1] = co; assert(coroutine.resume(co)) end
+function task.wait() coroutine.yield() end
+local function stepTasks() for _, co in ipairs(tasks) do if coroutine.status(co) ~= "dead" then assert(coroutine.resume(co)) end end end
+local function allTasksStopped() for _, co in ipairs(tasks) do if coroutine.status(co) ~= "dead" then return false end end return true end
+local function register(widget) return widget end
+function Window:_widgetHandle(widget) return makeHandle(widget) end
+"""
 code = (
     prelude
     + section("local function clamp(", "Onyx.Version =")
@@ -48,6 +64,12 @@ code = (
     + constructor_context
     + section("function Section:AddDropdown(", "function Section:AddKeybind(")
     + tests
+    + "\ndo\n"
+    + special_context
+    + section("local function listPlayers(", "function Section:AddDropdown(")
+    + section("function Section:AddDropdown(", "function Section:AddKeybind(")
+    + special_tests
+    + "\nend\n"
     + "\ndo\n"
     + search_context
     + section("local function isPairChildActive(", "function Window:_labelAddonMetrics(")
