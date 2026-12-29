@@ -48,6 +48,11 @@ end
 local alpha = { type = "label", text = "alpha", doesWrap = false }
 local beta = { type = "label", text = "beta", doesWrap = false }
 local gamma = { type = "label", text = "gamma", doesWrap = false }
+local dictionaryDropdown = { type = "dropdown", label = "Choice", options = { "a" }, optionLabels = { a = "Visible Name" } }
+window.SearchText = "visible name"
+assert(window:_matchesSearch(dictionaryDropdown, { Name = "Main" }))
+window.SearchText = "beta"
+print("PASS dropdown dictionary labels participate in global search")
 local box = {
     type = "sectiontabs", active = 1, _section = { Name = "Main" },
     tabs = {

@@ -183,6 +183,85 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("dropdown dictionaries retain keys and display labels", function()
+        local changes = 0
+        local single = section:AddDropdown("Dictionary", { Values = { a = "Alpha", b = "Beta" }, Default = "a", Callback = function() changes = changes + 1 end })
+        local multi = section:AddDropdown("DictionaryMulti", { Values = { a = "Alpha", b = "Beta" }, Multi = true, Default = { "b" }, FormatDisplayValue = function(value) return "[" .. value .. "]" end })
+        local oldText, oldSquare, oldTooltip, oldIcon, oldFocus, oldInput = window._text, window._square, window._tooltip, window._drawIcon, window._focusClick, window._renderTextInputValue
+        local ok, reason = pcall(function()
+            assert(single.Value == "a" and multi.Value.b and #single.Widget.options == 2 and single.Values.a == "Alpha")
+            local displayed
+            window._text, window._square, window._tooltip, window._drawIcon, window._focusClick = function() end, function() end, function() end, function() end, function() return false end
+            window._renderTextInputValue = function(_, value) displayed = value end
+            window:_renderDropdown(single.Widget, 0, 0, 200, 1, false)
+            assert(displayed == "Alpha")
+            window:_renderDropdown(multi.Widget, 0, 0, 200, 1, true)
+            assert(displayed == "[Beta]")
+            single:AddValues({ c = "Gamma" }); single:AddValues("d")
+            single:SetValue("c")
+            window:_renderDropdown(single.Widget, 0, 0, 200, 1, false)
+            assert(single.Value == "c" and displayed == "Gamma" and changes == 1)
+            single.Values = { b = "New Beta", c = "New Gamma" }
+            assert(single.Value == "c")
+            window:_renderDropdown(single.Widget, 0, 0, 200, 1, false)
+            assert(displayed == "New Gamma")
+            single:SetValues({ b = "New Beta" })
+            assert(single.Value == nil and changes == 2)
+            multi:SetValues({ a = "Alpha" })
+            assert(not multi.Value.b)
+            multi:SetValues({ a = "Alpha", b = "Beta" }); multi:Reset()
+            assert(multi.Value.b)
+            single:SetValues({ [-1] = "Negative", [0] = "Zero" })
+            single:SetValue(-1)
+            assert(single.Value == -1)
+            window:_renderDropdown(single.Widget, 0, 0, 200, 1, false)
+            assert(displayed == "Negative")
+            single:Refresh({ x = "Refreshed" }, "x")
+            assert(single.Value == "x")
+            window:_renderDropdown(single.Widget, 0, 0, 200, 1, false)
+            assert(displayed == "Refreshed")
+            single:SetValues({ [false] = "No", yes = "Yes" }); single:SetValue(false)
+            window:_renderDropdown(single.Widget, 0, 0, 200, 1, false)
+            assert(single.Value == false and displayed == "No")
+            multi:SetValues({ [false] = "No", yes = "Yes" }); multi:SetValue({ [false] = true })
+            window:_renderDropdown(multi.Widget, 0, 0, 200, 1, true)
+            assert(multi.Value[false] and displayed == "[No]")
+        end)
+        window._text, window._square, window._tooltip, window._drawIcon, window._focusClick, window._renderTextInputValue = oldText, oldSquare, oldTooltip, oldIcon, oldFocus, oldInput
+        single:Destroy(); multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("dictionary dropdown searches labels and respects disabled labels", function()
+        local calls = 0
+        local single = section:AddDropdown("DictionarySearch", { Values = { a = "Alpha", b = "Beta" }, Searchable = true, DisabledValues = { "Alpha" }, ValueImages = { Alpha = "star" }, FormatListValue = function(value) return "item " .. value end, Callback = function() calls = calls + 1 end })
+        local oldText, oldSquare, oldClick, oldShadow, oldOver, oldIcon = window._text, window._square, window._clickFor, window._drawDropShadow, window._over, window._drawIcon
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            local lines, icon = {}, nil
+            window._text = function(_, value) lines[#lines + 1] = value end
+            window._drawIcon = function(_, value) icon = value end
+            window._square, window._drawDropShadow = function() end, function() end
+            window._clickFor, window._over = function() return true end, function() return false end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = single.Widget, nil, false, false
+            single.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = false }
+            single.Widget._searchText = "item alpha"
+            window:_renderDropdownPopup()
+            assert(#lines == 1 and lines[1] == "item Alpha" and icon == "star" and single.Value == nil and calls == 0)
+            single:SetDisabledValues({})
+            lines = {}
+            window:_renderDropdownPopup()
+            assert(#lines == 1 and lines[1] == "item Alpha" and single.Value == "a" and calls == 1)
+            lines = {}; single.Widget._searchText = "beta"
+            window:_renderDropdownPopup()
+            assert(#lines == 1 and lines[1] == "item Beta" and single.Value == "b" and calls == 2)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow, window._over, window._drawIcon = oldText, oldSquare, oldClick, oldShadow, oldOver, oldIcon
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        single:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)
