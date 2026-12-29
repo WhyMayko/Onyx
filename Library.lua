@@ -4973,6 +4973,7 @@ function Onyx:CreateWindow(options)
             if widget._tabbox then
                 local tabbox = widget._tabbox
                 tabbox.Destroyed = true
+                table.clear(tabbox._namedTabs)
                 local registry = widget._section._tab.Tabboxes
                 if tabbox.Name then
                     if registry[tabbox.Name] == tabbox then registry[tabbox.Name] = nil end
@@ -7731,7 +7732,11 @@ function Onyx:CreateWindow(options)
             function Section:AddTabbox(tabNames)
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
                 local boxName = type(tabNames) == "table" and tabNames.Name or nil
-                local Tabbox = { Widget = widget, Tabs = widget.tabs, Name = boxName, Destroyed = false }
+                local namedTabs, tabSerial = {}, 0
+                setmetatable(widget.tabs, { __index = function(_, key)
+                    if type(key) == "string" then return namedTabs[key] end
+                end })
+                local Tabbox = { Widget = widget, Tabs = widget.tabs, Name = boxName, Destroyed = false, _namedTabs = namedTabs }
                 setmetatable(Tabbox, { __index = function(_, key)
                     if key == "ActiveTab" then return widget.tabs[widget.active] end
                 end })
@@ -7751,6 +7756,7 @@ function Onyx:CreateWindow(options)
                     function tab:Destroy()
                         if self.destroyed then return end
                         self.destroyed, self.Destroyed = true, true
+                        if namedTabs[self._registryKey] == self then namedTabs[self._registryKey] = nil end
                         for i = #self.widgets, 1, -1 do
                             if self.widgets[i] then Window:_destroyWidget(self.widgets[i]) end
                         end
@@ -7795,20 +7801,23 @@ function Onyx:CreateWindow(options)
                 end
                 function Tabbox:AddTab(name)
                     assert(not widget.destroyed, "Tabbox was destroyed!")
-                    local tabName = tostring(name or ("Tab " .. tostring(#widget.tabs + 1)))
-                    local tab = attachTabApi({ name = tabName, Name = tabName, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false })
+                    tabSerial = tabSerial + 1
+                    local unnamed = name == nil or tostring(name):match("^%s*$") ~= nil
+                    local tabName = unnamed and ("Tab " .. tostring(tabSerial)) or tostring(name)
+                    local key = unnamed and tostring(tabSerial) or tabName
+                    local tab = attachTabApi({ name = tabName, Name = tabName, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false, _registryKey = key })
                     widget.tabs[#widget.tabs + 1] = tab
+                    namedTabs[key] = tab
                     if widget.active == 0 then widget.active = #widget.tabs end
                     invalidateWindowSearch(Window)
-                    return tab, tabName
+                    return tab, key
                 end
                 function Tabbox:GetTab(index)
                     return widget.tabs[index]
                 end
                 function Tabbox:SetActive(index)
-                    if widget.tabs[index] then
-                        Window:_selectTabbox(widget, index)
-                    end
+                    local target = widget.tabs[index]
+                    if target then target:Show() end
                 end
                 function Tabbox:Destroy()
                     Window:_destroyWidget(widget)
