@@ -82,6 +82,19 @@ local function fileName(name)
 	return tostring(name or "Theme"):gsub("[^%w%s_%-]", "_") .. ".txt"
 end
 
+local function themePath(name)
+	local textPath = ThemeFolder .. "/" .. fileName(name)
+	local jsonPath
+	if type(name) == "string" and not name:find('[<>:"/\\|%?%*%z]') then
+		jsonPath = ThemeFolder .. "/" .. name .. ".json"
+	end
+	if jsonPath and isfile(jsonPath) then
+		if isfile(textPath) then return false, "Multiple theme files match " .. name end
+		return jsonPath
+	end
+	return textPath
+end
+
 local function writeTable(path, data)
 	local folder = tostring(path):match("^(.*)[/\\][^/\\]+$")
 	ensureFolder(folder or SettingsFolder)
@@ -129,7 +142,9 @@ local function readTable(path)
 end
 
 local function readNamedTheme(name)
-	local data = readTable(ThemeFolder .. "/" .. fileName(name))
+	local path, err = themePath(name)
+	if not path then return false, err end
+	local data = readTable(path)
 	if data and data.name and data.name ~= name then
 		return false, "Theme filename conflicts with " .. tostring(data.name)
 	end
@@ -380,7 +395,8 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 		end
 	end
 
-	local path = ThemeFolder .. "/" .. fileName(name)
+	local path, pathError = themePath(name)
+	if not path then return false, pathError end
 	if isfile(path) then
 		local existing, err = readNamedTheme(name)
 		if existing == false then return false, err end
@@ -398,7 +414,8 @@ end
 
 function ThemeManager:Delete(name)
 	if type(name) ~= "string" or name == "" then return false, "Theme name is required" end
-	local path = ThemeFolder .. "/" .. fileName(name)
+	local path, pathError = themePath(name)
+	if not path then return false, pathError end
 	if isfile(path) then
 		local existing, err = readNamedTheme(name)
 		if existing == false then return false, err end
@@ -420,9 +437,16 @@ function ThemeManager:ReloadCustomThemes()
 	for _, path in ipairs(listfiles(ThemeFolder) or {}) do
 		local pathText = tostring(path)
 		local baseName = pathText:match("([^/\\]+)$") or pathText
-		if baseName:match("%.txt$") then
+		local jsonName = baseName:match("^(.*)%.json$")
+		if baseName:match("%.txt$") or jsonName then
 			local ok, data = pcall(readTable, pathText)
+			if ok and data and jsonName then
+				assert(not data.name or data.name == jsonName, "ThemeManager: theme name does not match " .. baseName .. "!")
+				data.name = jsonName
+			end
 			if ok and data and data.name then
+				local resolved, err = themePath(data.name)
+				assert(resolved, "ThemeManager: " .. tostring(err) .. "!")
 				fresh[data.name] = data
 			end
 		end
@@ -632,7 +656,8 @@ function ThemeManager:CreateThemeManager(groupbox)
 			return
 		end
 
-		local path = ThemeFolder .. "/" .. fileName(name)
+		local path, pathError = themePath(name)
+		if not path then Library:Notify(pathError, 4); return end
 		if not isfile(path) then return saveTheme(name, false) end
 		local existing, err = readNamedTheme(name)
 		if existing == false then

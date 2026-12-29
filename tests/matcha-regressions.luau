@@ -706,6 +706,40 @@ local ok, result = pcall(function()
         assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")
     end)
 
+    test("original Obsidian theme files load, save and delete", function()
+        local http = game:GetService("HttpService")
+        local path = "Onyx/Settings/Themes/Original.json"
+        local files = { files = { [path] = http:JSONEncode({ FontColor = "ffffff", MainColor = "191919", AccentColor = "7d55ff", BackgroundColor = "0f0f0f", OutlineColor = "282828" }) }, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        local names = manager:ReloadCustomThemes()
+        assert(#names == 1 and names[1] == "Original")
+        assert(manager:GetCustomTheme("Original") and manager:Add("Original"))
+        assert(manager:SaveCustomTheme("Original"))
+        assert(files.files[path] and not files.files["Onyx/Settings/Themes/Original.txt"])
+        assert(manager:Delete("Original") and not files.files[path])
+        local unicodePath = "Onyx/Settings/Themes/Tema verão.json"
+        files.files[unicodePath] = http:JSONEncode({ FontColor = "ffffff", MainColor = "191919", AccentColor = "7d55ff", BackgroundColor = "0f0f0f", OutlineColor = "282828" })
+        assert(manager:ReloadCustomThemes()[1] == "Tema verão")
+        assert(manager:GetCustomTheme("Tema verão") and manager:Delete("Tema verão") and not files.files[unicodePath])
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
+    test("duplicate theme formats do not overwrite or delete files", function()
+        local http = game:GetService("HttpService")
+        local data = http:JSONEncode({ name = "Duplicate", FontColor = "ffffff" })
+        local textPath, jsonPath = "Onyx/Settings/Themes/Duplicate.txt", "Onyx/Settings/Themes/Duplicate.json"
+        local files = { files = { [textPath] = data, [jsonPath] = data }, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        local found, reason = manager:GetCustomTheme("Duplicate")
+        assert(not found and tostring(reason):find("Multiple theme files", 1, true))
+        assert(not manager:SaveCustomTheme("Duplicate", { FontColor = "ffffff" }))
+        assert(not manager:Delete("Duplicate"))
+        assert(not pcall(function() manager:ReloadCustomThemes() end))
+        assert(files.writes == 0 and files.files[textPath] == data and files.files[jsonPath] == data)
+    end)
+
     test("custom theme deletion reports failures and preserves state", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeThemeManager(files)
