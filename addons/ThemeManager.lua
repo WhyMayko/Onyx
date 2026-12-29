@@ -151,6 +151,17 @@ local function readNamedTheme(name)
 	return data
 end
 
+local function readLegacyDefaultName()
+	local path = ThemeFolder .. "/default.txt"
+	if not isfile(path) then return nil end
+	local source = readfile(path)
+	assert(type(source) == "string", "ThemeManager: failed to read " .. path .. "!")
+	if source:match("^%s*[%{%[]") then return nil end
+	local name = source:match("^%s*(.-)%s*$")
+	assert(name ~= "", "ThemeManager: original default theme is empty!")
+	return name
+end
+
 local function colorToHex(color, alpha)
 	if not color or typeof(color) ~= "Color3" then
 		return nil
@@ -473,6 +484,18 @@ function ThemeManager:GetDefaultTheme()
 	local saved = readTable(DefaultThemeFile)
 	if saved and saved.Type and saved.Name then
 		self.DefaultTheme = saved
+	elseif not saved then
+		local legacy = readLegacyDefaultName()
+		if legacy then
+			self:ReloadCustomThemes()
+			if self.CustomThemes[legacy] then
+				self.DefaultTheme = { Type = "local", Name = legacy }
+			elseif self.BuiltInThemes[legacy] then
+				self.DefaultTheme = { Type = "web", Name = legacy }
+			else
+				assert(false, "ThemeManager: original default theme not found: " .. legacy .. "!")
+			end
+		end
 	end
 
 	local themeType = self.DefaultTheme.Type or "web"
@@ -549,15 +572,11 @@ function ThemeManager:CreateThemeManager(groupbox)
 	ensureFolder(ThemeFolder)
 
 	local function resetDefaultTheme()
-		if isfile(DefaultThemeFile) then
-			local ok, err = pcall(delfile, DefaultThemeFile)
-			if not ok then
-				assert(false, "ThemeManager resetDefaultTheme: failed to delete " .. DefaultThemeFile .. ": " .. tostring(err) .. "!")
-			end
+		local ok, err = self:ResetDefault()
+		if not ok then
+			Library:Notify("Failed to reset default theme: " .. tostring(err), 4)
+			return
 		end
-
-		self.DefaultTheme = { Type = "web", Name = "Default" }
-		self:ApplyTheme("Default", "web")
 		self._applyingTheme = true
 		if Library.Options.ThemeManager_ThemeList then
 			Library.Options.ThemeManager_ThemeList:SetValue("Default")
@@ -860,6 +879,7 @@ function ThemeManager:SetDefaultTheme(theme)
 end
 
 function ThemeManager:DeleteDefaultTheme()
+	if readLegacyDefaultName() then return self:SaveDefault("Default", "web") end
 	if type(delfile) == "function" and isfile(DefaultThemeFile) then
 		local ok, err = pcall(delfile, DefaultThemeFile)
 		if not ok then return false, err end

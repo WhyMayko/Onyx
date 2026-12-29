@@ -726,6 +726,64 @@ local ok, result = pcall(function()
         assert(manager:LoadJSON(originalTheme))
     end)
 
+    test("original default theme loads without replacing reset state", function()
+        local http = game:GetService("HttpService")
+        local legacy = "Onyx/Settings/Themes/default.txt"
+        local theme = "Onyx/Settings/Themes/Original.json"
+        local files = { files = { [legacy] = "Original", [theme] = http:JSONEncode({ FontColor = "ffffff", MainColor = "191919", AccentColor = "7d55ff", BackgroundColor = "0f0f0f", OutlineColor = "282828" }) }, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = { Options = {}, ActiveWindow = { SetTheme = function() end } }
+        local kind, name = manager:GetDefaultTheme()
+        assert(kind == "local" and name == "Original" and files.writes == 0)
+        assert(manager:ResetDefault())
+        assert(files.files[legacy] == "Original")
+        local reloaded = buildFakeThemeManager(files)
+        kind, name = reloaded:GetDefaultTheme()
+        assert(kind == "web" and name == "Default")
+        assert(reloaded:DeleteDefaultTheme())
+        reloaded = buildFakeThemeManager(files)
+        kind, name = reloaded:GetDefaultTheme()
+        assert(kind == "web" and name == "Default" and files.files[legacy] == "Original")
+    end)
+
+    test("original defaults handle built-ins, missing themes and failed reset", function()
+        local legacy = "Onyx/Settings/Themes/default.txt"
+        local files = { files = { [legacy] = "Light" }, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        local kind, name = manager:GetDefaultTheme()
+        assert(kind == "web" and name == "Light")
+        local previous = manager.DefaultTheme
+        files.failWrite = true
+        local ok, reason = manager:DeleteDefaultTheme()
+        assert(not ok and tostring(reason):find("write denied", 1, true) and manager.DefaultTheme == previous)
+        assert(files.files[legacy] == "Light" and files.writes == 0)
+        files.files[legacy] = "MissingTheme"
+        local fresh = buildFakeThemeManager(files)
+        ok, reason = pcall(function() fresh:GetDefaultTheme() end)
+        assert(not ok and tostring(reason):find("MissingTheme", 1, true) and files.writes == 0)
+    end)
+
+    test("theme settings reset persists over the original default", function()
+        local legacy = "Onyx/Settings/Themes/default.txt"
+        local files = { files = { [legacy] = "Light" }, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        local group = tab:AddLeftGroupbox("LegacyDefaultAudit")
+        manager:CreateThemeManager(group)
+        local reset
+        for _, widget in ipairs(group.widgets) do
+            if widget.type == "button" and widget.label == "Reset default" then reset = widget.callback end
+        end
+        assert(reset)
+        reset()
+        local fresh = buildFakeThemeManager(files)
+        local kind, name = fresh:GetDefaultTheme()
+        assert(kind == "web" and name == "Default" and files.files[legacy] == "Light")
+        group:Destroy()
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
     test("corrupted theme files fail visibly and preserve the previous list", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeThemeManager(files)
