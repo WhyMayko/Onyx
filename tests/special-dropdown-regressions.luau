@@ -2,14 +2,22 @@ local localPlayer = { Name = "Local" }
 local other = { Name = "Other" }
 Players.LocalPlayer = localPlayer
 Players.list = { localPlayer, other }
-local single = Section:AddDropdown("Players", { SpecialType = "Player", ExcludeLocalPlayer = true })
+local singleConfig = { SpecialType = "Player", ExcludeLocalPlayer = true }
+local single = Section:AddDropdown("Players", singleConfig)
 local multi = Section:AddMultiDropdown("PlayersMulti", { SpecialType = "Player" })
 assert(#single.Widget.options == 1 and single.Widget.options[1] == "Other")
 assert(#multi.Widget.options == 2 and multi.Widget.options[1] == "Local")
 single:SetValue("Other")
 multi:SetValue({ Other = true })
+local singleOptions, multiOptions, revision = single.Widget.options, multi.Widget.options, Window._searchRevision
+singleConfig.SpecialType, singleConfig.ExcludeLocalPlayer = "Other", false
+Players.list = { other, localPlayer }
+stepTasks()
+assert(single.Widget.options == singleOptions and multi.Widget.options == multiOptions and Window._searchRevision == revision)
+assert(single.Value == "Other" and multi.Value.Other)
 Players.list = { localPlayer, { Name = "New" } }
 stepTasks()
+assert(Window._searchRevision > revision)
 assert(single.Widget.options[1] == "New" and single.Value == nil)
 assert(#multi.Widget.options == 2 and not multi.Value.Other)
 single:Destroy(); multi:Destroy()

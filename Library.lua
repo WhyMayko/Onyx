@@ -8162,11 +8162,19 @@ function Onyx:CreateWindow(options)
                 end
                 local interval = specialType == "Player" and (tonumber(config.RefreshInterval) or 2) or 5
                 interval = math.max(0.25, interval)
+                local specialConfig = { SpecialType = specialType, ExcludeLocalPlayer = config.ExcludeLocalPlayer == true }
                 task.spawn(function()
                     while Window.Running and not Onyx.Unloaded and not widget.destroyed do
                         task.wait(interval)
                         if Window.Running and not Onyx.Unloaded and not widget.destroyed then
-                            updateDropdownOptions(widget, specialDropdownValues(config))
+                            local values = specialDropdownValues(specialConfig)
+                            local same = #values == #widget.options
+                            if same then
+                                for i, value in ipairs(values) do
+                                    if widget.options[i] ~= value then same = false; break end
+                                end
+                            end
+                            if not same then updateDropdownOptions(widget, values) end
                         end
                     end
                 end)

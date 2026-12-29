@@ -41,7 +41,7 @@ local Theme = {}
 local mouse = { X = 0, Y = 0 }
 """
 special_context = """
-local Section, Window = {}, { Running = true }
+local Section, Window = {}, { Running = true, SearchText = "Other" }
 local Players, Teams = {}, {}
 function Players:GetPlayers() return self.list end
 function Teams:GetChildren() return self.list end
@@ -53,7 +53,7 @@ function task.wait() coroutine.yield() end
 local function stepTasks() for _, co in ipairs(tasks) do if coroutine.status(co) ~= "dead" then assert(coroutine.resume(co)) end end end
 local function allTasksStopped() for _, co in ipairs(tasks) do if coroutine.status(co) ~= "dead" then return false end end return true end
 local function register(widget) return widget end
-function Window:_widgetHandle(widget) return makeHandle(widget) end
+function Window:_widgetHandle(widget) widget._window = self; return makeHandle(widget) end
 """
 code = (
     prelude

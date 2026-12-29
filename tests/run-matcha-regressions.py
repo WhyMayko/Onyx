@@ -94,7 +94,7 @@ except (URLError, TimeoutError, KeyError, StopIteration, ValueError) as error:
 
 logs = execution.get("logs", [])
 if end_marker not in logs:
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         time.sleep(0.2)
         poll = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "matcha_logs", "arguments": {"count": 200}}}

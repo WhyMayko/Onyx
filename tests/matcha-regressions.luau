@@ -96,18 +96,24 @@ local ok, result = pcall(function()
         local single = section:AddDropdown("MinimalPlayers", { SpecialType = "Player", RefreshInterval = 0.25 })
         local multi = section:AddMultiDropdown("MinimalMultiPlayers", { SpecialType = "Player", RefreshInterval = 0.25 })
         local excluded = section:AddDropdown("OtherPlayers", { SpecialType = "Player", ExcludeLocalPlayer = true })
+        local oldSearch, oldRevision, oldLastSearch = window.SearchText, window._searchRevision, window._lastSearchText
         local ok, reason = pcall(function()
             assert(#single.Widget.options == #players and #multi.Widget.options == #players)
             assert(not table.find(excluded.Widget.options, game:GetService("Players").LocalPlayer.Name))
             for _, player in ipairs(players) do
                 assert(table.find(single.Widget.options, player.Name) and table.find(multi.Widget.options, player.Name))
             end
+            window.SearchText = "audit"
+            local sameSingle, sameMulti, revision = single.Widget.options, multi.Widget.options, window._searchRevision
+            task.wait(0.4)
+            assert(single.Widget.options == sameSingle and multi.Widget.options == sameMulti and window._searchRevision == revision)
             single:SetValues({ "Temporary" }); multi:SetValues({ "Temporary" })
             single:SetValue("Temporary"); multi:SetValue({ Temporary = true })
             task.wait(0.7)
             assert(not table.find(single.Widget.options, "Temporary") and not table.find(multi.Widget.options, "Temporary"))
             assert(single.Value == nil and not multi.Value.Temporary)
         end)
+        window.SearchText, window._searchRevision, window._lastSearchText = oldSearch, oldRevision, oldLastSearch
         single:Destroy(); multi:Destroy(); excluded:Destroy()
         assert(ok, tostring(reason))
     end)
