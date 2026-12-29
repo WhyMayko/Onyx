@@ -7834,7 +7834,7 @@ function Onyx:CreateWindow(options)
                             iconName = icon
                         else
                             local assetId = type(icon) == "string" and icon:match("^rbxassetid://(%d+)$")
-                            iconURL = imageUrl(assetId and tonumber(assetId) or icon)
+                            iconURL = imageUrl(assetId or icon)
                         end
                     else
                         icon = nil

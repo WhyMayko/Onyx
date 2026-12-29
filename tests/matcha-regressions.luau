@@ -404,6 +404,9 @@ local ok, result = pcall(function()
         window._textCenter = function(_, text, x, y, w) labels[#labels + 1] = { text = text, x = x, w = w } end
         window._image = function(_, data) images[#images + 1] = data end
         local ok, reason = pcall(function()
+            local largeAsset = box:AddTab("LargeAsset", "rbxassetid://9007199254740993")
+            assert(largeAsset._iconURL == "https://thumbnails.roblox.com/v1/assets?assetIds=9007199254740993&size=150x150&format=Png&isCircular=false")
+            largeAsset:Destroy()
             for _, dpi in ipairs({ 75, 100, 150, 200 }) do
                 window.DPIScale = dpi
                 icons, labels = {}, {}
