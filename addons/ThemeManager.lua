@@ -6,6 +6,11 @@ local ThemeFields = {
 	"FontColor",
 }
 
+local ThemeColorFields = {
+	"BackgroundColor", "MainColor", "AccentColor", "OutlineColor", "FontColor",
+	"Outline2", "Surface2", "Muted", "DimText", "PopupHover", "Bottombar", "BottombarBorder", "FooterText",
+}
+
 local BuiltInThemes = {
 	{ name = "Default", FontColor = "#ffffff", MainColor = "#191919", AccentColor = "#7d55ff", BackgroundColor = "#0f0f0f", OutlineColor = "#282828" },
 	{ name = "Light", FontColor = "#18181b", MainColor = "#ffffff", AccentColor = "#6d28d9", BackgroundColor = "#f4f4f6", OutlineColor = "#d4d4d8" },
@@ -150,7 +155,7 @@ local function hexToColor3(hex)
 	end
 
 	hex = hex:gsub("#", "")
-	if #hex ~= 6 and #hex ~= 8 then
+	if (#hex ~= 6 and #hex ~= 8) or not hex:match("^%x+$") then
 		return nil
 	end
 
@@ -163,6 +168,15 @@ local function hexToColor3(hex)
 	end
 
 	return Color3.fromRGB(r, g, b)
+end
+
+local function validateTheme(data)
+	for _, field in ipairs(ThemeColorFields) do
+		if data[field] ~= nil and not hexToColor3(data[field]) then
+			return false, "Invalid theme color: " .. field
+		end
+	end
+	return true
 end
 
 local function currentThemeSnapshot(Library, name)
@@ -238,6 +252,8 @@ function ThemeManager:ApplyTheme(name, themeType)
 	if not Library or not data then
 		return false, "Theme not found"
 	end
+	local valid, err = validateTheme(data)
+	if not valid then return false, err end
 
 	self._applyingTheme = true
 	if Library.ActiveWindow then
@@ -310,6 +326,8 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 		end
 	end
 
+	local valid, reason = validateTheme(theme)
+	if not valid then return false, reason end
 	local ok, err = writeTable(ThemeFolder .. "/" .. fileName(name), theme)
 	if not ok then
 		return false, err
@@ -749,6 +767,8 @@ function ThemeManager:LoadJSON(jsonStr)
 	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
 	if not ok or type(data) ~= "table" then return false, "invalid json" end
 	if not self.Library then return false, "library not set" end
+	local valid, err = validateTheme(data)
+	if not valid then return false, err end
 	local name = data.name or "Imported"
 	self.CustomThemes[name] = data
 	return self:ApplyTheme(name, "local")
@@ -775,6 +795,11 @@ _G.community.loadTheme = function(name)
 		local okDec, data = pcall(function() return HttpService:JSONDecode(source) end)
 		if not okDec or type(data) ~= "table" then
 			warn("community.loadTheme: invalid theme data")
+			return
+		end
+		local valid, reason = validateTheme(data)
+		if not valid then
+			warn("community.loadTheme: " .. reason)
 			return
 		end
 		ensureFolder(ThemeFolder)

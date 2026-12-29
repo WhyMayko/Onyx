@@ -519,6 +519,25 @@ local ok, result = pcall(function()
         assert(manager:DeleteDefaultTheme() and manager.DefaultTheme.Name == "Default")
     end)
 
+    test("original theme colors import and malformed colors are rejected", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local oldTheme = assert(manager:SaveJSON())
+        local http = game:GetService("HttpService")
+        local original = { FontColor = "ffffff", MainColor = "191919", AccentColor = "7d55ff", BackgroundColor = "123456", OutlineColor = "282828" }
+        assert(manager:LoadJSON(http:JSONEncode(original)))
+        local color = window:GetTheme().Background
+        assert(math.abs(color.R - 0x12 / 255) < 0.001 and math.abs(color.G - 0x34 / 255) < 0.001)
+        local previous = manager.CustomThemes.Imported
+        original.BackgroundColor = "bad color"
+        local ok = manager:LoadJSON(http:JSONEncode(original))
+        local after = window:GetTheme().Background
+        local preserved = manager.CustomThemes.Imported == previous and typeof(after) == "Color3" and math.abs(after.R - color.R) < 0.001
+        assert(manager:LoadJSON(oldTheme))
+        assert(not ok and preserved)
+    end)
+
     test("theme import failure preserves existing cached data", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeThemeManager(files)
@@ -536,6 +555,11 @@ local ok, result = pcall(function()
         manager.Library = { Options = {}, ActiveWindow = { SetTheme = function() applied = applied + 1 end } }
         community.loadTheme("Remote")
         assert(files.writes == 0 and manager.CustomThemes.Remote == nil and applied == 0 and files.warning)
+        files.download = game:GetService("HttpService"):JSONEncode({ name = "Remote", AccentColor = "invalid" })
+        community.loadTheme("Remote")
+        assert(files.writes == 0 and manager.CustomThemes.Remote == nil and applied == 0)
+        local ok = manager:Add("Remote")
+        assert(not ok and files.writes == 0 and manager.CustomThemes.Remote == nil)
         files.download = game:GetService("HttpService"):JSONEncode({ name = "Remote", AccentColor = "#123456" })
         community.loadTheme("Remote")
         assert(files.writes == 1 and manager.CustomThemes.Remote and applied == 1)
