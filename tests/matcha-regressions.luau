@@ -500,6 +500,84 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("groupbox maximum height constrains layout and nested clipping", function()
+        local testTab = window:AddTab("BoundedGroupbox")
+        local before = #testTab.Sections
+        assert(not pcall(function() testTab:AddLeftGroupbox("Bad", { MaxHeight = 0 }) end) and #testTab.Sections == before)
+        assert(not pcall(function() testTab:AddLeftGroupbox("Bad", { MaxHeight = false }) end) and #testTab.Sections == before)
+        local group = testTab:AddLeftGroupbox("Bounded", { MaxHeight = 120 })
+        local labels = {}
+        for i = 1, 8 do labels[i] = group:AddLabel("Row " .. i) end
+        local oldRender, oldSquare, oldLine, oldText, oldIcon, oldFocus = window._renderWidget, window._square, window._line, window._text, window._drawIcon, window._focusClick
+        local oldTop, oldBottom, oldMaskTop, oldMaskBottom = window._clipTop, window._clipBottom, window._maskTop, window._maskBottom
+        local ok, reason = pcall(function()
+            group._fullWidgetWidth = 200
+            for _, dpi in ipairs({ 75, 100, 125, 200 }) do
+                window.DPIScale = dpi
+                assert(window:_sectionHeight(group) == math.floor(120 * dpi / 100))
+            end
+            window.DPIScale = 100
+            assert(group.MaxHeight == 120 and not pcall(function() group:SetMaxHeight(0) end))
+            local rows = {}
+            window._square, window._line, window._text, window._drawIcon, window._focusClick = function() end, function() end, function() end, function() end, function() return false end
+            window._maskTop, window._maskBottom = 0, 500
+            window._renderWidget = function(self, child, x, y, width, z, clipTop, clipBottom)
+                rows[#rows + 1] = { y = y, width = width, top = clipTop, bottom = clipBottom, maskTop = self._maskTop, maskBottom = self._maskBottom }
+            end
+            group._scroll = 45
+            window:_renderSections(testTab, 0, 0, 500, 500, 1, 0, 500)
+            assert(group._scroll == 45 and group._boundedOverflow and #rows > 0)
+            assert(rows[1].maskTop == rows[1].top and rows[1].maskBottom == rows[1].bottom and rows[1].width == group._fullWidgetWidth - 14)
+            assert(window._maskTop == 0 and window._maskBottom == 500)
+            for i = 2, 8 do labels[i]:SetVisible(false) end
+            window:_renderSections(testTab, 0, 0, 500, 500, 1, 0, 500)
+            assert(group._scroll == 0 and not group._boundedOverflow)
+            window.ScrollTarget, window.InputFocus = group, group
+            group:SetCollapsed(true)
+            assert(window.ScrollTarget == nil and window.InputFocus == nil)
+            group:SetCollapsed(false)
+            group:SetMaxHeight(nil)
+            assert(group.MaxHeight == nil and group.maxHeight == nil)
+        end)
+        window._renderWidget, window._square, window._line, window._text, window._drawIcon, window._focusClick = oldRender, oldSquare, oldLine, oldText, oldIcon, oldFocus
+        window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = oldTop, oldBottom, oldMaskTop, oldMaskBottom
+        window.DPIScale = 100
+        testTab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("bounded groupbox and tabbox keep independent scrollbars", function()
+        local testTab = window:AddTab("NestedBounded")
+        local group = testTab:AddLeftGroupbox("Outer", { MaxHeight = 120 })
+        local box = group:AddTabbox({ MaxHeight = 90 })
+        local sub = box:AddTab("Inner")
+        for i = 1, 8 do sub:AddLabel("Row " .. i) end
+        local oldSquare, oldLine, oldText, oldTextCenter, oldIcon, oldClick, oldFocus, oldScrollbar = window._square, window._line, window._text, window._textCenter, window._drawIcon, window._click, window._focusClick, window._renderBoundedScrollbar
+        local oldTop, oldBottom, oldMaskTop, oldMaskBottom = window._clipTop, window._clipBottom, window._maskTop, window._maskBottom
+        local ok, reason = pcall(function()
+            local tracks, masks = {}, {}
+            window._square, window._line, window._drawIcon = function() end, function() end, function() end
+            window._click, window._focusClick = function() return false end, function() return false end
+            window._textCenter = function() end
+            window._text = function(self) masks[#masks + 1] = { self._maskTop, self._maskBottom } end
+            window._renderBoundedScrollbar = function(self, owner, x, y, width, height, contentHeight, scroll, z)
+                tracks[owner] = { x = x, y = y, height = height, contentHeight = contentHeight }
+                return oldScrollbar(self, owner, x, y, width, height, contentHeight, scroll, z)
+            end
+            window._maskTop, window._maskBottom = 0, 500
+            window:_renderSections(testTab, 0, 0, 500, 500, 1, 0, 500)
+            assert(tracks[group] and tracks[sub] and tracks[group].contentHeight > tracks[group].height and tracks[sub].contentHeight > tracks[sub].height)
+            assert(tracks[sub].x < tracks[group].x and #masks > 1)
+            local last = masks[#masks]
+            assert(last[1] >= tracks[group].y and last[2] <= tracks[group].y + tracks[group].height)
+            assert(window._maskTop == 0 and window._maskBottom == 500)
+        end)
+        window._square, window._line, window._text, window._textCenter, window._drawIcon, window._click, window._focusClick, window._renderBoundedScrollbar = oldSquare, oldLine, oldText, oldTextCenter, oldIcon, oldClick, oldFocus, oldScrollbar
+        window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = oldTop, oldBottom, oldMaskTop, oldMaskBottom
+        testTab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("tabbox exposes named and unnamed subtabs without stale references", function()
         local group = tab:AddLeftGroupbox("TabboxNamedSubtabs")
         local box = group:AddTabbox({ "Alpha", "Beta" })

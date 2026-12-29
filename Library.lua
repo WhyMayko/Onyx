@@ -3957,18 +3957,27 @@ function Onyx:CreateWindow(options)
             return math.floor(35 * scale)
         end
         local isTabboxOnly = isHiddenHeader and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
-        local height = isTabboxOnly and 0 or (isHiddenHeader and math.floor(14 * scale) or math.floor(49 * scale))
-        local count = 0
-        for _, widget in ipairs(section.widgets) do
-            if self:_matchesSearch(widget, section) then
-                height = height + self:_widgetHeight(widget)
-                count = count + 1
+        local function measure()
+            local height = isTabboxOnly and 0 or (isHiddenHeader and math.floor(14 * scale) or math.floor(49 * scale))
+            local count = 0
+            for _, widget in ipairs(section.widgets) do
+                if self:_matchesSearch(widget, section) then
+                    height = height + self:_widgetHeight(widget)
+                    count = count + 1
+                end
             end
+            return height + math.max(0, count - 1) * math.floor(8 * scale)
         end
-        if count > 1 then
-            height = height + (count - 1) * math.floor(8 * scale)
+        local height = measure()
+        local limit = not isHiddenHeader and section.maxHeight and math.max(math.floor(42 * scale), math.floor(section.maxHeight * scale)) or nil
+        section._boundedOverflow = limit ~= nil and height > limit
+        if section._boundedOverflow and section._fullWidgetWidth then
+            local width = math.max(1, section._fullWidgetWidth - math.max(2, math.floor(8 * scale)) - math.floor(6 * scale))
+            for _, widget in ipairs(section.widgets) do widget._calcWidth = width end
+            height = measure()
         end
-        return height
+        section._fullHeight = height
+        return limit and math.min(height, limit) or height
     end
 
     function Window:_sectionVisible(section)
@@ -4689,6 +4698,33 @@ function Onyx:CreateWindow(options)
         end
     end
 
+    function Window:_renderBoundedScrollbar(owner, x, y, width, height, contentHeight, scroll, z)
+        local maxScroll = math.max(0, contentHeight - height)
+        scroll = clamp(scroll or 0, 0, maxScroll)
+        if maxScroll > 0 and height > 0 then
+            local thumbH = math.min(math.max(1, height - 1), math.max(math.floor(20 * self:GetScale()), math.floor(height * height / contentHeight)))
+            local range = height - thumbH
+            local thumbY = y + (range > 0 and math.floor(scroll / maxScroll * range + 0.5) or 0)
+            self:_square(x, y, width, height, Theme.Background, true, 1, 3, z)
+            self:_square(x + 1, thumbY, math.max(1, width - 2), thumbH, Theme.Outline, true, 1, 3, z + 1)
+            if range > 0 and self:_focusClick(x, y, width, height, owner) then
+                self.ScrollTarget = owner
+                self.ScrollDragOffset = clamp(mouse.Y - thumbY, 0, thumbH)
+                self:_claimInteraction(owner)
+                self.Mouse1Clicked = false
+            end
+            if self.ScrollTarget == owner and self.Mouse1Held and range > 0 then
+                scroll = clamp((mouse.Y - self.ScrollDragOffset - y) / range, 0, 1) * maxScroll
+            elseif self.ScrollTarget == owner then
+                self.ScrollTarget = nil
+                self:_releaseInteraction(owner)
+            end
+        elseif self.ScrollTarget == owner then
+            self.ScrollTarget = nil
+            self:_releaseInteraction(owner)
+        end
+        return scroll
+    end
     function Window:_renderSectionTabs(widget, x, y, w, z)
         tabboxActiveForSearch(self, widget)
         local scale = self:GetScale()
@@ -4748,39 +4784,15 @@ function Onyx:CreateWindow(options)
         local trackW, trackGap = math.max(2, math.floor(8 * scale)), math.floor(6 * scale)
         local innerW = math.max(1, w - padX * 2 - (overflow and trackW + trackGap or 0))
         if overflow then contentHeight = self:_tabboxContentHeight(widget, active, w - trackW - trackGap, scale) end
-        local maxScroll = math.max(0, contentHeight - viewportHeight)
-        active._scroll = clamp(active._scroll or 0, 0, maxScroll)
         local contentTop = barY + tabBarH
         local contentClipTop = math.max(contentTop, self._clipTop or contentTop)
         local contentClipBottom = math.min(contentTop + viewportHeight, self._clipBottom or (contentTop + viewportHeight))
-        if maxScroll > 0 and viewportHeight > 0 then
-            local trackX, trackH = x + w - padX - trackW, viewportHeight
-            local thumbH = math.min(math.max(1, trackH - 1), math.max(math.floor(20 * scale), math.floor(trackH * viewportHeight / contentHeight)))
-            local range = trackH - thumbH
-            local thumbY = contentTop + (range > 0 and math.floor(active._scroll / maxScroll * range + 0.5) or 0)
-            self:_square(trackX, contentTop, trackW, trackH, Theme.Background, true, 1, 3, z + 5)
-            self:_square(trackX + 1, thumbY, math.max(1, trackW - 2), thumbH, Theme.Outline, true, 1, 3, z + 6)
-            if range > 0 and self:_focusClick(trackX, contentTop, trackW, trackH, active) then
-                self.ScrollTarget = active
-                self.ScrollDragOffset = clamp(mouse.Y - thumbY, 0, thumbH)
-                self:_claimInteraction(active)
-                self.Mouse1Clicked = false
-            end
-            if self.ScrollTarget == active and self.Mouse1Held and range > 0 then
-                active._scroll = clamp((mouse.Y - self.ScrollDragOffset - contentTop) / range, 0, 1) * maxScroll
-            elseif self.ScrollTarget == active then
-                self.ScrollTarget = nil
-                self:_releaseInteraction(active)
-            end
-        elseif self.ScrollTarget == active then
-            self.ScrollTarget = nil
-            self:_releaseInteraction(active)
-        end
         local previousMaskTop, previousMaskBottom = self._maskTop, self._maskBottom
         if maxHeight then
             self._maskTop = math.max(previousMaskTop or contentClipTop, contentClipTop)
             self._maskBottom = math.min(previousMaskBottom or contentClipBottom, contentClipBottom)
         end
+        active._scroll = self:_renderBoundedScrollbar(active, x + w - padX - trackW, contentTop, trackW, viewportHeight, contentHeight, active._scroll, z + 5)
         local cy = contentTop + math.floor(8 * scale) - active._scroll
         local visibleCount = 0
         for _, child in ipairs(active.widgets) do
@@ -5132,6 +5144,7 @@ function Onyx:CreateWindow(options)
             local isHidden = not section.Name or section.Name:sub(1, 2) == "__"
             local isTabboxOnly = isHidden and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
             local widgetW = isTabboxOnly and math.max(1, sw - 2) or math.max(1, sw - math.floor(14 * scale))
+            section._fullWidgetWidth = widgetW
             for _, widget in ipairs(section.widgets) do
                 widget._calcWidth = widgetW
             end
@@ -5315,10 +5328,29 @@ function Onyx:CreateWindow(options)
                 local isTabboxOnly = isHiddenHeader and #section.widgets == 1 and section.widgets[1].type == "sectiontabs"
                 local headerH = isTabboxOnly and 0 or (isHiddenHeader and math.floor(7 * scale) or math.floor(42 * scale))
                 if section.collapsed and not isHiddenHeader then
+                    self:_closeClippedWidget(section)
                     continue
                 end
                 local gap = math.floor(8 * scale)
-                local wy = sy + headerH
+                local contentTop = sy + headerH
+                local bounded = not isHiddenHeader and section.maxHeight ~= nil
+                local bodyHeight = math.max(0, layout.h - headerH)
+                local bodyContentHeight = math.max(0, (section._fullHeight or layout.h) - headerH)
+                local previousMaskTop, previousMaskBottom = self._maskTop, self._maskBottom
+                local previousClipTop, previousClipBottom = self._clipTop, self._clipBottom
+                if bounded then
+                    self._clipTop, self._clipBottom = sectionTop, sectionBottom
+                    self._maskTop = math.max(previousMaskTop or sectionTop, sectionTop)
+                    self._maskBottom = math.min(previousMaskBottom or sectionBottom, sectionBottom)
+                    section._scroll = self:_renderBoundedScrollbar(section, sx + layout.w - math.floor(7 * scale) - math.max(2, math.floor(8 * scale)), contentTop, math.max(2, math.floor(8 * scale)), bodyHeight, bodyContentHeight, section._scroll, z + 7)
+                    self._maskTop = math.max(previousMaskTop or sectionTop, sectionTop, contentTop)
+                    self._maskBottom = math.min(previousMaskBottom or sectionBottom, sectionBottom)
+                    self._clipTop, self._clipBottom = previousClipTop, previousClipBottom
+                else
+                    section._scroll = 0
+                    if self.ScrollTarget == section then self.ScrollTarget = nil; self:_releaseInteraction(section) end
+                end
+                local wy = contentTop - (section._scroll or 0)
                 local visibleCount = 0
                 for _, w in ipairs(section.widgets) do
                     if self:_matchesSearch(w, section) then
@@ -5334,13 +5366,14 @@ function Onyx:CreateWindow(options)
                         if wy + wh <= sectionTop then
                             self:_closeClippedWidget(widget)
                         elseif wy < sectionBottom then
+                            if bounded and (wy < math.max(sectionTop, contentTop) or wy + wh > sectionBottom) then self:_closeClippedWidget(widget) end
                             if widget.type == "sectiontabs" and isTabboxOnly then
                                 self:_renderWidget(widget, sx + 1, wy + 1, layout.w - 2, z + 5, sectionTop, sectionBottom)
                             else
-                                self:_renderWidget(widget, sx + math.floor(7 * scale), wy, layout.w - math.floor(14 * scale), z + 5, sectionTop, sectionBottom)
+                                self:_renderWidget(widget, sx + math.floor(7 * scale), wy, section._boundedOverflow and widget._calcWidth or layout.w - math.floor(14 * scale), z + 5, bounded and math.max(sectionTop, contentTop) or sectionTop, sectionBottom)
                             end
                         else
-                            break
+                            self:_closeClippedWidget(widget)
                         end
                         widgetIdx = widgetIdx + 1
                         if widgetIdx < visibleCount then
@@ -5350,6 +5383,7 @@ function Onyx:CreateWindow(options)
                         end
                     end
                 end
+                self._maskTop, self._maskBottom = previousMaskTop, previousMaskBottom
             end
         end
         if warningBox and warningBox.Visible == true then
@@ -7579,6 +7613,9 @@ function Onyx:CreateWindow(options)
                 sectionBadge = config.Badge or config.Tag
                 sectionBadgeColor = config.BadgeColor or config.TagColor
             end
+            local maxHeight
+            if type(config) == "table" then maxHeight = config.MaxHeight end
+            assert(maxHeight == nil or (type(maxHeight) == "number" and maxHeight > 0), "MaxHeight must be a positive number or nil!")
             local Section = {
                 Name = sectionName or "Section",
                 _tab = Tab,
@@ -7591,7 +7628,8 @@ function Onyx:CreateWindow(options)
                 visible = type(config) ~= "table" or config.Visible ~= false,
                 disableCollapsing = type(config) == "table" and config.DisableCollapsing == true or false,
                 description = type(config) == "table" and config.Description or nil,
-                maxHeight = type(config) == "table" and tonumber(config.MaxHeight) or nil,
+                maxHeight = maxHeight,
+                MaxHeight = maxHeight,
                 PoppedOut = false,
                 PopOutEnabled = type(config) ~= "table" or config.PopOut ~= false,
                 PopOutMaxHeight = type(config) == "table" and tonumber(config.MaxPopOutHeight) or nil,
@@ -7796,7 +7834,8 @@ function Onyx:CreateWindow(options)
 
             local dependencyBox
             function Section:AddTabbox(tabNames)
-                local maxHeight = type(tabNames) == "table" and tabNames.MaxHeight or nil
+                local maxHeight
+                if type(tabNames) == "table" then maxHeight = tabNames.MaxHeight end
                 assert(maxHeight == nil or (type(maxHeight) == "number" and maxHeight > 0), "MaxHeight must be a positive number or nil!")
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true, maxHeight = maxHeight })
                 local boxName = type(tabNames) == "table" and tabNames.Name or nil
@@ -8469,11 +8508,18 @@ function Onyx:CreateWindow(options)
             function Section:SetCollapsed(collapsed)
                 Section.collapsed = collapsed == true
                 if Section.disableCollapsing then Section.collapsed = false end
+                if Section.collapsed then Window:_closeClippedWidget(Section) end
             end
             function Section:ToggleCollapsed()
                 if not Section.disableCollapsing then
                     Section.collapsed = not Section.collapsed
+                    if Section.collapsed then Window:_closeClippedWidget(Section) end
                 end
+            end
+            function Section:SetMaxHeight(height)
+                assert(not Section.destroyed, "Groupbox was destroyed!")
+                assert(height == nil or (type(height) == "number" and height > 0), "MaxHeight must be a positive number or nil!")
+                Section.MaxHeight, Section.maxHeight = height, height
             end
             function Section:SetVisible(visible)
                 Section.visible = visible == true
@@ -8517,6 +8563,7 @@ function Onyx:CreateWindow(options)
             function Section:SetPoppedOut(value, floatPos)
                 local want = value == true
                 if want and Section.PopOutEnabled == false then return end
+                if want ~= Section.PoppedOut then Window:_closeClippedWidget(Section) end
                 Section.PoppedOut = want
                 if want then
                     if floatPos ~= nil then
@@ -8598,7 +8645,8 @@ function Onyx:CreateWindow(options)
         end
         local function addStandaloneTabbox(side, config)
             local name = type(config) == "string" and config or (type(config) == "table" and config.Name or nil)
-            local maxHeight = type(config) == "table" and config.MaxHeight or nil
+            local maxHeight
+            if type(config) == "table" then maxHeight = config.MaxHeight end
             assert(maxHeight == nil or (type(maxHeight) == "number" and maxHeight > 0), "MaxHeight must be a positive number or nil!")
             local section = Tab:AddSection("__tabbox", side, nil, type(config) == "table" and config or nil)
             return attachTabboxPopOut(section:AddTabbox({ Name = name, MaxHeight = maxHeight }), section)

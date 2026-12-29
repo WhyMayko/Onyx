@@ -30,9 +30,9 @@ For isolated dropdown, slider, search and keybind tests without Matcha, run `pyt
 
 `SaveManager:LoadJSON(json)` applies Onyx JSON without writing a file. `SaveManager:LoadJSON(name, json)` also saves it under that name. Imports accept compatible Obsidian controls, named groupbox/tabbox layouts, and keybind-menu visibility, position and hidden entries. Unsupported entries, missing targets, collapsed keybind menus or settings-panel state are rejected before applying changes. Onyx exports use its own config format.
 
-## Tabbox height
+## Groupbox and tabbox height
 
-Pass `MaxHeight` when creating a tabbox or call `Tabbox:SetMaxHeight(height)`. A subtab can override it through `Tabbox:AddTab(name, icon, height)` or `Subtab:SetMaxHeight(height)`; pass `nil` to clear an override. Overflow uses a draggable scrollbar. Mouse-wheel reading is not documented by Matcha.
+Pass `MaxHeight` when creating a groupbox or tabbox, or call `SetMaxHeight(height)` on it. A subtab can override the tabbox limit through `Tabbox:AddTab(name, icon, height)` or `Subtab:SetMaxHeight(height)`; pass `nil` to clear a limit. Overflow uses a draggable scrollbar. Mouse-wheel reading is not documented by Matcha.
 
 ## Color Pickers
 

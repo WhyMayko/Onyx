@@ -52,7 +52,7 @@ code = (
     + search_context
     + section("local function isPairChildActive(", "function Window:_labelAddonMetrics(")
     + section("function Window:_tabboxContentHeight(", "function Window:_sectionHeight(")
-    + section("function Window:_renderSectionTabs(", "function Window:_renderWidget(")
+    + section("function Window:_renderBoundedScrollbar(", "function Window:_renderWidget(")
     + search_tests
     + "\nend\n"
     + "\ndo\n"
