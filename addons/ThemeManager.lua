@@ -702,12 +702,18 @@ function ThemeManager:GetCustomTheme(file)
 end
 
 function ThemeManager:SetDefaultTheme(theme)
+	local defaultTheme
 	if type(theme) == "table" then
-		self.DefaultTheme = theme
+		defaultTheme = theme
 	elseif type(theme) == "string" then
-		self.DefaultTheme = { Type = self.CustomThemes[theme] and "local" or "web", Name = theme }
+		defaultTheme = { Type = self.CustomThemes[theme] and "local" or "web", Name = theme }
+	else
+		return false, "Invalid default theme"
 	end
-	writeTable(DefaultThemeFile, self.DefaultTheme)
+	local ok, err = writeTable(DefaultThemeFile, defaultTheme)
+	if not ok then return false, err end
+	self.DefaultTheme = defaultTheme
+	return true
 end
 
 function ThemeManager:DeleteDefaultTheme()
