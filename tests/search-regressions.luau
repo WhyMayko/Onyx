@@ -7,6 +7,36 @@ function window:_click() return false end
 function window:_renderWidget(widget, _, y) drawn[#drawn + 1] = { widget = widget, y = y } end
 function window:_closeClippedWidget(widget) closed[#closed + 1] = widget end
 
+do
+    local w = setmetatable({ SearchText = "", Mouse1Held = true }, { __index = Window })
+    function w:_square() end
+    function w:_line() end
+    function w:_textCenter() end
+    function w:_click() return false end
+    function w:_focusClick() local click = self.wantClick; self.wantClick = false; return click end
+    function w:_claimInteraction(owner) self.InputFocus = owner end
+    function w:_releaseInteraction(owner) if self.InputFocus == owner then self.InputFocus = nil end end
+    function w:_renderWidget() end
+    function w:_closeClippedWidget() end
+    local sub = { name = "Overflow", widgets = {} }
+    for i = 1, 10 do sub.widgets[i] = { type = "label", text = "Row", doesWrap = false } end
+    local bounded = { type = "sectiontabs", active = 1, tabs = { sub }, maxHeight = 100, _section = { Name = "Main" } }
+    mouse.Y, w.wantClick = 40, true
+    w:_renderSectionTabs(bounded, 0, 0, 200, 1)
+    assert(w.ScrollTarget == sub and w.InputFocus == sub)
+    mouse.Y = 95
+    w:_renderSectionTabs(bounded, 0, 0, 200, 1)
+    assert(sub._scroll > 0)
+    local bottom = sub._scroll
+    mouse.Y = 500
+    w:_renderSectionTabs(bounded, 0, 0, 200, 1)
+    assert(sub._scroll >= bottom and sub._scroll == w:_tabboxContentHeight(bounded, sub, 186, 1) - 66)
+    w.Mouse1Held = false
+    w:_renderSectionTabs(bounded, 0, 0, 200, 1)
+    assert(w.ScrollTarget == nil and w.InputFocus == nil)
+    print("PASS bounded tabbox scrollbar drag and release")
+end
+
 local alpha = { type = "label", text = "alpha", doesWrap = false }
 local beta = { type = "label", text = "beta", doesWrap = false }
 local gamma = { type = "label", text = "gamma", doesWrap = false }

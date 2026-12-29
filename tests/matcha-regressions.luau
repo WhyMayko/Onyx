@@ -440,6 +440,66 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("tabbox maximum height clips and scrolls independently", function()
+        local box = tab:AddLeftTabbox({ Name = "Bounded", MaxHeight = 120 })
+        local first, second = box:AddTab("First"), box:AddTab("Second", nil, 80)
+        local labels = {}
+        for i = 1, 8 do labels[i] = first:AddLabel("First " .. i); second:AddLabel("Second " .. i) end
+        local widget = box.Widget
+        widget._calcWidth = 200
+        local oldRender, oldSquare, oldClick, oldFocusClick = window._renderWidget, window._square, window._click, window._focusClick
+        local oldTop, oldBottom, oldMaskTop, oldMaskBottom = window._clipTop, window._clipBottom, window._maskTop, window._maskBottom
+        local ok, reason = pcall(function()
+            local count = #tab.Sections
+            assert(not pcall(function() tab:AddLeftTabbox({ MaxHeight = 0 }) end) and #tab.Sections == count)
+            assert(window:_widgetHeight(widget) == 120 and box.MaxHeight == 120)
+            for _, dpi in ipairs({ 75, 100, 125, 200 }) do
+                window.DPIScale = dpi
+                assert(window:_widgetHeight(widget) == math.floor(120 * dpi / 100))
+            end
+            window.DPIScale = 100
+            box:SetActive("Second")
+            assert(window:_widgetHeight(widget) == 80)
+            second:SetMaxHeight(nil)
+            assert(window:_widgetHeight(widget) == 120)
+            assert(not pcall(function() box:SetMaxHeight(0) end))
+            assert(not pcall(function() second:SetMaxHeight("80") end))
+            box:SetActive("First")
+            local rows = {}
+            window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = 0, 500, 0, 500
+            window._square, window._click, window._focusClick = function() end, function() return false end, function() return false end
+            window._renderWidget = function(self, child, x, y, width, z, clipTop, clipBottom)
+                assert(self:_clipAllowsBox(50, 10) and not self:_clipAllowsBox(110, 20))
+                rows[#rows + 1] = { y = y, width = width, top = clipTop, bottom = clipBottom, maskTop = self._maskTop, maskBottom = self._maskBottom }
+            end
+            first._scroll = 40
+            window:_renderSectionTabs(widget, 0, 0, 200, 1)
+            assert(#rows == 8 and rows[1].y == 2 and rows[1].width < 186)
+            assert(rows[1].top == 34 and rows[1].bottom == 120 and rows[1].maskTop == 34 and rows[1].maskBottom == 120)
+            assert(window._maskTop == 0 and window._maskBottom == 500)
+            for i = 2, 8 do labels[i]:SetVisible(false) end
+            window:_renderSectionTabs(widget, 0, 0, 200, 1)
+            assert(first._scroll == 0 and window:_widgetHeight(widget) == 67)
+            for i = 2, 8 do labels[i]:SetVisible(true) end
+            box:SetMaxHeight(nil)
+            assert(window:_widgetHeight(widget) > 120)
+            window._renderWidget = function() end
+            window:_renderSectionTabs(widget, 0, 0, 200, 1)
+            assert(first._scroll == 0)
+            window.ScrollTarget, window.InputFocus = first, first
+            window:_closeClippedWidget(widget)
+            assert(window.ScrollTarget == nil and window.InputFocus == nil)
+            window.ScrollTarget, window.InputFocus = first, first
+            box:SetActive("Second")
+            assert(window.ScrollTarget == nil and window.InputFocus == nil)
+        end)
+        window._renderWidget, window._square, window._click, window._focusClick = oldRender, oldSquare, oldClick, oldFocusClick
+        window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = oldTop, oldBottom, oldMaskTop, oldMaskBottom
+        window.DPIScale = 100
+        box:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("tabbox exposes named and unnamed subtabs without stale references", function()
         local group = tab:AddLeftGroupbox("TabboxNamedSubtabs")
         local box = group:AddTabbox({ "Alpha", "Beta" })

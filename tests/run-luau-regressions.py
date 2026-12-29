@@ -37,6 +37,7 @@ function Window:GetScale() return 1 end
 local function dependencyVisible(widget) return widget.dependencyHidden ~= true end
 local function fitTextToWidth(text) return text end
 local Theme = {}
+local mouse = { X = 0, Y = 0 }
 """
 code = (
     prelude
@@ -50,7 +51,7 @@ code = (
     + "\ndo\n"
     + search_context
     + section("local function isPairChildActive(", "function Window:_labelAddonMetrics(")
-    + section("function Window:_widgetHeight(", "function Window:_sectionHeight(")
+    + section("function Window:_tabboxContentHeight(", "function Window:_sectionHeight(")
     + section("function Window:_renderSectionTabs(", "function Window:_renderWidget(")
     + search_tests
     + "\nend\n"

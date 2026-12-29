@@ -3811,6 +3811,7 @@ function Onyx:CreateWindow(options)
         if widget.active == index then return end
         local previous = widget.tabs[widget.active]
         if previous then
+            if self.ScrollTarget == previous then self.ScrollTarget = nil; self:_releaseInteraction(previous) end
             for _, child in ipairs(previous.widgets) do self:_closeClippedWidget(child) end
         end
         widget.active = index
@@ -3882,6 +3883,18 @@ function Onyx:CreateWindow(options)
         return addonCount, addonAreaW, addonWidths
     end
 
+    function Window:_tabboxContentHeight(widget, active, width, scale)
+        local height, count = math.floor(49 * scale) - math.floor(34 * scale), 0
+        local innerW = math.max(1, width - math.floor(7 * scale) * 2)
+        for _, child in ipairs(active.widgets) do
+            if tabboxChildVisible(self, widget, active, child) then
+                child._calcWidth = innerW
+                height = height + self:_widgetHeight(child)
+                count = count + 1
+            end
+        end
+        return height + math.max(0, count - 1) * math.floor(8 * scale)
+    end
     function Window:_widgetHeight(widget)
         if widget.visible == false or not dependencyVisible(widget) then
             return 0
@@ -3903,24 +3916,11 @@ function Onyx:CreateWindow(options)
             end
             base = 21
         elseif widget.type == "sectiontabs" then
-            local height = math.floor(49 * scale)
             local active = tabboxActiveForSearch(self, widget)
-            if active then
-                local visibleCount = 0
-                local gap = math.floor(8 * scale)
-                local padX = math.floor(7 * scale)
-                local innerW = math.max(1, (widget._calcWidth or math.floor(200 * scale)) - padX * 2)
-                for _, child in ipairs(active.widgets) do
-                    if tabboxChildVisible(self, widget, active, child) then
-                        child._calcWidth = innerW
-                        height = height + self:_widgetHeight(child)
-                        visibleCount = visibleCount + 1
-                    end
-                end
-                if visibleCount > 1 then
-                    height = height + (visibleCount - 1) * gap
-                end
-            end
+            local barH = math.floor(34 * scale)
+            local height = active and (barH + self:_tabboxContentHeight(widget, active, widget._calcWidth or math.floor(200 * scale), scale)) or math.floor(49 * scale)
+            local maxHeight = active and (active.MaxHeight or widget.maxHeight) or widget.maxHeight
+            if maxHeight then height = math.min(height, math.max(barH, math.floor(maxHeight * scale))) end
             return height
         elseif widget.type == "label" then
             local textSize = widget.size or 14
@@ -4741,9 +4741,47 @@ function Onyx:CreateWindow(options)
         end
         local padX = math.floor(7 * scale)
         local gap = math.floor(8 * scale)
-        local innerW = w - padX * 2
-        local contentClipTop = barY + tabBarH + 1
-        local cy = barY + tabBarH + math.floor(8 * scale)
+        local maxHeight = active.MaxHeight or widget.maxHeight
+        local contentHeight = self:_tabboxContentHeight(widget, active, w, scale)
+        local viewportHeight = maxHeight and math.min(contentHeight, math.max(0, math.floor(maxHeight * scale) - tabBarH)) or contentHeight
+        local overflow = contentHeight > viewportHeight
+        local trackW, trackGap = math.max(2, math.floor(8 * scale)), math.floor(6 * scale)
+        local innerW = math.max(1, w - padX * 2 - (overflow and trackW + trackGap or 0))
+        if overflow then contentHeight = self:_tabboxContentHeight(widget, active, w - trackW - trackGap, scale) end
+        local maxScroll = math.max(0, contentHeight - viewportHeight)
+        active._scroll = clamp(active._scroll or 0, 0, maxScroll)
+        local contentTop = barY + tabBarH
+        local contentClipTop = math.max(contentTop, self._clipTop or contentTop)
+        local contentClipBottom = math.min(contentTop + viewportHeight, self._clipBottom or (contentTop + viewportHeight))
+        if maxScroll > 0 and viewportHeight > 0 then
+            local trackX, trackH = x + w - padX - trackW, viewportHeight
+            local thumbH = math.min(math.max(1, trackH - 1), math.max(math.floor(20 * scale), math.floor(trackH * viewportHeight / contentHeight)))
+            local range = trackH - thumbH
+            local thumbY = contentTop + (range > 0 and math.floor(active._scroll / maxScroll * range + 0.5) or 0)
+            self:_square(trackX, contentTop, trackW, trackH, Theme.Background, true, 1, 3, z + 5)
+            self:_square(trackX + 1, thumbY, math.max(1, trackW - 2), thumbH, Theme.Outline, true, 1, 3, z + 6)
+            if range > 0 and self:_focusClick(trackX, contentTop, trackW, trackH, active) then
+                self.ScrollTarget = active
+                self.ScrollDragOffset = clamp(mouse.Y - thumbY, 0, thumbH)
+                self:_claimInteraction(active)
+                self.Mouse1Clicked = false
+            end
+            if self.ScrollTarget == active and self.Mouse1Held and range > 0 then
+                active._scroll = clamp((mouse.Y - self.ScrollDragOffset - contentTop) / range, 0, 1) * maxScroll
+            elseif self.ScrollTarget == active then
+                self.ScrollTarget = nil
+                self:_releaseInteraction(active)
+            end
+        elseif self.ScrollTarget == active then
+            self.ScrollTarget = nil
+            self:_releaseInteraction(active)
+        end
+        local previousMaskTop, previousMaskBottom = self._maskTop, self._maskBottom
+        if maxHeight then
+            self._maskTop = math.max(previousMaskTop or contentClipTop, contentClipTop)
+            self._maskBottom = math.min(previousMaskBottom or contentClipBottom, contentClipBottom)
+        end
+        local cy = contentTop + math.floor(8 * scale) - active._scroll
         local visibleCount = 0
         for _, child in ipairs(active.widgets) do
             if tabboxChildVisible(self, widget, active, child) then visibleCount = visibleCount + 1 end
@@ -4753,13 +4791,15 @@ function Onyx:CreateWindow(options)
             if tabboxChildVisible(self, widget, active, child) then
                 child._calcWidth = innerW
                 local childH = self:_widgetHeight(child)
-                self:_renderWidget(child, x + padX, cy, innerW, z + 4, contentClipTop, self._clipBottom)
+                if maxHeight and (cy < contentClipTop or cy + childH > contentClipBottom) then self:_closeClippedWidget(child) end
+                self:_renderWidget(child, x + padX, cy, innerW, z + 4, contentClipTop, maxHeight and contentClipBottom or self._clipBottom)
                 childIdx = childIdx + 1
                 cy = cy + childH + (childIdx < visibleCount and gap or 0)
             else
                 self:_closeClippedWidget(child)
             end
         end
+        self._maskTop, self._maskBottom = previousMaskTop, previousMaskBottom
     end
 
     function Window:_renderWidget(widget, x, y, w, z, clipTop, clipBottom)
@@ -4923,6 +4963,7 @@ function Onyx:CreateWindow(options)
         end
         if widget.type == "sectiontabs" then
             for _, tab in ipairs(widget.tabs or {}) do
+                if tab == target then return true end
                 for _, child in ipairs(tab.widgets or {}) do
                     if self:_widgetContainsTarget(child, target) then
                         return true
@@ -4933,8 +4974,12 @@ function Onyx:CreateWindow(options)
         return false
     end
     function Window:_closeClippedWidget(widget)
-        if not (self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
+        if not (self.ScrollTarget or self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
         local releaseTarget
+        if self:_widgetContainsTarget(widget, self.ScrollTarget) then
+            releaseTarget = self.ScrollTarget
+            self.ScrollTarget = nil
+        end
         if self:_widgetContainsTarget(widget, self.DropdownTarget) then
             releaseTarget = self.DropdownTarget
             if releaseTarget then
@@ -5004,6 +5049,7 @@ function Onyx:CreateWindow(options)
                 end
             end
             for _, subtab in ipairs(widget.tabs) do
+                if self.ScrollTarget == subtab then self.ScrollTarget = nil; self:_releaseInteraction(subtab) end
                 subtab.destroyed, subtab.Destroyed = true, true
                 for i = #subtab.widgets, 1, -1 do
                     if subtab.widgets[i] then self:_destroyWidget(subtab.widgets[i]) end
@@ -7750,19 +7796,31 @@ function Onyx:CreateWindow(options)
 
             local dependencyBox
             function Section:AddTabbox(tabNames)
-                local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
+                local maxHeight = type(tabNames) == "table" and tabNames.MaxHeight or nil
+                assert(maxHeight == nil or (type(maxHeight) == "number" and maxHeight > 0), "MaxHeight must be a positive number or nil!")
+                local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true, maxHeight = maxHeight })
                 local boxName = type(tabNames) == "table" and tabNames.Name or nil
                 local namedTabs, tabSerial = {}, 0
                 setmetatable(widget.tabs, { __index = function(_, key)
                     if type(key) == "string" then return namedTabs[key] end
                 end })
-                local Tabbox = { Widget = widget, Tabs = widget.tabs, Name = boxName, Destroyed = false, _namedTabs = namedTabs }
+                local Tabbox = { Widget = widget, Tabs = widget.tabs, Name = boxName, MaxHeight = maxHeight, Destroyed = false, _namedTabs = namedTabs }
                 setmetatable(Tabbox, { __index = function(_, key)
                     if key == "ActiveTab" then return widget.tabs[widget.active] end
                 end })
                 widget._tabbox = Tabbox
+                function Tabbox:SetMaxHeight(height)
+                    assert(not widget.destroyed, "Tabbox was destroyed!")
+                    assert(height == nil or (type(height) == "number" and height > 0), "MaxHeight must be a positive number or nil!")
+                    self.MaxHeight, widget.maxHeight = height, height
+                end
                 if boxName then Tab.Tabboxes[boxName] = Tabbox else Tab.Tabboxes[#Tab.Tabboxes + 1] = Tabbox end
                 local function attachTabApi(tab)
+                    function tab:SetMaxHeight(height)
+                        assert(not widget.destroyed and not self.destroyed, "Tabbox tab was destroyed!")
+                        assert(height == nil or (type(height) == "number" and height > 0), "MaxHeight must be a positive number or nil!")
+                        self.MaxHeight = height
+                    end
                     function tab:Show()
                         assert(not widget.destroyed and not self.destroyed, "Tabbox tab was destroyed!")
                         for i, candidate in ipairs(widget.tabs) do
@@ -7775,6 +7833,7 @@ function Onyx:CreateWindow(options)
                     end
                     function tab:Destroy()
                         if self.destroyed then return end
+                        if Window.ScrollTarget == self then Window.ScrollTarget = nil; Window:_releaseInteraction(self) end
                         self.destroyed, self.Destroyed = true, true
                         if namedTabs[self._registryKey] == self then namedTabs[self._registryKey] = nil end
                         for i = #self.widgets, 1, -1 do
@@ -7819,9 +7878,10 @@ function Onyx:CreateWindow(options)
                         end,
                     })
                 end
-                function Tabbox:AddTab(name, icon)
+                function Tabbox:AddTab(name, icon, maxHeight)
                     assert(not widget.destroyed, "Tabbox was destroyed!")
                     assert(icon == nil or type(icon) == "string" or type(icon) == "number", "Tabbox icon must be a string or number!")
+                    assert(maxHeight == nil or (type(maxHeight) == "number" and maxHeight > 0), "MaxHeight must be a positive number or nil!")
                     tabSerial = tabSerial + 1
                     local unnamed = name == nil or tostring(name):match("^%s*$") ~= nil
                     local tabName = unnamed and ("Tab " .. tostring(tabSerial)) or tostring(name)
@@ -7839,7 +7899,7 @@ function Onyx:CreateWindow(options)
                     else
                         icon = nil
                     end
-                    local tab = attachTabApi({ name = tabName, Name = tabName, Icon = icon, _unnamed = unnamed, _iconName = iconName, _iconURL = iconURL, _iconData = iconData, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false, _registryKey = key })
+                    local tab = attachTabApi({ name = tabName, Name = tabName, Icon = icon, MaxHeight = maxHeight, _unnamed = unnamed, _iconName = iconName, _iconURL = iconURL, _iconData = iconData, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false, _registryKey = key })
                     widget.tabs[#widget.tabs + 1] = tab
                     namedTabs[key] = tab
                     if widget.active == 0 then widget.active = #widget.tabs end
@@ -8538,8 +8598,10 @@ function Onyx:CreateWindow(options)
         end
         local function addStandaloneTabbox(side, config)
             local name = type(config) == "string" and config or (type(config) == "table" and config.Name or nil)
+            local maxHeight = type(config) == "table" and config.MaxHeight or nil
+            assert(maxHeight == nil or (type(maxHeight) == "number" and maxHeight > 0), "MaxHeight must be a positive number or nil!")
             local section = Tab:AddSection("__tabbox", side, nil, type(config) == "table" and config or nil)
-            return attachTabboxPopOut(section:AddTabbox(name and { Name = name } or nil), section)
+            return attachTabboxPopOut(section:AddTabbox({ Name = name, MaxHeight = maxHeight }), section)
         end
         function Tab:AddLeftTabbox(config) return addStandaloneTabbox("Left", config) end
         function Tab:AddRightTabbox(config) return addStandaloneTabbox("Right", config) end
