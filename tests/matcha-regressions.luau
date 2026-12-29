@@ -519,6 +519,16 @@ local ok, result = pcall(function()
         assert(manager:DeleteDefaultTheme() and manager.DefaultTheme.Name == "Default")
     end)
 
+    test("theme import failure preserves existing cached data", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        local previous = { name = "Existing", AccentColor = "#123456" }
+        manager.CustomThemes.Existing = previous
+        local source = game:GetService("HttpService"):JSONEncode({ name = "Existing", AccentColor = "#654321" })
+        local ok = manager:LoadJSON(source)
+        assert(not ok and manager.CustomThemes.Existing == previous and files.writes == 0)
+    end)
+
     test("community theme rejects malformed content before writing", function()
         local files = { files = {}, writes = 0, download = "not json" }
         local manager, community = buildFakeThemeManager(files)

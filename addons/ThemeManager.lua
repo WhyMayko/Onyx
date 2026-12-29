@@ -748,6 +748,7 @@ end
 function ThemeManager:LoadJSON(jsonStr)
 	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
 	if not ok or type(data) ~= "table" then return false, "invalid json" end
+	if not self.Library then return false, "library not set" end
 	local name = data.name or "Imported"
 	self.CustomThemes[name] = data
 	return self:ApplyTheme(name, "local")
