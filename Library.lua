@@ -8214,8 +8214,7 @@ function Onyx:CreateWindow(options)
                     integer = config.Integer == true,
                     compact = config.Compact == true,
                     hideMax = config.HideMax == true,
-                    formatDisplayValue = config.FormatDisplayValue or config.FormatValue,
-                    formatListValue = config.FormatListValue or config.FormatValue,
+                    formatDisplayValue = config.FormatDisplayValue,
                     callback = config.Callback or callback,
                     changed = config.Changed,
                     tooltip = config.Tooltip,
@@ -8405,7 +8404,7 @@ function Onyx:CreateWindow(options)
                         if #default > 0 and type(default[1]) ~= "boolean" then
                             for _, value in ipairs(default) do
                                 local resolved = value
-                                if not optionLabels and type(value) == "number" and originalOptions[value] ~= nil then resolved = originalOptions[value] end
+                                if not optionLabels and type(value) == "number" and not hasOption(optionsList, value) and originalOptions[value] ~= nil then resolved = originalOptions[value] end
                                 if hasOption(optionsList, resolved) then selected[resolved] = true end
                             end
                         else
@@ -8422,7 +8421,7 @@ function Onyx:CreateWindow(options)
                     end
                 end
                 local resolvedDefault = default
-                if optionSource then
+                if default ~= nil then
                     resolvedDefault = {}
                     for value in pairs(selected) do resolvedDefault[value] = true end
                 end
@@ -8450,7 +8449,8 @@ function Onyx:CreateWindow(options)
                     searchable = searchable,
                     _searchText = searchable and "" or nil,
                     specialType = config.SpecialType,
-                    formatDisplayValue = config.FormatDisplayValue,
+                    formatDisplayValue = config.FormatDisplayValue or config.FormatValue,
+                    formatListValue = config.FormatListValue or config.FormatValue,
                     visible = config.Visible ~= false,
                     popup = nil,
                 })

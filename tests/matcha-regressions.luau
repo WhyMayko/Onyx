@@ -299,6 +299,42 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("numeric multi defaults prefer actual option values", function()
+        local multi = section:AddDropdown("NumericDefaults", { Values = { 2, 9 }, Multi = true, Default = { 2 } })
+        local indexed = section:AddDropdown("NumericIndexFallback", { Values = { "A", "B" }, Multi = true, Default = { 2 } })
+        local ok, reason = pcall(function()
+            assert(multi.Value[2] and not multi.Value[9] and indexed.Value.B)
+            multi:SetValue({ [9] = true }); multi:Reset()
+            assert(multi.Value[2] and not multi.Value[9])
+        end)
+        multi:Destroy(); indexed:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("multi dropdown applies list and display formatters", function()
+        local multi = section:AddDropdown("FormattedMulti", { Values = { a = "Alpha" }, Multi = true, Default = { "a" }, Searchable = true, FormatValue = function(value) return "value:" .. value end, FormatListValue = function(value) return "list:" .. value end })
+        local slider = section:AddSlider("FormatIsolation", { Min = 0, Max = 10, FormatValue = function() return "ignored" end })
+        local oldText, oldSquare, oldTooltip, oldIcon, oldFocus, oldInput, oldClick, oldShadow = window._text, window._square, window._tooltip, window._drawIcon, window._focusClick, window._renderTextInputValue, window._clickFor, window._drawDropShadow
+        local oldTarget, oldInputFocus = window.DropdownTarget, window.InputFocus
+        local ok, reason = pcall(function()
+            local displayed, rows = nil, {}
+            window._text = function(_, value) rows[#rows + 1] = value end
+            window._square, window._tooltip, window._drawIcon, window._drawDropShadow = function() end, function() end, function() end, function() end
+            window._focusClick, window._clickFor = function() return false end, function() return false end
+            window._renderTextInputValue = function(_, value) displayed = value end
+            window:_renderDropdown(multi.Widget, 0, 0, 200, 1, true)
+            assert(displayed == "value:Alpha" and slider.Widget.formatDisplayValue == nil)
+            rows = {}; window.DropdownTarget, window.InputFocus = multi.Widget, nil
+            multi.Widget._searchText = "list:alpha"
+            window:_renderDropdownPopup()
+            assert(#rows == 1 and rows[1] == "list:Alpha")
+        end)
+        window._text, window._square, window._tooltip, window._drawIcon, window._focusClick, window._renderTextInputValue, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldTooltip, oldIcon, oldFocus, oldInput, oldClick, oldShadow
+        window.DropdownTarget, window.InputFocus = oldTarget, oldInputFocus
+        multi:Destroy(); slider:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)
