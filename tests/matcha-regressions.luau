@@ -504,6 +504,47 @@ local ok, result = pcall(function()
         owner:Destroy()
     end)
 
+    test("Obsidian keybind menu import and preflight", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeSaveManager(files)
+        manager.Library = library
+        local owner = window:AddTab("ImportedKeyMenu")
+        local label = owner:AddLeftGroupbox("Keys"):AddLabel("Key")
+        label:AddKeyPicker("importedMenuKey", { Default = "F", Mode = "Toggle" })
+        local key = library.Options.importedMenuKey
+        local oldVisible, oldX, oldY, oldRender = window.ShowKeybindMenu, window.KeybindMenuX, window.KeybindMenuY, window._renderKeybindMenu
+        window._renderKeybindMenu = function() end
+        local menu = { visible = true, collapsed = false, settingsOpen = false,
+            position = { X = { Scale = 0.25, Offset = 5 }, Y = { Scale = 0.5, Offset = 10 } },
+            hidden = { importedMenuKey = true } }
+        local original = { name = "Original", keybindMenu = menu, objects = {
+            { type = "KeyPicker", idx = "importedMenuKey", key = "F", mode = "Toggle", toggled = false },
+        } }
+        local http = game:GetService("HttpService")
+        local source = http:JSONEncode(original)
+        assert(manager:LoadJSON("ImportedMenu", source))
+        local viewport = workspace.CurrentCamera.ViewportSize
+        assert(window.ShowKeybindMenu and not key.MenuVisible)
+        assert(math.abs(window.KeybindMenuX - (viewport.X * 0.25 + 5)) < 0.01)
+        assert(math.abs(window.KeybindMenuY - (viewport.Y * 0.5 + 10)) < 0.01)
+        window:SetKeybindMenuVisible(false)
+        key:SetMenuVisibility(true)
+        assert(manager:Load("ImportedMenu") and window.ShowKeybindMenu and not key.MenuVisible)
+        local writes = files.writes
+        key.Widget._state = false
+        original.objects[1].toggled = true
+        menu.collapsed = true
+        local loaded, reason = manager:LoadJSON("UnsupportedMenu", http:JSONEncode(original))
+        assert(not loaded and tostring(reason):find("not supported", 1, true))
+        assert(key:GetState() == false and files.writes == writes)
+        menu.collapsed = false
+        menu.hidden = { missingKey = true }
+        loaded, reason = manager:LoadJSON("MissingMenuKey", http:JSONEncode(original))
+        assert(not loaded and tostring(reason):find("missingKey", 1, true) and files.writes == writes)
+        window.ShowKeybindMenu, window.KeybindMenuX, window.KeybindMenuY, window._renderKeybindMenu = oldVisible, oldX, oldY, oldRender
+        owner:Destroy()
+    end)
+
     test("keybinds in main subtabs are processed", function()
         local group = window:AddTab({ Name = "HotkeyGroup", SubTabs = true })
         local child = group:AddSubTab("HotkeyChild")

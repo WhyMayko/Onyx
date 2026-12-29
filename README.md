@@ -28,7 +28,7 @@ With Matcha MCP running locally and no Onyx window active, run `python tests/run
 
 For isolated dropdown, slider, search and keybind tests without Matcha, run `python tests/run-luau-regressions.py <path-to-luau>`. These tests use the Luau CLI and simulated dependencies; they do not replace Matcha runtime tests.
 
-`SaveManager:LoadJSON(json)` applies Onyx JSON without writing a file. `SaveManager:LoadJSON(name, json)` also saves it under that name. Imports accept compatible Obsidian controls and named groupbox/tabbox layouts. Unsupported entries, missing targets or keybind-menu state are rejected before applying changes. Onyx exports use its own config format.
+`SaveManager:LoadJSON(json)` applies Onyx JSON without writing a file. `SaveManager:LoadJSON(name, json)` also saves it under that name. Imports accept compatible Obsidian controls, named groupbox/tabbox layouts, and keybind-menu visibility, position and hidden entries. Unsupported entries, missing targets, collapsed keybind menus or settings-panel state are rejected before applying changes. Onyx exports use its own config format.
 
 ## Color Pickers
 
