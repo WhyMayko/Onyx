@@ -4709,7 +4709,27 @@ function Onyx:CreateWindow(options)
             if i > 1 then
                 self:_line(tx, barY, tx, barY + tabBarH, Theme.Outline, 1, z + 2)
             end
-            self:_textCenter(fitTextToWidth(tab.name, tw - math.floor(12 * scale), 14, Theme.Font), tx, barY, tw, tabBarH, tabText, 14, z + 3)
+            if tab.Icon ~= nil and self.ImagesEnabled then
+                local iconSize = math.min(math.floor(16 * scale), math.max(0, tw - math.floor(8 * scale)))
+                local gap = math.floor(5 * scale)
+                local label = tab._unnamed and "" or fitTextToWidth(tab.name, math.max(0, tw - iconSize - gap - math.floor(12 * scale)), 14, Theme.Font)
+                local textW = label ~= "" and math.min(estimateTextWidth(label, 14, Theme.Font), math.max(0, tw - iconSize - gap)) or 0
+                local left = tx + math.floor((tw - iconSize - (textW > 0 and gap + textW or 0)) / 2)
+                local iconX, iconY = left + math.floor(iconSize / 2), barY + math.floor(tabBarH / 2)
+                if tab._iconName then
+                    self:_drawIcon(tab._iconName, iconX, iconY, iconSize, active, z + 3)
+                elseif tab._iconData then
+                    self:_image(tab._iconData, left, iconY - math.floor(iconSize / 2), iconSize, iconSize, 0, z + 3, active and 0.95 or 0.55)
+                elseif not tab._iconRequested then
+                    tab._iconRequested = true
+                    RequestImage(tab._iconURL, function(data)
+                        if not tab.destroyed and not widget.destroyed then tab._iconData = data end
+                    end, function() warn("Tabbox icon failed to load: " .. tostring(tab.Icon)) end)
+                end
+                if textW > 0 then self:_textCenter(label, left + iconSize + gap, barY, textW, tabBarH, tabText, 14, z + 3) end
+            else
+                self:_textCenter(fitTextToWidth(tab.name, tw - math.floor(12 * scale), 14, Theme.Font), tx, barY, tw, tabBarH, tabText, 14, z + 3)
+            end
             if self:_click(tx, barY, tw, tabBarH, widget) then
                 self:_selectTabbox(widget, i)
                 self.Mouse1Clicked = false
@@ -7799,13 +7819,27 @@ function Onyx:CreateWindow(options)
                         end,
                     })
                 end
-                function Tabbox:AddTab(name)
+                function Tabbox:AddTab(name, icon)
                     assert(not widget.destroyed, "Tabbox was destroyed!")
+                    assert(icon == nil or type(icon) == "string" or type(icon) == "number", "Tabbox icon must be a string or number!")
                     tabSerial = tabSerial + 1
                     local unnamed = name == nil or tostring(name):match("^%s*$") ~= nil
                     local tabName = unnamed and ("Tab " .. tostring(tabSerial)) or tostring(name)
                     local key = unnamed and tostring(tabSerial) or tabName
-                    local tab = attachTabApi({ name = tabName, Name = tabName, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false, _registryKey = key })
+                    local iconName, iconURL, iconData
+                    if icon ~= nil and icon ~= "" then
+                        if isImageData(icon) then
+                            iconData = icon
+                        elseif type(icon) == "string" and icon:match("^[%a][%w%-]*$") then
+                            iconName = icon
+                        else
+                            local assetId = type(icon) == "string" and icon:match("^rbxassetid://(%d+)$")
+                            iconURL = imageUrl(assetId and tonumber(assetId) or icon)
+                        end
+                    else
+                        icon = nil
+                    end
+                    local tab = attachTabApi({ name = tabName, Name = tabName, Icon = icon, _unnamed = unnamed, _iconName = iconName, _iconURL = iconURL, _iconData = iconData, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false, _registryKey = key })
                     widget.tabs[#widget.tabs + 1] = tab
                     namedTabs[key] = tab
                     if widget.active == 0 then widget.active = #widget.tabs end

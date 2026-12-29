@@ -392,6 +392,51 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("tabbox subtab icons fit alongside labels", function()
+        local group = tab:AddLeftGroupbox("TabboxIconAudit")
+        local box = group:AddTabbox()
+        local named = box:AddTab("Settings", "settings")
+        local iconOnly = box:AddTab(nil, "palette")
+        local oldIcon, oldText, oldImage, oldImages = window._drawIcon, window._textCenter, window._image, window.ImagesEnabled
+        local icons, labels, images = {}, {}, {}
+        window.ImagesEnabled = true
+        window._drawIcon = function(_, name, x, y, size) icons[#icons + 1] = { name = name, x = x, y = y, size = size }; return true end
+        window._textCenter = function(_, text, x, y, w) labels[#labels + 1] = { text = text, x = x, w = w } end
+        window._image = function(_, data) images[#images + 1] = data end
+        local ok, reason = pcall(function()
+            for _, dpi in ipairs({ 75, 100, 150, 200 }) do
+                window.DPIScale = dpi
+                icons, labels = {}, {}
+                window:_renderSectionTabs(box.Widget, 0, 0, 240 * dpi / 100, 10)
+                assert(#icons == 2 and icons[1].name == "settings" and icons[2].name == "palette")
+                assert(icons[1].x - icons[1].size / 2 >= 0 and icons[1].x + icons[1].size / 2 <= 120 * dpi / 100)
+                assert(labels[1].text == "Settings" and #labels == 1 and named.Icon == "settings" and iconOnly.Icon == "palette")
+            end
+            local png = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
+            local url = "https://example.invalid/tab-icon.png"
+            local thumbnail = "https://thumbnails.roblox.com/v1/assets?assetIds=123&size=150x150&format=Png&isCircular=false"
+            library.ImageCache[url], library.ImageCache[thumbnail] = png, png
+            local remote = box:AddTab("Remote", url)
+            local asset = box:AddTab("Asset", "rbxassetid://123")
+            local raw = box:AddTab("Raw", png)
+            window:_renderSectionTabs(box.Widget, 0, 0, 800, 10)
+            task.wait(0.1)
+            assert(remote._iconData == png and asset._iconData == png and raw._iconData == png)
+            images = {}
+            window:_renderSectionTabs(box.Widget, 0, 0, 800, 10)
+            assert(#images == 3)
+            library.ImageCache[url], library.ImageCache[thumbnail] = nil, nil
+            local disabled = box:AddTab("Disabled", "https://example.invalid/disabled.png")
+            window.ImagesEnabled = false
+            window:_renderSectionTabs(box.Widget, 0, 0, 800, 10)
+            assert(not disabled._iconRequested)
+        end)
+        window.DPIScale = 100
+        window._drawIcon, window._textCenter, window._image, window.ImagesEnabled = oldIcon, oldText, oldImage, oldImages
+        group:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("tabbox exposes named and unnamed subtabs without stale references", function()
         local group = tab:AddLeftGroupbox("TabboxNamedSubtabs")
         local box = group:AddTabbox({ "Alpha", "Beta" })
