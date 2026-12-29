@@ -478,6 +478,11 @@ local ok, result = pcall(function()
             assert(multi.Value.A and multi.Widget._dragSelect ~= nil)
             multi:SetValues({ "C" })
             assert(multi.Value.C and not multi.Value.A and multi.Widget._dragSelect == nil and calls == 3)
+            window.InputFocus, window.Mouse1Held, clicked, hovered = nil, true, true, 1
+            window:_renderDropdownPopup()
+            assert(not multi.Value.C and multi.Widget._dragSelect ~= nil)
+            multi:Refresh({ "B" }, { B = true })
+            assert(multi.Value.B and multi.Widget._dragSelect == nil and calls == 4)
         end)
         window._text, window._square, window._clickFor, window._drawDropShadow, window._over = oldText, oldSquare, oldClick, oldShadow, oldOver
         window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
@@ -623,6 +628,30 @@ local ok, result = pcall(function()
         window._square, window._hover, window._focusClick = oldSquare, oldHover, oldFocus
         window.ColorPickerTarget, window.ColorPickerDrag, window.InputFocus = oldTarget, oldDrag, oldInput
         picker:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("dropdown removals preserve valid selection and notify changes", function()
+        local singleCalls, multiCalls = 0, 0
+        local single = section:AddDropdown("RemoveSingle", { Values = { "A", library:DropdownDivider("Group"), false, "B" }, Default = "A", Callback = function() singleCalls = singleCalls + 1 end })
+        local multi = section:AddDropdown("RemoveMulti", { Values = { "A", "A", "B" }, Multi = true, Default = { "A" }, Callback = function() multiCalls = multiCalls + 1 end })
+        local ok, reason = pcall(function()
+            assert(multi:GetActiveValues(true) == 1 and #multi:GetActiveValues() == 1)
+            multi:RemoveOption("A")
+            assert(multi.Value.A and multiCalls == 0)
+            multi:RemoveOption("A")
+            assert(not multi.Value.A and multiCalls == 1)
+            multi:SetValue({ B = true }); assert(multiCalls == 2)
+            multi:Clear(); multi:Clear()
+            assert(not multi.Value.B and multiCalls == 3)
+            single:RemoveOption("A")
+            assert(single.Value == false and singleCalls == 1)
+            single:RemoveOption(false)
+            assert(single.Value == "B" and singleCalls == 2)
+            single:Clear(); single:Clear()
+            assert(single.Value == nil and singleCalls == 3)
+        end)
+        single:Destroy(); multi:Destroy()
         assert(ok, tostring(reason))
     end)
 

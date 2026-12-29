@@ -877,6 +877,16 @@ local function hasOption(options, value)
     end
     return false
 end
+local function appendUnique(list, seen, option)
+    local kind = type(option)
+    if kind == "string" or kind == "number" or kind == "boolean" then
+        if seen[option] then return end
+        seen[option] = true
+    elseif hasOption(list, option) then
+        return
+    end
+    list[#list + 1] = option
+end
 local function isDropdownArray(values)
     for key in pairs(values) do
         if type(key) ~= "number" or key < 1 or key % 1 ~= 0 then return false end
@@ -1309,19 +1319,21 @@ local function makeHandle(widget)
                 updateDropdownOptions(widget, newOptions)
                 return
             end
+            local endedDrag = widget._dragSelect ~= nil
+            widget._dragSelect = nil
             setDropdownOptions(widget, newOptions)
             invalidateSearch(widget)
             if widget.type == "multidropdown" then
                 local selected = dropdownSelection(widget.options, newDefault)
                 local changed = not sameSelection(widget.selected, selected)
                 widget.selected = selected
-                if changed then _fire(widget, selected) end
+                if changed or endedDrag then _fire(widget, selected) end
             else
                 local value
                 if hasOption(widget.options, newDefault) then value = newDefault end
                 local changed = widget.value ~= value
                 widget.value = value
-                if changed then _fire(widget, value) end
+                if changed or endedDrag then _fire(widget, value) end
             end
         end
     end
@@ -1402,6 +1414,8 @@ local function makeHandle(widget)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             for i = #widget.options, 1, -1 do
                 if widget.options[i] == value then
+                    local endedDrag = widget._dragSelect ~= nil
+                    widget._dragSelect = nil
                     if widget.optionSource then
                         local source, sourceIndex = widget.optionSource, 0
                         for key, candidate in pairs(source) do if candidate == value and key > sourceIndex then sourceIndex = key end end
@@ -1412,11 +1426,20 @@ local function makeHandle(widget)
                         if widget.optionLabels then widget.optionLabels[value] = nil end
                     end
                     invalidateSearch(widget)
+                    local changed = false
                     if widget.type == "multidropdown" then
-                        widget.selected[value] = nil
-                    elseif widget.value == value then
-                        widget.value = #widget.options > 0 and widget.options[1] or nil
+                        if widget.selected[value] and not hasOption(widget.options, value) then
+                            widget.selected[value] = nil
+                            changed = true
+                        end
+                    elseif widget.value == value and not hasOption(widget.options, value) then
+                        widget.value = nil
+                        for _, candidate in ipairs(widget.options) do
+                            if not isDropdownDivider(candidate) and not isDropdownOptionDisabled(widget, candidate) then widget.value = candidate; break end
+                        end
+                        changed = true
                     end
+                    if changed or endedDrag then _fire(widget, widget.type == "multidropdown" and widget.selected or widget.value) end
                     break
                 end
             end
@@ -1424,11 +1447,11 @@ local function makeHandle(widget)
     end
     function handle:GetActiveValues(countOnly)
         if widget.type == "multidropdown" then
-            local result = {}
+            local result, seen = {}, {}
 
             for _, v in ipairs(widget.options) do
                 if widget.selected[v] then
-                    result[#result + 1] = v
+                    appendUnique(result, seen, v)
                 end
             end
             return countOnly and #result or result
@@ -1472,6 +1495,9 @@ local function makeHandle(widget)
     end
     function handle:Clear()
         if widget.type == "dropdown" or widget.type == "multidropdown" then
+            local endedDrag = widget._dragSelect ~= nil
+            widget._dragSelect = nil
+            local changed = widget.type == "multidropdown" and next(widget.selected) ~= nil or widget.type == "dropdown" and widget.value ~= nil
             widget.options = {}
             if widget.optionLabels then table.clear(widget.optionLabels) end
             widget.optionSource = nil
@@ -1481,6 +1507,7 @@ local function makeHandle(widget)
             else
                 widget.value = nil
             end
+            if changed or endedDrag then _fire(widget, widget.type == "multidropdown" and widget.selected or widget.value) end
         end
     end
     function handle:Reset()
@@ -5554,16 +5581,6 @@ function Onyx:CreateWindow(options)
         local minimum = math.max(widget.min or 0, widget.allowNull and 0 or 1)
         local maximum = widget.max or math.huge
         local removals, additions, seenRemovals, seenAdditions = {}, {}, {}, {}
-        local function appendUnique(list, seen, option)
-            local kind = type(option)
-            if kind == "string" or kind == "number" or kind == "boolean" then
-                if seen[option] then return end
-                seen[option] = true
-            elseif hasOption(list, option) then
-                return
-            end
-            list[#list + 1] = option
-        end
         for i, option in ipairs(options) do
             if not isDropdownDivider(option) and not isDropdownOptionDisabled(widget, option) then
                 local desired = drag.initial[i]
