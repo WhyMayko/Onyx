@@ -7124,7 +7124,7 @@ function Onyx:CreateWindow(options)
         if isImageData(image) then
             self.BackgroundImageSource = nil
             self.BackgroundImageData = image
-        elseif type(image) == "string" and image ~= "" then
+        elseif type(image) == "number" or (type(image) == "string" and image ~= "") then
             self.BackgroundImageSource = image
             RequestImage(imageUrl(image), function(data)
                 if not self.Destroyed and self._backgroundRequest == request then
@@ -7134,6 +7134,9 @@ function Onyx:CreateWindow(options)
         else
             self.BackgroundImageSource = ""
         end
+    end
+    if options.BackgroundImage ~= nil then
+        Window:SetBackgroundImage(options.BackgroundImage)
     end
     function Window:ShowTabInfo(name, description)
         self.TabInfo = { Name = tostring(name or ""), Description = tostring(description or "") }

@@ -23,7 +23,12 @@ local ok, result = pcall(function()
     assert(loadstring(SOURCE))()
     library = _G.Onyx["Library.lua"]
     assert(library, "Onyx did not register its library!")
-    window = library:CreateWindow({ AutoShow = false, BlockRobloxInput = false, EnableImages = false })
+    local initialBackground = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
+    window = library:CreateWindow({ AutoShow = false, BlockRobloxInput = false, EnableImages = false, BackgroundImage = initialBackground })
+    test("background image can be provided at window creation", function()
+        assert(window.BackgroundImageData == initialBackground)
+        window:SetBackgroundImage("")
+    end)
     local tab = window:AddTab("Regression")
     local section = tab:AddLeftGroupbox("Regression")
 
@@ -442,6 +447,19 @@ local ok, result = pcall(function()
         assert(not loaded and tostring(reason):find("color", 1, true) and toggle.Value == false)
     end)
 
+    test("image drawing accepts real PNG data", function()
+        local png = string.char(137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130)
+        window.ImagesEnabled = true
+        local drawing = window:_image(png, -10000, -10000, 20, 30, 0, 5, 0.25)
+        assert(drawing and drawing.Position.X == -10000 and drawing.Size.Y == 30)
+        local deadline = os.clock() + 1
+        while not drawing.IsLoaded and os.clock() < deadline do task.wait(0.05) end
+        local loaded = drawing.IsLoaded
+        drawing.Visible = false
+        window.ImagesEnabled = false
+        assert(loaded, "Image decoder did not load the test PNG!")
+    end)
+
     test("background image renders in content and can be cleared", function()
         local image = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
         local originalImage, originalOpen = window._image, window.Open
@@ -498,6 +516,13 @@ local ok, result = pcall(function()
         assert(ok and http:JSONDecode(exported).BackgroundImage == url)
         assert(manager:LoadJSON(http:JSONEncode({ BackgroundImage = "" })))
         assert(window.BackgroundImageData == nil and window.BackgroundImageSource == "")
+        local thumbnail = "https://thumbnails.roblox.com/v1/assets?assetIds=123&size=150x150&format=Png&isCircular=false"
+        library.ImageCache[thumbnail] = image
+        assert(manager:LoadJSON(http:JSONEncode({ BackgroundImage = 123 })))
+        task.wait(0.1)
+        assert(window.BackgroundImageData == image and window.BackgroundImageSource == 123)
+        assert(manager:LoadJSON(http:JSONEncode({ BackgroundImage = "" })))
+        library.ImageCache[thumbnail] = nil
         library.ImageCache[url] = nil
     end)
 

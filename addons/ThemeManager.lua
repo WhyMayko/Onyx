@@ -171,7 +171,7 @@ local function hexToColor3(hex)
 end
 
 local function validateTheme(data)
-	if data.BackgroundImage ~= nil and type(data.BackgroundImage) ~= "string" then
+	if data.BackgroundImage ~= nil and type(data.BackgroundImage) ~= "string" and type(data.BackgroundImage) ~= "number" then
 		return false, "Invalid theme background image"
 	end
 	for _, field in ipairs(ThemeColorFields) do

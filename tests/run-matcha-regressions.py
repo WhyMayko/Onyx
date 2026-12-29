@@ -81,5 +81,7 @@ except (URLError, TimeoutError, KeyError, StopIteration, ValueError) as error:
 
 for line in execution.get("logs", []):
     print(line)
+if not execution.get("ok"):
+    print("Matcha execution error:", execution.get("error", "No error details returned"))
 if not execution.get("ok") or "ONYX_REGRESSIONS failures=0" not in execution.get("logs", []):
     sys.exit(1)
