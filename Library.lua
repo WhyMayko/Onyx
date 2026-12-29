@@ -2655,6 +2655,7 @@ function Onyx:CreateWindow(options)
         if self.BlockClicks then return false end
         local modal = self:_topDialog()
         if modal and modal ~= owner then return false end
+        if not modal and (self._popOutInputBlocked or (self._renderingMainWindow and self._mouseOverPopOut)) then return false end
         if not modal and self._mouseOverNotification and (not owner or owner._isNotification ~= true) then
             return false
         end
@@ -6509,6 +6510,9 @@ function Onyx:CreateWindow(options)
             self.SearchHitbox = nil
         end
         self:_consumeOutsideFloatingClick()
+        self._renderingMainWindow = false
+        self:_renderPoppedOutSections()
+        self._renderingMainWindow = true
         local overSearch = searchVisible and self:_over(searchX, searchY, searchW, searchH)
         if self:_click(x, y, w, topH, "WindowDrag") and not overSearch then
             self.DragOffset = Vector2.new(mouse.X - x, mouse.Y - y)
@@ -6881,7 +6885,6 @@ function Onyx:CreateWindow(options)
         end
         self:_square(x, y, w, h, Theme.SoftOutline, false, 1, windowCorner, chromeZ + 7)
         self._renderingMainWindow = false
-        self:_renderPoppedOutSections()
         self:_renderDropdownPopup()
         self:_renderColorPickerPopup()
         self:_renderKeybindMenu()
@@ -6897,6 +6900,7 @@ function Onyx:CreateWindow(options)
     end
 
     function Window:_renderPoppedOutSections()
+        self._mouseOverPopOut, self._popOutInputBlocked = false, false
         if self.PopOutDrag then
             if not self.Mouse1Held then
                 self.PopOutDrag = nil
@@ -6923,7 +6927,7 @@ function Onyx:CreateWindow(options)
         local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
         local bringToFront = nil
 
-        for idx = 1, #self.PoppedOutSections do
+        for idx = #self.PoppedOutSections, 1, -1 do
             local section = self.PoppedOutSections[idx]
             if section and section.PoppedOut and not section.destroyed and section.visible ~= false then
                 self._searchBypass = not Onyx.GlobalSearch and section._tab ~= self._searchBestTab
@@ -6975,10 +6979,12 @@ function Onyx:CreateWindow(options)
                 end
                 pos.X, pos.Y = self:_clampToViewport(pos.X, pos.Y, popW, popH, 4, true)
                 local px, py = math.floor(pos.X + 0.5), math.floor(pos.Y + 0.5)
+                local overBody = self:_over(px, py, popW, popH)
+                local receivesInput = overBody and not self._popOutInputBlocked
 
                 -- Mouse wheel scroll inside popped-out box
                 local wheel = self.WheelDelta or 0
-                if maxScroll > 0 and wheel ~= 0 and self:_over(px, py + headerH, popW, popH - headerH) then
+                if receivesInput and self:_canInteract(section) and maxScroll > 0 and wheel ~= 0 and self:_over(px, py + headerH, popW, popH - headerH) then
                     section.PopOutScroll = clamp(section.PopOutScroll - wheel * math.floor(28 * scale), 0, maxScroll)
                 end
 
@@ -6986,15 +6992,15 @@ function Onyx:CreateWindow(options)
                 local closeSize = math.floor(18 * scale)
                 local closeX = px + popW - closeSize - math.floor(8 * scale)
                 local closeY = py + math.floor((headerH - closeSize) * 0.5)
-                local overClose = self:_over(closeX, closeY, closeSize, closeSize)
+                local overClose = receivesInput and self:_canInteract(section) and self:_over(closeX, closeY, closeSize, closeSize)
 
-                if self.Mouse1Clicked and self:_over(px, py, popW, popH) then
+                if self.Mouse1Clicked and receivesInput and self:_canInteract(section) then
                     bringToFront = section
                 end
                 if self.Mouse1Clicked and overClose then
                     self.Mouse1Clicked = false
                     section:SetPoppedOut(false)
-                elseif not self.PopOutMove and self.Mouse1Clicked and self:_over(px, py, popW, headerH) then
+                elseif receivesInput and self:_canInteract(section) and not self.PopOutMove and self.Mouse1Clicked and self:_over(px, py, popW, headerH) then
                     self.Mouse1Clicked = false
                     self.PopOutMove = { section = section, offsetX = mouse.X - px, offsetY = mouse.Y - py }
                 end
@@ -7040,8 +7046,15 @@ function Onyx:CreateWindow(options)
                     self._clipTop, self._clipBottom, self._maskTop, self._maskBottom = previousClipTop, previousClipBottom, previousMaskTop, previousMaskBottom
                 end
                 self._searchBypass = nil
+                if receivesInput then
+                    self._mouseOverPopOut, self._popOutInputBlocked = true, true
+                    if not self:_topDialog() and not self._mouseOverNotification and not self.InputFocus then
+                        self.Mouse1Clicked, self.Mouse2Clicked = false, false
+                    end
+                end
             end
         end
+        self._popOutInputBlocked = false
 
         if bringToFront then
             for i = 1, #self.PoppedOutSections do

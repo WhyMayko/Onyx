@@ -649,6 +649,66 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("overlapping popout close targets the front section", function()
+        local testTab = window:AddTab("OverlapPopOut")
+        local back, front = testTab:AddLeftGroupbox("Back"), testTab:AddLeftGroupbox("Front")
+        back:AddLabel("Back row"); front:AddLabel("Front row")
+        back:SetPoppedOut(true, { X = 40, Y = 40 }); front:SetPoppedOut(true, { X = 40, Y = 40 })
+        local oldRender, oldSquare, oldLine, oldText, oldTextCenter, oldShadow, oldOver, oldFocus = window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow, window._over, window._focusClick
+        local oldClick, oldHeld = window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow = function() end, function() end, function() end, function() end, function() end, function() end
+            window._over, window._focusClick = function() return true end, function() return false end
+            window.Mouse1Clicked, window.Mouse1Held = true, true
+            window:_renderPoppedOutSections()
+            assert(back.PoppedOut and not front.PoppedOut)
+        end)
+        window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow, window._over, window._focusClick = oldRender, oldSquare, oldLine, oldText, oldTextCenter, oldShadow, oldOver, oldFocus
+        window.Mouse1Clicked, window.Mouse1Held = oldClick, oldHeld
+        testTab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("popout hover blocks covered input while dialogs retain priority", function()
+        local testTab = window:AddTab("PopOutPriority")
+        local back, front = testTab:AddLeftGroupbox("BackPriority"), testTab:AddLeftGroupbox("FrontPriority")
+        back:AddLabel("Back row"); front:AddLabel("Front row")
+        back:SetPoppedOut(true, { X = 40, Y = 40 }); front:SetPoppedOut(true, { X = 40, Y = 40 })
+        local oldRender, oldSquare, oldLine, oldText, oldTextCenter, oldShadow, oldOver, oldFocus = window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow, window._over, window._focusClick
+        local oldClick, oldClick2, oldHeld, oldDialogs, oldMain, oldNotification = window.Mouse1Clicked, window.Mouse2Clicked, window.Mouse1Held, window.Dialogs, window._renderingMainWindow, window._mouseOverNotification
+        local ok, reason = pcall(function()
+            local allowed = {}
+            window._square, window._line, window._text, window._textCenter, window._drawDropShadow = function() end, function() end, function() end, function() end, function() end
+            window._over, window._focusClick = function() return true end, function() return false end
+            window._renderWidget = function(self, child) allowed[child] = self:_canInteract(child) end
+            window.Mouse1Clicked, window.Mouse1Held, window._mouseOverNotification = false, false, false
+            window:_renderPoppedOutSections()
+            assert(allowed[front.widgets[1]] and not allowed[back.widgets[1]] and window._mouseOverPopOut)
+            window._renderingMainWindow = true
+            assert(not window:_canInteract("WindowDrag"))
+            window._renderingMainWindow = false
+            window._over = function(_, x, y, w, h) return h > 34 end
+            window.Mouse1Clicked, window.Mouse2Clicked = true, true
+            window:_renderPoppedOutSections()
+            assert(back.PoppedOut and front.PoppedOut and not window.Mouse1Clicked and not window.Mouse2Clicked)
+            front.PopOutPos.X = 400
+            window._over = function(_, x, y, w, h) return x < 100 and h > 34 end
+            window.Mouse1Clicked = true
+            window:_renderPoppedOutSections()
+            assert(window.PoppedOutSections[#window.PoppedOutSections] == back)
+            window._over = function() return true end
+            local modal = { closed = false }
+            window.Dialogs, window.Mouse1Clicked = { modal }, true
+            window:_renderPoppedOutSections()
+            assert(back.PoppedOut and front.PoppedOut and window.Mouse1Clicked and window:_canInteract(modal))
+        end)
+        window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow, window._over, window._focusClick = oldRender, oldSquare, oldLine, oldText, oldTextCenter, oldShadow, oldOver, oldFocus
+        window.Mouse1Clicked, window.Mouse2Clicked, window.Mouse1Held, window.Dialogs, window._renderingMainWindow, window._mouseOverNotification = oldClick, oldClick2, oldHeld, oldDialogs, oldMain, oldNotification
+        window._mouseOverPopOut, window._popOutInputBlocked = false, false
+        testTab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("tabbox exposes named and unnamed subtabs without stale references", function()
         local group = tab:AddLeftGroupbox("TabboxNamedSubtabs")
         local box = group:AddTabbox({ "Alpha", "Beta" })
