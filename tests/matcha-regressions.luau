@@ -302,6 +302,37 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("dependency refresh closes hidden direct and nested popups", function()
+        local group = tab:AddLeftGroupbox("DependencyPopupAudit")
+        local source = { Value = true }
+        local box = group:AddDependencyBox():SetupDependencies({ { source, true } })
+        local direct = box:AddDropdown("dependencyDirectPopup", { Values = { "One" } })
+        local nestedBox = box:AddTabbox({ "Nested" })
+        local nested = nestedBox:GetTab(1):AddDropdown("dependencyNestedPopup", { Values = { "One" } })
+        local label = box:AddLabel("Color")
+        label:AddColorPicker("dependencyColorPopup", {})
+        local color = library.Options.dependencyColorPopup
+        window.DropdownTarget = direct.Widget
+        source.Value = false
+        box:Update()
+        assert(window.DropdownTarget == nil)
+        source.Value = true
+        window.DropdownTarget = nested.Widget
+        source.Value = false
+        library:UpdateDependencyBoxes(true)
+        assert(window.DropdownTarget == nil)
+        source.Value = true
+        window.ColorPickerTarget = color.Widget
+        source.Value = false
+        library:UpdateDependencyBoxes(true)
+        assert(window.ColorPickerTarget == nil)
+        source.Value = true
+        window.DropdownTarget = direct.Widget
+        box:SetupDependencies({ { source, false } })
+        assert(window.DropdownTarget == nil and box.Visible == false)
+        group:Destroy()
+    end)
+
     test("dependency refresh updates search after external value changes", function()
         local target = window:AddTab("DependencySearchTarget")
         local group = target:AddLeftGroupbox("DependencySearchControls")

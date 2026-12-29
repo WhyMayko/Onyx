@@ -1510,7 +1510,10 @@ function Onyx:GetDarkerColor(color)
 end
 function Onyx:UpdateDependencyBoxes()
     local window = self.ActiveWindow
-    if window and window.SearchText ~= "" then self:UpdateSearch(window.SearchText) end
+    if window then
+        window:_refreshDependencyInteractions()
+        if window.SearchText ~= "" then self:UpdateSearch(window.SearchText) end
+    end
 end
 function Onyx:UpdateSearch(searchText)
     assert(type(searchText) == "string", "Search text must be a string!")
@@ -4934,6 +4937,15 @@ function Onyx:CreateWindow(options)
         end
     end
 
+    function Window:_refreshDependencyInteractions()
+        if not (self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
+        self:_visitSections(function(section)
+            for _, widget in ipairs(section.widgets) do
+                if not dependencyVisible(widget) then self:_closeClippedWidget(widget) end
+            end
+        end)
+    end
+
     function Window:_destroyWidget(widget)
         if not widget or widget.destroyed then return end
         self:_closeClippedWidget(widget)
@@ -8231,6 +8243,7 @@ function Onyx:CreateWindow(options)
                     end
                     self.dependencies = dependencies
                     invalidateWindowSearch(Window)
+                    Onyx:UpdateDependencyBoxes(true)
                     return self
                 end
                 function box:Update()

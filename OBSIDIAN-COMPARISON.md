@@ -31,6 +31,10 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 - Search changes need physical interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
 - Both implementations search tooltip text and dropdown values as well as control labels, group and tab names/descriptions, tabbox names and pair children. Onyx checks at most 200 dropdown options per control, matching the upstream scan limit. Matcha and isolated tests cover these search inputs and case-insensitive fuzzy matching in Latin, Greek and Cyrillic text.
 
+## Keybind behavior
+
+- Key pickers in the original check whether their parent is disabled on keyboard input, but do not check whether a dependency box is visible. Onyx likewise does not disable hotkeys merely because a dependency hides their controls; physical key input still needs verification.
+
 ## Public API inventory requiring review
 
 - A source-level inventory found original `Window:AddCustomTab`, `SetAnimations`, `SetAlwaysOnTop` and `RefreshTitleSize` without methods of the same names in Onyx. The original custom tab returns Roblox GUI objects, and the original animation implementation uses TweenService; neither implementation can be copied directly into Matcha. Equivalent behavior and compatibility contracts need separate review.
