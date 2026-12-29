@@ -307,12 +307,11 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 		end
 	end
 
-	self.CustomThemes[name] = theme
 	local ok, err = writeTable(ThemeFolder .. "/" .. fileName(name), theme)
 	if not ok then
-		self.CustomThemes[name] = nil
 		return false, err
 	end
+	self.CustomThemes[name] = theme
 
 	return true
 end
@@ -407,17 +406,19 @@ function ThemeManager:SaveDefault(name, themeType)
 		end
 	end
 
-	self.DefaultTheme = {
+	local theme = {
 		Type = resolvedType,
 		Name = resolvedName,
 	}
-
-	return writeTable(DefaultThemeFile, self.DefaultTheme)
+	local ok, err = writeTable(DefaultThemeFile, theme)
+	if not ok then return false, err end
+	self.DefaultTheme = theme
+	return true
 end
 
 function ThemeManager:ResetDefault()
-	self.DefaultTheme = { Type = "web", Name = "Default" }
-	writeTable(DefaultThemeFile, self.DefaultTheme)
+	local ok, err = self:SaveDefault("Default", "web")
+	if not ok then return false, err end
 	self:ApplyTheme("Default", "web")
 	return true, "web", "Default"
 end
@@ -652,18 +653,15 @@ function ThemeManager:Add(name, data)
 		return false, "Theme name is required"
 	end
 	if type(data) == "table" then
-		self.CustomThemes[name] = data
 		return self:SaveCustomTheme(name, data)
 	end
 	local localData = self.CustomThemes[name] or readTable(ThemeFolder .. "/" .. fileName(name))
 	if localData then
 		self.CustomThemes[name] = localData
-		self:ApplyTheme(name, "local")
-		return true
+		return self:ApplyTheme(name, "local")
 	end
 	if self.BuiltInThemes[name] then
-		self:ApplyTheme(name, "web")
-		return true
+		return self:ApplyTheme(name, "web")
 	end
 	local url = CommunityRepo .. "themes/" .. tostring(name) .. ".txt"
 	local ok, source = pcall(game.HttpGet, game, url)
@@ -671,10 +669,9 @@ function ThemeManager:Add(name, data)
 		local okDec, decoded = pcall(function() return HttpService:JSONDecode(source) end)
 		if okDec and type(decoded) == "table" then
 			decoded.name = decoded.name or name
-			self.CustomThemes[name] = decoded
-			writeTable(ThemeFolder .. "/" .. fileName(name), decoded)
-			self:ApplyTheme(name, "local")
-			return true
+			local saved, err = self:SaveCustomTheme(name, decoded)
+			if not saved then return false, err end
+			return self:ApplyTheme(name, "local")
 		end
 	end
 	return false, "Theme not found"

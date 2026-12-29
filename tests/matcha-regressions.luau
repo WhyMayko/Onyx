@@ -442,6 +442,31 @@ local ok, result = pcall(function()
         assert(not loaded and tostring(reason):find("color", 1, true) and toggle.Value == false)
     end)
 
+    test("theme write failures preserve previous state", function()
+        local files = { files = {}, writes = 0, failWrite = true }
+        local manager = buildFakeThemeManager(files)
+        local applied = 0
+        manager.Library = { Options = {}, ActiveWindow = { SetTheme = function() applied = applied + 1 end } }
+        local previous = { name = "Existing", AccentColor = "#123456" }
+        manager.CustomThemes.Existing = previous
+        local saved, reason = manager:SaveCustomTheme("Existing", { name = "Existing", AccentColor = "#654321" })
+        assert(not saved and tostring(reason):find("write denied", 1, true) and manager.CustomThemes.Existing == previous)
+        local priorDefault = manager.DefaultTheme
+        saved, reason = manager:SaveDefault("Light", "web")
+        assert(not saved and tostring(reason):find("write denied", 1, true) and manager.DefaultTheme == priorDefault)
+        saved, reason = manager:ResetDefault()
+        assert(not saved and tostring(reason):find("write denied", 1, true) and manager.DefaultTheme == priorDefault)
+        files.download = game:GetService("HttpService"):JSONEncode({ name = "Remote", AccentColor = "#123456" })
+        local imported, importError = manager:Add("Remote")
+        assert(not imported and tostring(importError):find("write denied", 1, true))
+        assert(manager.CustomThemes.Remote == nil and applied == 0 and files.writes == 0)
+        files.failWrite = false
+        assert(manager:Add("Remote"))
+        assert(manager.CustomThemes.Remote and applied == 1 and files.writes == 1)
+        assert(manager:SaveDefault("Remote", "local") and manager.DefaultTheme.Name == "Remote")
+        assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")
+    end)
+
     test("imported synchronized keybind updates its parent toggle", function()
         local manager = buildFakeSaveManager({ files = {}, writes = 0 })
         local toggle = section:AddToggle("syncParent", { Default = false })
