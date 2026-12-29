@@ -4939,9 +4939,20 @@ function Onyx:CreateWindow(options)
 
     function Window:_refreshDependencyInteractions()
         if not (self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
+        local function visit(widget)
+            if not dependencyVisible(widget) then self:_closeClippedWidget(widget); return end
+            if widget.type == "sectiontabs" then
+                for _, subtab in ipairs(widget.tabs) do
+                    for _, child in ipairs(subtab.widgets) do visit(child) end
+                end
+            elseif widget.type == "colorpair" or widget.type == "buttonpair" then
+                if widget.left then visit(widget.left) end
+                if widget.right then visit(widget.right) end
+            end
+        end
         self:_visitSections(function(section)
             for _, widget in ipairs(section.widgets) do
-                if not dependencyVisible(widget) then self:_closeClippedWidget(widget) end
+                visit(widget)
             end
         end)
     end
@@ -7706,6 +7717,7 @@ function Onyx:CreateWindow(options)
                 return Window:_widgetHandle(leftWidget), Window:_widgetHandle(rightWidget)
             end
 
+            local dependencyBox
             function Section:AddTabbox(tabNames)
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
                 local boxName = type(tabNames) == "table" and tabNames.Name or nil
@@ -7715,9 +7727,16 @@ function Onyx:CreateWindow(options)
                 local function attachTabApi(tab)
                     return setmetatable(tab, {
                         __index = function(_, key)
+                            if key == "AddDependencyBox" or key == "AddDependencyGroupbox" then
+                                return function()
+                                    assert(not widget.destroyed, "Tabbox was destroyed!")
+                                    return dependencyBox(widget.dependencyBox, tab.widgets, widget)
+                                end
+                            end
                             local method = Section[key]
                             if type(method) ~= "function" then return nil end
                             return function(_, ...)
+                                assert(not widget.destroyed, "Tabbox was destroyed!")
                                 local prevLen = #Section.widgets
                                 local r1, r2 = method(Section, ...)
                                 while #Section.widgets > prevLen do
@@ -8225,10 +8244,12 @@ function Onyx:CreateWindow(options)
                     visible = info.Visible ~= false,
                 }))
             end
-            local function dependencyBox(parent)
+            dependencyBox = function(parent, container, containerOwner)
                 local box = { dependencies = {}, parent = parent, destroyed = false }
                 local probe = { dependencyBox = box }
+                local target = container or Section.widgets
                 local function assertActive()
+                    assert(not Section.destroyed and not (containerOwner and containerOwner.destroyed), "Dependency box container was destroyed!")
                     local current = box
                     while current do
                         assert(not current.destroyed, "Dependency box was destroyed!")
@@ -8254,8 +8275,8 @@ function Onyx:CreateWindow(options)
                 function box:Destroy()
                     if self.destroyed then return end
                     self.destroyed = true
-                    for i = #Section.widgets, 1, -1 do
-                        local widget = Section.widgets[i]
+                    for i = #target, 1, -1 do
+                        local widget = target[i]
                         local owner = widget and widget.dependencyBox
                         while owner and owner ~= self do owner = rawget(owner, "parent") end
                         if owner == self then Window:_destroyWidget(widget) end
@@ -8264,9 +8285,9 @@ function Onyx:CreateWindow(options)
                 end
                 return setmetatable(box, {
                     __index = function(_, key)
-                        if key == "Visible" then return dependencyVisible(probe) end
+                        if key == "Visible" then return not Section.destroyed and not (containerOwner and containerOwner.destroyed) and dependencyVisible(probe) end
                         if key == "AddDependencyBox" or key == "AddDependencyGroupbox" then
-                            return function() assertActive(); return dependencyBox(box) end
+                            return function() assertActive(); return dependencyBox(box, target, containerOwner) end
                         end
                         local method = Section[key]
                         if type(method) ~= "function" then return nil end
@@ -8274,8 +8295,15 @@ function Onyx:CreateWindow(options)
                             assertActive()
                             local prevLen = #Section.widgets
                             local r1, r2 = method(Section, ...)
-                            for i = prevLen + 1, #Section.widgets do
-                                Section.widgets[i].dependencyBox = box
+                            if target == Section.widgets then
+                                for i = prevLen + 1, #Section.widgets do Section.widgets[i].dependencyBox = box end
+                            else
+                                while #Section.widgets > prevLen do
+                                    local moved = table.remove(Section.widgets, prevLen + 1)
+                                    moved.dependencyBox = box
+                                    moved._container = target
+                                    target[#target + 1] = moved
+                                end
                             end
                             if r1 and r1.Widget then r1.Widget.dependencyBox = box end
                             if r2 and r2.Widget then r2.Widget.dependencyBox = box end
