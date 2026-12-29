@@ -467,6 +467,18 @@ local ok, result = pcall(function()
         assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")
     end)
 
+    test("community theme rejects malformed content before writing", function()
+        local files = { files = {}, writes = 0, download = "not json" }
+        local manager, community = buildFakeThemeManager(files)
+        local applied = 0
+        manager.Library = { Options = {}, ActiveWindow = { SetTheme = function() applied = applied + 1 end } }
+        community.loadTheme("Remote")
+        assert(files.writes == 0 and manager.CustomThemes.Remote == nil and applied == 0 and files.warning)
+        files.download = game:GetService("HttpService"):JSONEncode({ name = "Remote", AccentColor = "#123456" })
+        community.loadTheme("Remote")
+        assert(files.writes == 1 and manager.CustomThemes.Remote and applied == 1)
+    end)
+
     test("imported synchronized keybind updates its parent toggle", function()
         local manager = buildFakeSaveManager({ files = {}, writes = 0 })
         local toggle = section:AddToggle("syncParent", { Default = false })

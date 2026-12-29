@@ -12,6 +12,7 @@ source = (root / "Library.lua").read_text(encoding="utf-8")
 tests = (root / "tests" / "matcha-regressions.luau").read_text(encoding="utf-8")
 save_manager = (root / "addons" / "SaveManager.lua").read_text(encoding="utf-8")
 theme_manager = (root / "addons" / "ThemeManager.lua").read_text(encoding="utf-8")
+theme_manager = theme_manager.rsplit("return ThemeManager", 1)[0] + "return ThemeManager, _G.community\n"
 if "]===]" in source:
     raise SystemExit("Library.lua contains the test harness delimiter!")
 
@@ -55,7 +56,9 @@ payload = {
         "arguments": {
             "code": "local SOURCE=[===[\n" + source + "\n]===]\n"
             + save_manager_mock + save_manager + "\nend\n"
-            + save_manager_mock.replace("buildFakeSaveManager", "buildFakeThemeManager") + theme_manager + "\nend\n"
+            + save_manager_mock.replace("buildFakeSaveManager", "buildFakeThemeManager")
+            + 'local task = { spawn = function(fn) fn() end }\nlocal function warn(message) state.warning = message end\n'
+            + theme_manager + "\nend\n"
             + hotkey_mock + source[hotkey_start:hotkey_end] + "\nreturn Window\nend\n" + tests,
         },
     },

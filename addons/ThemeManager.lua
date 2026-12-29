@@ -746,6 +746,11 @@ _G.community.loadTheme = function(name)
 			warn("community.loadTheme: failed to download '" .. name .. "'")
 			return
 		end
+		local okDec, data = pcall(function() return HttpService:JSONDecode(source) end)
+		if not okDec or type(data) ~= "table" then
+			warn("community.loadTheme: invalid theme data")
+			return
+		end
 		ensureFolder(ThemeFolder)
 		local path = ThemeFolder .. "/" .. tostring(name):gsub("[^%w%s_%-]", "_") .. ".txt"
 		local writeOk = pcall(writefile, path, source)
@@ -753,12 +758,10 @@ _G.community.loadTheme = function(name)
 			warn("community.loadTheme: failed to save file")
 			return
 		end
-		local okDec, data = pcall(function() return HttpService:JSONDecode(source) end)
-		if okDec and type(data) == "table" then
-			data.name = data.name or name
-			ThemeManager.CustomThemes[data.name] = data
-			ThemeManager:ApplyTheme(data.name, "local")
-		end
+		data.name = data.name or name
+		ThemeManager.CustomThemes[data.name] = data
+		local applied, err = ThemeManager:ApplyTheme(data.name, "local")
+		if not applied then warn("community.loadTheme: " .. tostring(err)) end
 	end)
 end
 
