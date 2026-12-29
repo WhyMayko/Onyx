@@ -32,6 +32,8 @@ Onyx.Toggles = {}
 Onyx.Labels = {}
 Onyx.Buttons = {}
 Onyx.Tabs = {}
+Onyx.SearchText = ""
+Onyx.Searching = false
 
 Onyx.Unloaded = false
 Onyx.Destroyed = false
@@ -1507,6 +1509,17 @@ function Onyx:GetDarkerColor(color)
 end
 function Onyx:UpdateDependencyBoxes()
 end
+function Onyx:UpdateSearch(searchText)
+    assert(type(searchText) == "string", "Search text must be a string!")
+    self.SearchText = searchText
+    local window = self.ActiveWindow
+    self.Searching = searchText:find("%S") ~= nil and not (window and window.ActiveTab and window.ActiveTab.IsKeyTab)
+    if window then
+        window.SearchText = searchText
+        window._lastSearchText = nil
+        window:_selectSearchTab()
+    end
+end
 function Onyx:SetNotifySide(side)
     self.NotifySide = tostring(side) == "Left" and "Left" or "Right"
     if self.ActiveWindow then
@@ -2121,7 +2134,7 @@ function Onyx:CreateWindow(options)
         end)(),
         Accent = options.Accent or Theme.Accent,
         SearchPlaceholder = options.SearchPlaceholder or "Search",
-        SearchText = "",
+        SearchText = Onyx.SearchText,
         SearchFocused = false,
         ShowSearch = (options.DisableSearch ~= true) and (options.ShowSearch ~= false),
         ShowKeybindMenu = options.ShowKeybindMenu == true,
@@ -6268,6 +6281,8 @@ function Onyx:CreateWindow(options)
         end
         if self._lastSearchText ~= self.SearchText then
             self._lastSearchText = self.SearchText
+            Onyx.SearchText = self.SearchText
+            Onyx.Searching = self.SearchText:find("%S") ~= nil and not (self.ActiveTab and self.ActiveTab.IsKeyTab)
             self:_selectSearchTab()
         end
         self:_resetPool()

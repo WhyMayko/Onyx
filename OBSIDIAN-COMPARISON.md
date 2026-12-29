@@ -24,10 +24,17 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 
 ## Search differences requiring further review
 
+- The public `Library:UpdateSearch(text)` entry point now updates the Onyx window and public search state; Matcha checks cover matching tabs, clearing, key tabs and synchronization from the window. Physical typing remains unverified.
+- The original exposes `GlobalSearch` and treats key tabs differently when it is enabled; Onyx currently keeps the active key tab during searches. This option and its exact behavior need review.
 - Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx now scores visible results, selects a stronger matching tab when needed, and keeps the active tab on a tie. Matcha checks cover focus, nested tabs, dynamic changes and the key tab. The score function was compared with upstream in 2,000 generated cases plus Unicode examples using local Luau.
 - Upstream search can select the best matching tabbox subtab. Onyx scores matching subtabs and filters their contents, retaining the active one on a tie. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified.
 - Search changes need interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
 - Both implementations search tooltip text and dropdown values as well as control labels, group and tab names/descriptions, tabbox names and pair children. Onyx checks at most 200 dropdown options per control, matching the upstream scan limit. Matcha and isolated tests cover these search inputs and case-insensitive fuzzy matching in Latin, Greek and Cyrillic text.
+
+## Public API inventory requiring review
+
+- A source-level inventory found original `Window:AddCustomTab`, `SetAnimations`, `SetAlwaysOnTop` and `RefreshTitleSize` without methods of the same names in Onyx. The original custom tab returns Roblox GUI objects, and the original animation implementation uses TweenService; neither implementation can be copied directly into Matcha. Equivalent behavior and compatibility contracts need separate review.
+- Original library methods without matching Onyx names include context menus, draggable image buttons, loading screens, cursor customization, icon-module registration and GUI registry helpers. Name comparison alone does not establish that every feature is missing; inspect each contract and its Matcha equivalent before implementing it.
 
 ## Runtime and verification
 
