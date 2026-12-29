@@ -3929,7 +3929,7 @@ function Onyx:CreateWindow(options)
                 local labelWidth = widget._calcWidth or math.floor(200 * scale)
                 local addonCount, addonAreaW = self:_labelAddonMetrics(widget, scale)
                 local availWidth = addonCount > 0 and math.max(1, labelWidth - addonAreaW - math.floor(6 * scale)) or math.max(1, labelWidth)
-                local lines = wrapTextLines(widget.text or "", availWidth, textSize, 8, Theme.Font)
+                local lines = wrapTextLines(widget.text or "", availWidth, textSize, math.huge, Theme.Font)
                 base = math.max(18, #lines * textSize + 4)
             else
                 base = math.max(18, textSize + 4)
@@ -4879,13 +4879,17 @@ function Onyx:CreateWindow(options)
             local _, _, addonY, scaledLabelTextSize, baseTextY = self:_rowMetrics(y, scale, textSize)
             local lineCount
             if widget.doesWrap ~= false then
-                local lines = wrapTextLines(widget.text or "", math.max(1, labelMaxW), textSize, 8, Theme.Font)
+                local lines = wrapTextLines(widget.text or "", math.max(1, labelMaxW), textSize, math.huge, Theme.Font)
                 lineCount = #lines
-                for i, line in ipairs(lines) do
+                local lineStep = math.max(1, math.floor(textSize * scale))
+                local first = self._clipTop and math.max(1, math.floor((self._clipTop - baseTextY) / lineStep)) or 1
+                local last = self._clipBottom and math.min(lineCount, math.ceil((self._clipBottom - baseTextY) / lineStep) + 1) or lineCount
+                for i = first, last do
+                    local line = lines[i]
                     self:_text(
                         fitTextToWidth(line, labelMaxW, textSize, Theme.Font),
                         x,
-                        baseTextY + (i - 1) * math.floor(textSize * scale),
+                        baseTextY + (i - 1) * lineStep,
                         Theme.Text,
                         textSize,
                         Drawing.Fonts.SystemBold,

@@ -70,6 +70,54 @@ local ok, result = pcall(function()
         window._text, window._tooltip = oldText, oldTooltip
     end)
 
+    test("wrapped labels retain more than eight lines", function()
+        local source, rendered = {}, {}
+        for i = 1, 200 do source[i] = "Line " .. i end
+        local label = section:AddLabel({ Text = table.concat(source, "\n"), DoesWrap = true })
+        label.Widget._calcWidth = 200
+        local oldText, oldTooltip = window._text, window._tooltip
+        local ok, reason = pcall(function()
+            window._text = function(_, value) rendered[#rendered + 1] = value end
+            window._tooltip = function() end
+            for _, dpi in ipairs({ 75, 100, 150 }) do
+                window.DPIScale = dpi
+                label.Widget._calcWidth = 200 * dpi / 100
+                rendered = {}
+                assert(window:_widgetHeight(label.Widget) == math.floor((200 * 14 + 4) * dpi / 100 + 0.5))
+                window:_renderWidget(label.Widget, 0, 0, 200 * dpi / 100, 1)
+                assert(#rendered == 200 and rendered[1] == source[1] and rendered[200] == source[200])
+            end
+            window.DPIScale = 100
+            local _, _, _, _, baseY = window:_rowMetrics(0, 1, 14)
+            for _, clip in ipairs({ { 0, 60 }, { 700, 760 }, { 2750, 2810 } }) do
+                rendered = {}
+                window:_renderWidget(label.Widget, 0, 0, 200, 1, clip[1], clip[2])
+                assert(#rendered <= 8)
+                for i = 1, #source do
+                    local lineY = baseY + (i - 1) * 14
+                    if lineY >= clip[1] and lineY + 14 <= clip[2] then assert(table.find(rendered, source[i])) end
+                end
+            end
+            for _, dpi in ipairs({ 75, 125, 150, 200 }) do
+                local scale = dpi / 100
+                window.DPIScale, rendered = dpi, {}
+                local _, _, _, textHeight, textY = window:_rowMetrics(0, scale, 14)
+                local step = math.floor(14 * scale)
+                local top, bottom = 50 * step, 55 * step
+                window:_renderWidget(label.Widget, 0, 0, 200 * scale, 1, top, bottom)
+                assert(#rendered <= 8)
+                for i = 1, #source do
+                    local lineY = textY + (i - 1) * step
+                    if lineY >= top and lineY + textHeight <= bottom then assert(table.find(rendered, source[i])) end
+                end
+            end
+        end)
+        window.DPIScale = 100
+        window._text, window._tooltip = oldText, oldTooltip
+        label:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown values remain valid", function()
         local calls = 0
         local single = section:AddDropdown("single", {
