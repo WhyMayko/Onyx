@@ -874,13 +874,23 @@ local function isDropdownArray(values)
 end
 local function normalizeDropdownValues(values)
     values = values or {}
-    if isDropdownArray(values) then return values, nil end
+    if isDropdownArray(values) then
+        local count, maxIndex = 0, 0
+        for key in pairs(values) do count = count + 1; maxIndex = math.max(maxIndex, key) end
+        if maxIndex == count then return values, nil, nil end
+        local keys = {}
+        for key in pairs(values) do keys[#keys + 1] = key end
+        table.sort(keys)
+        local dense = {}
+        for _, key in ipairs(keys) do dense[#dense + 1] = values[key] end
+        return dense, nil, values
+    end
     local keys = {}
     for key in pairs(values) do keys[#keys + 1] = key end
-    return keys, values
+    return keys, values, nil
 end
 local function setDropdownOptions(widget, values)
-    widget.options, widget.optionLabels = normalizeDropdownValues(values)
+    widget.options, widget.optionLabels, widget.optionSource = normalizeDropdownValues(values)
 end
 local function dropdownLabel(widget, value)
     if widget.optionLabels then return widget.optionLabels[value] end
@@ -1303,18 +1313,29 @@ local function makeHandle(widget)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             if type(values) == "string" then values = { values } end
             values = values or {}
+            local isArray = isDropdownArray(values)
+            local additions = values
+            if isArray then additions = normalizeDropdownValues(values) end
             if widget.optionLabels then
-                if isDropdownArray(values) then
-                    for _, value in ipairs(values) do widget.optionLabels[value] = value end
+                if isArray then
+                    for _, value in ipairs(additions) do widget.optionLabels[value] = value end
                 else
-                    for key, value in pairs(values) do widget.optionLabels[key] = value end
+                    for key, value in pairs(additions) do widget.optionLabels[key] = value end
                 end
                 setDropdownOptions(widget, widget.optionLabels)
-            else
-                if isDropdownArray(values) then
-                    for _, value in ipairs(values) do widget.options[#widget.options + 1] = value end
+            elseif widget.optionSource then
+                local source = widget.optionSource
+                if isArray then
+                    for _, value in ipairs(additions) do table.insert(source, value) end
                 else
-                    for _, value in pairs(values) do widget.options[#widget.options + 1] = value end
+                    for _, value in pairs(additions) do table.insert(source, value) end
+                end
+                setDropdownOptions(widget, source)
+            else
+                if isArray then
+                    for _, value in ipairs(additions) do widget.options[#widget.options + 1] = value end
+                else
+                    for _, value in pairs(additions) do widget.options[#widget.options + 1] = value end
                 end
             end
             invalidateSearch(widget)
@@ -1359,8 +1380,15 @@ local function makeHandle(widget)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             for i = #widget.options, 1, -1 do
                 if widget.options[i] == value then
-                    table.remove(widget.options, i)
-                    if widget.optionLabels then widget.optionLabels[value] = nil end
+                    if widget.optionSource then
+                        local source, sourceIndex = widget.optionSource, 0
+                        for key, candidate in pairs(source) do if candidate == value and key > sourceIndex then sourceIndex = key end end
+                        source[sourceIndex] = nil
+                        setDropdownOptions(widget, source)
+                    else
+                        table.remove(widget.options, i)
+                        if widget.optionLabels then widget.optionLabels[value] = nil end
+                    end
                     invalidateSearch(widget)
                     if widget.type == "multidropdown" then
                         widget.selected[value] = nil
@@ -1424,6 +1452,7 @@ local function makeHandle(widget)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.options = {}
             if widget.optionLabels then table.clear(widget.optionLabels) end
+            widget.optionSource = nil
             invalidateSearch(widget)
             if widget.type == "multidropdown" then
                 widget.selected = {}
@@ -1474,6 +1503,7 @@ local function makeHandle(widget)
             end
             if k == "Values" and (widget.type == "dropdown" or widget.type == "multidropdown") then
                 if widget.optionLabels then return widget.optionLabels end
+                if widget.optionSource then return widget.optionSource end
                 return widget.options
             end
             if widget.type == "slider" then
@@ -8242,7 +8272,7 @@ function Onyx:CreateWindow(options)
                         task.wait(interval)
                         if Window.Running and not Onyx.Unloaded and not widget.destroyed then
                             local values = specialDropdownValues(specialConfig)
-                            local same = widget.optionLabels == nil and #values == #widget.options
+                            local same = widget.optionLabels == nil and widget.optionSource == nil and #values == #widget.options
                             if same then
                                 for i, value in ipairs(values) do
                                     if widget.options[i] ~= value then same = false; break end
@@ -8291,12 +8321,13 @@ function Onyx:CreateWindow(options)
                 if config.Multi == true then
                     return Section:AddMultiDropdown(label, optionsList, default, config, callback)
                 end
-                local optionLabels
-                optionsList, optionLabels = normalizeDropdownValues(optionsList)
+                local originalOptions = optionsList or {}
+                local optionLabels, optionSource
+                optionsList, optionLabels, optionSource = normalizeDropdownValues(originalOptions)
                 local searchable = config.Searchable == true
                 local id = config.Index or config.Idx or label
-                if not optionLabels and type(default) == "number" and optionsList[default] ~= nil then
-                    default = optionsList[default]
+                if not optionLabels and type(default) == "number" and originalOptions[default] ~= nil then
+                    default = originalOptions[default]
                 end
                 if default ~= nil and not hasOption(optionsList, default) then default = nil end
                 local widget = register({
@@ -8305,6 +8336,7 @@ function Onyx:CreateWindow(options)
                     label = config.Text or config.Label or label or "Dropdown",
                     options = optionsList,
                     optionLabels = optionLabels,
+                    optionSource = optionSource,
                     value = default,
                     _default = default,
                     allowNull = config.AllowNull == true,
@@ -8363,8 +8395,9 @@ function Onyx:CreateWindow(options)
                 if specialValues then
                     optionsList = specialValues
                 end
-                local optionLabels
-                optionsList, optionLabels = normalizeDropdownValues(optionsList)
+                local originalOptions = optionsList or {}
+                local optionLabels, optionSource
+                optionsList, optionLabels, optionSource = normalizeDropdownValues(originalOptions)
                 local selected = {}
 
                 if default ~= nil then
@@ -8372,7 +8405,7 @@ function Onyx:CreateWindow(options)
                         if #default > 0 and type(default[1]) ~= "boolean" then
                             for _, value in ipairs(default) do
                                 local resolved = value
-                                if not optionLabels and type(value) == "number" and optionsList[value] ~= nil then resolved = optionsList[value] end
+                                if not optionLabels and type(value) == "number" and originalOptions[value] ~= nil then resolved = originalOptions[value] end
                                 if hasOption(optionsList, resolved) then selected[resolved] = true end
                             end
                         else
@@ -8382,11 +8415,16 @@ function Onyx:CreateWindow(options)
                                 end
                             end
                         end
-                    elseif not optionLabels and type(default) == "number" and optionsList[default] ~= nil then
-                        selected[optionsList[default]] = true
+                    elseif not optionLabels and type(default) == "number" and originalOptions[default] ~= nil then
+                        selected[originalOptions[default]] = true
                     elseif hasOption(optionsList, default) then
                         selected[default] = true
                     end
+                end
+                local resolvedDefault = default
+                if optionSource then
+                    resolvedDefault = {}
+                    for value in pairs(selected) do resolvedDefault[value] = true end
                 end
                 local searchable = config.Searchable == true
                 local id = config.Index or config.Idx or label
@@ -8396,8 +8434,9 @@ function Onyx:CreateWindow(options)
                     label = config.Text or config.Label or label or "MultiDropdown",
                     options = optionsList,
                     optionLabels = optionLabels,
+                    optionSource = optionSource,
                     selected = selected,
-                    _default = default,
+                    _default = resolvedDefault,
                     min = config.Min or 0,
                     max = config.Max or math.huge,
                     maxVisible = config.MaxVisible or config.MaxVisibleDropdownItems or 6,

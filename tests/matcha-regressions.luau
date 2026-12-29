@@ -262,6 +262,43 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("sparse numeric dropdown values preserve ordering and defaults", function()
+        local sparse = { [2] = "Beta", [5] = "Echo" }
+        local single = section:AddDropdown("Sparse", { Values = sparse, Default = 5 })
+        local multi = section:AddDropdown("SparseMulti", { Values = sparse, Multi = true, Default = { 2 } })
+        local oldText, oldSquare, oldClick, oldShadow = window._text, window._square, window._clickFor, window._drawDropShadow
+        local oldTarget, oldInput = window.DropdownTarget, window.InputFocus
+        local ok, reason = pcall(function()
+            assert(single.Value == "Echo" and multi.Value.Beta)
+            assert(#single.Widget.options == 2 and single.Widget.options[1] == "Beta" and single.Widget.options[2] == "Echo")
+            assert(single.Values[2] == "Beta" and single.Values[5] == "Echo")
+            single:SetValues({ [3] = "Echo", [9] = "New" })
+            assert(single.Value == "Echo" and #single.Widget.options == 2 and single.Values[9] == "New")
+            local rows = {}
+            window._text = function(_, value) rows[#rows + 1] = value end
+            window._square, window._clickFor, window._drawDropShadow = function() end, function() return false end, function() end
+            window.DropdownTarget, window.InputFocus = single.Widget, nil
+            single.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = false }
+            window:_renderDropdownPopup()
+            assert(#rows == 2 and rows[1] == "Echo" and rows[2] == "New")
+            multi:SetValues({ [2] = "Beta", [7] = "Other" }); multi:SetValue({ Other = true }); multi:Reset()
+            assert(multi.Value.Beta and not multi.Value.Other)
+            single:AddValues("Last")
+            assert(table.find(single.Widget.options, "Last"))
+            single:AddValues({ [2] = "Second", [7] = "Seventh" })
+            assert(table.find(single.Widget.options, "Second") and table.find(single.Widget.options, "Seventh"))
+            single:SetValues({ [2] = "A", [5] = "B", [9] = "A" }); single:SetValue("B")
+            single:RemoveOption("A")
+            assert(single.Values[2] == "A" and single.Values[9] == nil and single.Value == "B")
+            single:RemoveOption("B")
+            assert(single.Value == "A" and table.find(single.Widget.options, "A"))
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldClick, oldShadow
+        window.DropdownTarget, window.InputFocus = oldTarget, oldInput
+        single:Destroy(); multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)
