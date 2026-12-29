@@ -442,6 +442,24 @@ local ok, result = pcall(function()
         assert(not loaded and tostring(reason):find("color", 1, true) and toggle.Value == false)
     end)
 
+    test("theme snapshots export and restore the current window", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalRadius = window:GetCornerRadius()
+        window:SetCornerRadius(9)
+        assert(manager:SaveCustomTheme("Snapshot"))
+        local json, exported = manager:SaveJSON()
+        assert(exported and game:GetService("HttpService"):JSONDecode(json).CornerRadius == 9)
+        local named, namedOk = manager:SaveJSON("Snapshot")
+        assert(namedOk and game:GetService("HttpService"):JSONDecode(named).CornerRadius == 9)
+        window:SetCornerRadius(2)
+        assert(manager:LoadJSON(json))
+        local restoredRadius = window:GetCornerRadius()
+        window:SetCornerRadius(originalRadius)
+        assert(restoredRadius == 9)
+    end)
+
     test("theme write failures preserve previous state", function()
         local files = { files = {}, writes = 0, failWrite = true }
         local manager = buildFakeThemeManager(files)

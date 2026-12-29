@@ -258,6 +258,9 @@ function ThemeManager:ApplyTheme(name, themeType)
 		if transparency then
 			win:SetTransparency(math.max(0.1, math.min(1, transparency)))
 		end
+		if tonumber(data.CornerRadius) then
+			win:SetCornerRadius(data.CornerRadius)
+		end
 		if data.WindowIcon ~= nil then
 			win:SetIconUrl(data.WindowIcon)
 		end
@@ -717,9 +720,22 @@ function ThemeManager:DeleteDefaultTheme()
 end
 
 function ThemeManager:SaveJSON(name)
-	local theme = self.CustomThemes[name] or self.BuiltInThemes[name]
-	if not theme then return nil end
-	return HttpService:JSONEncode(theme)
+	local theme
+	if name ~= nil then
+		theme = self.CustomThemes[name] or self.BuiltInThemes[name]
+		if not theme then return "", false, "Theme not found" end
+	else
+		local library = self.Library
+		if not library or not library.ActiveWindow then return "", false, "Window not set" end
+		theme = currentThemeSnapshot(library)
+		for _, field in ipairs(ThemeFields) do
+			local option = library.Options and library.Options[field]
+			if option and option.Get then theme[field] = colorToHex(option:Get()) or theme[field] end
+		end
+	end
+	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, theme)
+	if not ok then return "", false, tostring(encoded) end
+	return encoded, true
 end
 
 function ThemeManager:LoadJSON(jsonStr)
