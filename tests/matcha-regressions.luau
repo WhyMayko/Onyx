@@ -709,6 +709,28 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("partially clipped scrollbar accepts input within its visible region", function()
+        local mouse = game:GetService("Players").LocalPlayer:GetMouse()
+        local oldSquare, oldOver = window._square, window._over
+        local oldTop, oldBottom, oldMaskTop, oldMaskBottom = window._clipTop, window._clipBottom, window._maskTop, window._maskBottom
+        local oldClick, oldHeld, oldTarget, oldInput = window.Mouse1Clicked, window.Mouse1Held, window.ScrollTarget, window.InputFocus
+        local ok, reason = pcall(function()
+            local owner, rects = {}, {}
+            window._square = function(_, x, y, width, height) rects[#rects + 1] = { y = y, height = height } end
+            window._over = function() return true end
+            window._clipTop, window._clipBottom = mouse.Y - 12, mouse.Y + 12
+            window._maskTop, window._maskBottom = mouse.Y - 8, mouse.Y + 8
+            window.Mouse1Clicked, window.Mouse1Held, window.ScrollTarget, window.InputFocus = true, true, nil, nil
+            window:_renderBoundedScrollbar(owner, mouse.X - 5, mouse.Y - 30, 8, 60, 180, 0, 1)
+            assert(rects[1].y == mouse.Y - 8 and rects[1].height == 16)
+            assert(window.ScrollTarget == owner and window.InputFocus == owner)
+        end)
+        window._square, window._over = oldSquare, oldOver
+        window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = oldTop, oldBottom, oldMaskTop, oldMaskBottom
+        window.Mouse1Clicked, window.Mouse1Held, window.ScrollTarget, window.InputFocus = oldClick, oldHeld, oldTarget, oldInput
+        assert(ok, tostring(reason))
+    end)
+
     test("tabbox exposes named and unnamed subtabs without stale references", function()
         local group = tab:AddLeftGroupbox("TabboxNamedSubtabs")
         local box = group:AddTabbox({ "Alpha", "Beta" })

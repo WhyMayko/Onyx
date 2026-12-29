@@ -35,6 +35,14 @@ do
     w:_renderSectionTabs(bounded, 0, 0, 200, 1)
     assert(w.ScrollTarget == nil and w.InputFocus == nil)
     print("PASS bounded tabbox scrollbar drag and release")
+
+    local rects, hit = {}, nil
+    w._clipTop, w._clipBottom, w._maskTop, w._maskBottom = 50, 80, 55, 75
+    w._square = function(_, x, y, width, height) rects[#rects + 1] = { y = y, height = height } end
+    w._focusClick = function(_, x, y, width, height) hit = { y = y, height = height }; return false end
+    w:_renderBoundedScrollbar({}, 0, 34, 8, 66, 200, 0, 1)
+    assert(rects[1].y == 55 and rects[1].height == 20 and hit.y == 55 and hit.height == 20)
+    print("PASS scrollbar remains usable when partially clipped")
 end
 
 local alpha = { type = "label", text = "alpha", doesWrap = false }

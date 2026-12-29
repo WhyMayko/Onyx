@@ -4706,9 +4706,15 @@ function Onyx:CreateWindow(options)
             local thumbH = math.min(math.max(1, height - 1), math.max(math.floor(20 * self:GetScale()), math.floor(height * height / contentHeight)))
             local range = height - thumbH
             local thumbY = y + (range > 0 and math.floor(scroll / maxScroll * range + 0.5) or 0)
-            self:_square(x, y, width, height, Theme.Background, true, 1, 3, z)
-            self:_square(x + 1, thumbY, math.max(1, width - 2), thumbH, Theme.Outline, true, 1, 3, z + 1)
-            if range > 0 and self:_focusClick(x, y, width, height, owner) then
+            local top = math.max(y, self._clipTop or y, self._maskTop or y)
+            local bottom = math.min(y + height, self._clipBottom or (y + height), self._maskBottom or (y + height))
+            local visibleHeight = math.max(0, bottom - top)
+            if visibleHeight > 0 then
+                self:_square(x, top, width, visibleHeight, Theme.Background, true, 1, 3, z)
+                local thumbTop, thumbBottom = math.max(top, thumbY), math.min(bottom, thumbY + thumbH)
+                if thumbBottom > thumbTop then self:_square(x + 1, thumbTop, math.max(1, width - 2), thumbBottom - thumbTop, Theme.Outline, true, 1, 3, z + 1) end
+            end
+            if range > 0 and visibleHeight > 0 and self:_focusClick(x, top, width, visibleHeight, owner) then
                 self.ScrollTarget = owner
                 self.ScrollDragOffset = clamp(mouse.Y - thumbY, 0, thumbH)
                 self:_claimInteraction(owner)
