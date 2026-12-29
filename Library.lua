@@ -860,6 +860,11 @@ local function _fire(w, ...)
     safeCall(w.callback, ...)
     safeCall(w.changed, ...)
 end
+local function finishDropdownDrag(widget, notify)
+    if not widget._dragSelect then return end
+    widget._dragSelect = nil
+    if notify and not widget.destroyed then _fire(widget, widget.selected) end
+end
 local function isDropdownDivider(value)
     return type(value) == "table" and value.DropdownDivider == true
 end
@@ -940,6 +945,8 @@ local function sameSelection(left, right)
     return true
 end
 local function updateDropdownOptions(widget, values)
+    local endedDrag = widget._dragSelect ~= nil
+    widget._dragSelect = nil
     setDropdownOptions(widget, values)
     invalidateSearch(widget)
     local available = {}
@@ -953,7 +960,7 @@ local function updateDropdownOptions(widget, values)
         widget.value = nil
         changed = true
     end
-    if changed then _fire(widget, widget.type == "multidropdown" and widget.selected or widget.value) end
+    if changed or endedDrag then _fire(widget, widget.type == "multidropdown" and widget.selected or widget.value) end
 end
 local function setDrawingValue(object, meta, key, value)
     if key == "Color" then
@@ -1167,6 +1174,7 @@ local function makeHandle(widget)
     end
     function handle:Destroy()
         if widget.destroyed then return end
+        finishDropdownDrag(widget, false)
         widget.destroyed = true
         widget.visible = false
         invalidateSearch(widget)
@@ -1382,6 +1390,7 @@ local function makeHandle(widget)
     function handle:SetDragSelect(state)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.dragSelect = state == true
+            if not widget.dragSelect then finishDropdownDrag(widget, true) end
         end
     end
     function handle:AddOption(value)
@@ -2888,6 +2897,7 @@ function Onyx:CreateWindow(options)
             local insideDropdown = self:_over(dropdownPopup.x, dropdownPopup.y - math.floor(22 * scale), dropdownPopup.w, popupH + math.floor(22 * scale))
             if not insideDropdown then
                 dropdown._searchText = ""
+                finishDropdownDrag(dropdown, true)
                 self.DropdownTarget = nil
                 self.DropdownSearch = nil
                 self:_releaseInteraction(dropdown)
@@ -3189,6 +3199,7 @@ function Onyx:CreateWindow(options)
     function Window:_clearInteraction()
         if self.DropdownTarget then
             self.DropdownTarget._searchText = ""
+            finishDropdownDrag(self.DropdownTarget, not self.Destroyed)
         end
         self.DropdownTarget = nil
         self.ColorPickerTarget = nil
@@ -3294,6 +3305,7 @@ function Onyx:CreateWindow(options)
             local old = self.DropdownTarget
             if old then
                 old._searchText = ""
+                finishDropdownDrag(old, true)
             end
             self.DropdownTarget = nil
             self.DropdownSearch = nil
@@ -4504,6 +4516,7 @@ function Onyx:CreateWindow(options)
                     self.DropdownSearch = widget
                     self:_claimInteraction(widget)
                 else
+                    finishDropdownDrag(widget, true)
                     self.DropdownTarget = nil
                     self.DropdownSearch = nil
                     self:_releaseInteraction(widget)
@@ -5119,6 +5132,7 @@ function Onyx:CreateWindow(options)
             releaseTarget = self.DropdownTarget
             if releaseTarget then
                 releaseTarget._searchText = ""
+                finishDropdownDrag(releaseTarget, true)
             end
             self.DropdownTarget = nil
             self.DropdownSearch = nil
@@ -5526,10 +5540,51 @@ function Onyx:CreateWindow(options)
         end
     end
 
+    function Window:_updateDropdownDrag(widget, options, current)
+        local drag = widget._dragSelect
+        if #drag.values ~= #options then finishDropdownDrag(widget, true); return end
+        for i, value in ipairs(options) do
+            if drag.values[i] ~= value then finishDropdownDrag(widget, true); return end
+        end
+        if drag.last == current then return end
+        drag.last = current
+        local first, last = math.min(drag.start, current), math.max(drag.start, current)
+        local count = 0
+        for _, selected in pairs(widget.selected) do if selected then count = count + 1 end end
+        local minimum = math.max(widget.min or 0, widget.allowNull and 0 or 1)
+        local maximum = widget.max or math.huge
+        local removals, additions, seenRemovals, seenAdditions = {}, {}, {}, {}
+        local function appendUnique(list, seen, option)
+            local kind = type(option)
+            if kind == "string" or kind == "number" or kind == "boolean" then
+                if seen[option] then return end
+                seen[option] = true
+            elseif hasOption(list, option) then
+                return
+            end
+            list[#list + 1] = option
+        end
+        for i, option in ipairs(options) do
+            if not isDropdownDivider(option) and not isDropdownOptionDisabled(widget, option) then
+                local desired = drag.initial[i]
+                if i >= first and i <= last then desired = not desired end
+                if not desired and widget.selected[option] then appendUnique(removals, seenRemovals, option) end
+                if desired and not widget.selected[option] then appendUnique(additions, seenAdditions, option) end
+            end
+        end
+        local removeCount = math.min(#removals, math.max(0, count - minimum + #additions))
+        local addCount = math.min(#additions, math.max(0, maximum - count + removeCount))
+        removeCount = math.min(removeCount, math.max(0, count - minimum + addCount))
+        for i = 1, removeCount do widget.selected[removals[i]] = nil end
+        for i = 1, addCount do widget.selected[additions[i]] = true end
+    end
     function Window:_renderDropdownPopup()
         local widget = self.DropdownTarget
         if not widget or not widget.popup then
             return nil
+        end
+        if widget._dragSelect and not self.Mouse1Held then
+            finishDropdownDrag(widget, true)
         end
         local info = widget.popup
         local disabled = widget.disabled == true
@@ -5621,9 +5676,7 @@ function Onyx:CreateWindow(options)
         local listPad = math.floor(2 * scale)
         local listW = info.w - scrollBarW - (hasScroll and math.floor(2 * scale) or 0)
         local listStartY = info.y + math.floor(2 * scale)
-        if not self.Mouse1Held then
-            widget._dragVisited = nil
-        end
+        local dragIndex
         for i = 1, visibleCount do
             local optionIndex = i + scrollOffset
             local option = filteredOptions[optionIndex]
@@ -5633,6 +5686,7 @@ function Onyx:CreateWindow(options)
             local optionLabel = dropdownLabel(widget, option)
             local oy = listStartY + (i - 1) * itemH
             if isDropdownDivider(option) then
+                if widget._dragSelect and self.Mouse1Held and self:_canInteract(widget) and self:_over(info.x + listPad, oy, listW - listPad - 2, itemH) then dragIndex = optionIndex end
                 local title = option.Title and tostring(option.Title) or ""
                 local textX = info.x + math.floor(8 * scale)
                 local textW = 0
@@ -5698,12 +5752,18 @@ function Onyx:CreateWindow(options)
                 info.z + 6
             )
             local optionActivated = self:_clickFor(widget, optionX, oy, optionW, itemH)
-            if widget.dragSelect and self.Mouse1Held and self:_over(optionX, oy, optionW, itemH) then
-                widget._dragVisited = widget._dragVisited or {}
-                if not widget._dragVisited[option] then
-                    widget._dragVisited[option] = true
-                    optionActivated = true
+            if widget.dragSelect and info.multi and self.Mouse1Held then
+                if optionActivated and not widget._dragSelect and not disabled and not isDisabled then
+                    local drag = { start = optionIndex, values = {}, initial = {} }
+                    for index, value in ipairs(filteredOptions) do
+                        drag.values[index] = value
+                        drag.initial[index] = not isDropdownDivider(value) and widget.selected[value] == true
+                    end
+                    widget._dragSelect = drag
+                    self:_claimInteraction(widget)
                 end
+                if widget._dragSelect and self:_canInteract(widget) and self:_over(optionX, oy, optionW, itemH) then dragIndex = optionIndex end
+                optionActivated = false
             end
             if not disabled and not isDisabled and optionActivated then
                 if info.multi then
@@ -5734,6 +5794,7 @@ function Onyx:CreateWindow(options)
                 self.Mouse1Clicked = false
             end
         end
+        if widget._dragSelect and dragIndex then self:_updateDropdownDrag(widget, filteredOptions, dragIndex) end
         if
             self.Mouse1Clicked
             and not self.BlockClicks
@@ -5741,6 +5802,7 @@ function Onyx:CreateWindow(options)
             and not self:_over(info.x, info.y - math.floor(22 * scale), info.w, height + math.floor(22 * scale))
         then
             widget._searchText = ""
+            finishDropdownDrag(widget, true)
             self.DropdownTarget = nil
             self.DropdownSearch = nil
             self:_releaseInteraction(widget)

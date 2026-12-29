@@ -444,6 +444,148 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("multi drag starts on click and restores items outside its range", function()
+        local calls = 0
+        local multi = section:AddDropdown("DragMulti", { Values = { "A", "B", "C" }, Multi = true, Default = { "C" }, AllowNull = true, AllowDragSelect = true, Callback = function() calls = calls + 1 end })
+        local oldText, oldSquare, oldClick, oldShadow, oldOver = window._text, window._square, window._clickFor, window._drawDropShadow, window._over
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            local hovered, clicked = 1, false
+            window._text, window._square, window._drawDropShadow = function() end, function() end, function() end
+            window._over = function(_, x, y) return y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window._clickFor = function(_, owner, x, y) return clicked and y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = multi.Widget, nil, false, true
+            multi.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+            window:_renderDropdownPopup()
+            assert(not multi.Value.A and multi.Value.C and calls == 0)
+            clicked = true; window:_renderDropdownPopup(); clicked = false
+            assert(multi.Value.A and multi.Value.C and calls == 0)
+            hovered = 3; window:_renderDropdownPopup()
+            assert(multi.Value.A and multi.Value.B and not multi.Value.C and calls == 0)
+            hovered = 2; window:_renderDropdownPopup()
+            assert(multi.Value.A and multi.Value.B and multi.Value.C and calls == 0)
+            hovered = 1; window:_renderDropdownPopup()
+            assert(multi.Value.A and not multi.Value.B and multi.Value.C and calls == 0)
+            window.Mouse1Held = false; window:_renderDropdownPopup()
+            assert(calls == 1)
+            window.Mouse1Held, clicked = true, true
+            window:_renderDropdownPopup()
+            assert(not multi.Value.A and multi.Widget._dragSelect ~= nil)
+            window:_closeClippedWidget(multi.Widget)
+            assert(window.DropdownTarget == nil and multi.Widget._dragSelect == nil and calls == 2)
+            window.DropdownTarget, window.InputFocus, window.Mouse1Held, clicked = multi.Widget, nil, true, true
+            window:_renderDropdownPopup()
+            assert(multi.Value.A and multi.Widget._dragSelect ~= nil)
+            multi:SetValues({ "C" })
+            assert(multi.Value.C and not multi.Value.A and multi.Widget._dragSelect == nil and calls == 3)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow, window._over = oldText, oldSquare, oldClick, oldShadow, oldOver
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("multi drag can replace a selection at the minimum and maximum", function()
+        local multi = section:AddDropdown("DragLimited", { Values = { "A", "B", "C" }, Multi = true, Default = { "C" }, AllowDragSelect = true, Min = 1, Max = 1 })
+        local oldText, oldSquare, oldClick, oldShadow, oldOver = window._text, window._square, window._clickFor, window._drawDropShadow, window._over
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            local hovered, clicked = 1, true
+            window._text, window._square, window._drawDropShadow = function() end, function() end, function() end
+            window._over = function(_, x, y) return y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window._clickFor = function(_, owner, x, y) return clicked and y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = multi.Widget, nil, false, true
+            multi.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+            window:_renderDropdownPopup(); clicked = false
+            assert(multi.Value.C and not multi.Value.A)
+            hovered = 3; window:_renderDropdownPopup()
+            assert(multi.Value.A and not multi.Value.C and multi:GetActiveValues(true) == 1)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow, window._over = oldText, oldSquare, oldClick, oldShadow, oldOver
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("multi drag counts repeated option values once", function()
+        local multi = section:AddDropdown("DragDuplicates", { Values = { "A", "A", "B", "C" }, Multi = true, AllowNull = true, AllowDragSelect = true, Max = 3 })
+        local oldText, oldSquare, oldClick, oldShadow, oldOver = window._text, window._square, window._clickFor, window._drawDropShadow, window._over
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            local hovered, clicked = 4, true
+            window._text, window._square, window._drawDropShadow = function() end, function() end, function() end
+            window._over = function(_, x, y) return y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window._clickFor = function(_, owner, x, y) return clicked and y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = multi.Widget, nil, false, true
+            multi.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+            window:_renderDropdownPopup(); clicked = false
+            hovered = 1; window:_renderDropdownPopup()
+            assert(multi.Value.A and multi.Value.B and multi.Value.C)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow, window._over = oldText, oldSquare, oldClick, oldShadow, oldOver
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("multi drag uses absolute positions in a scrolled popup", function()
+        local calls = 0
+        local multi = section:AddDropdown("DragScrolled", { Values = { "A", "B", "C", "D", "E", "F", "G", "H" }, Multi = true, AllowNull = true, AllowDragSelect = true, MaxVisible = 3, Callback = function() calls = calls + 1 end })
+        local oldText, oldSquare, oldClick, oldShadow, oldOver = window._text, window._square, window._clickFor, window._drawDropShadow, window._over
+        local oldTarget, oldInput, oldClick1, oldHeld, oldScroll = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held, window.ScrollTarget
+        local ok, reason = pcall(function()
+            local hovered, clicked = 1, true
+            window._text, window._square, window._drawDropShadow = function() end, function() end, function() end
+            window._over = function(_, x, y) return x < multi.Widget.popup.x + 20 and y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window._clickFor = function(_, owner, x, y) return clicked and x < multi.Widget.popup.x + 20 and y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held, window.ScrollTarget = multi.Widget, nil, false, true, nil
+            multi.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+            multi.Widget._dropdownScroll = 2
+            window:_renderDropdownPopup(); clicked = false
+            assert(multi.Value.C and not multi.Value.A)
+            hovered = 3; window:_renderDropdownPopup()
+            assert(multi.Value.C and multi.Value.D and multi.Value.E and not multi.Value.A)
+            window.Mouse1Held = false; window:_renderDropdownPopup()
+            assert(calls == 1)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow, window._over = oldText, oldSquare, oldClick, oldShadow, oldOver
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held, window.ScrollTarget = oldTarget, oldInput, oldClick1, oldHeld, oldScroll
+        multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("multi drag skips disabled options and clears cancelled gestures", function()
+        local calls = 0
+        local multi = section:AddDropdown("DragDisabled", { Values = { "A", library:DropdownDivider("Group"), "B", "C" }, Multi = true, Default = { "C" }, AllowNull = true, AllowDragSelect = true, KeepDisabledValuePosition = true, DisabledValues = { "B" }, Callback = function() calls = calls + 1 end })
+        local oldText, oldSquare, oldLine, oldClick, oldShadow, oldOver = window._text, window._square, window._line, window._clickFor, window._drawDropShadow, window._over
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            local hovered, clicked = 1, true
+            window._text, window._square, window._line, window._drawDropShadow = function() end, function() end, function() end, function() end
+            window._over = function(_, x, y) return y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window._clickFor = function(_, owner, x, y) return clicked and y == multi.Widget.popup.y + 2 + (hovered - 1) * 21 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = multi.Widget, nil, false, true
+            multi.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+            window:_renderDropdownPopup(); clicked = false
+            hovered = 4; window:_renderDropdownPopup()
+            assert(multi.Value.A and not multi.Value.B and not multi.Value.C)
+            hovered = 2; window:_renderDropdownPopup()
+            assert(multi.Value.A and not multi.Value.B and multi.Value.C)
+            multi:SetDragSelect(false)
+            assert(multi.Widget._dragSelect == nil and calls == 1)
+            window.Mouse1Held = false; window:_renderDropdownPopup()
+            assert(calls == 1)
+            multi:SetDragSelect(true)
+            hovered, clicked, window.Mouse1Held = 3, true, true
+            window:_renderDropdownPopup()
+            assert(multi.Widget._dragSelect == nil and not multi.Value.B and calls == 1)
+        end)
+        window._text, window._square, window._line, window._clickFor, window._drawDropShadow, window._over = oldText, oldSquare, oldLine, oldClick, oldShadow, oldOver
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("multi dropdown respects AllowNull when clicking its last selection", function()
         local required = section:AddDropdown("RequiredMulti", { Values = { "A" }, Multi = true, Default = { "A" } })
         local optional = section:AddDropdown("OptionalMulti", { Values = { "A" }, Multi = true, Default = { "A" }, AllowNull = true })
