@@ -21,7 +21,7 @@ local box = {
 assert(window:_matchesSearch(box, box._section))
 assert(window:_widgetHeight(box) == 67 and box.active == 2)
 window:_renderSectionTabs(box, 0, 0, 200, 1)
-assert(#drawn == 1 and drawn[1].widget == beta and #closed == 1 and closed[1] == gamma)
+assert(#drawn == 1 and drawn[1].widget == beta and #closed == 2 and closed[1] == alpha and closed[2] == gamma)
 print("PASS search selects matching subtab and filters content")
 
 window.SearchText = "second"

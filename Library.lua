@@ -3807,6 +3807,15 @@ function Onyx:CreateWindow(options)
         if best then best:Select(true) end
     end
 
+    function Window:_selectTabbox(widget, index)
+        if widget.active == index then return end
+        local previous = widget.tabs[widget.active]
+        if previous then
+            for _, child in ipairs(previous.widgets) do self:_closeClippedWidget(child) end
+        end
+        widget.active = index
+    end
+
     local function tabboxShowsAll(window, widget, tab)
         local search = effectiveSearch(window)
         if search == "" then return true end
@@ -3841,7 +3850,7 @@ function Onyx:CreateWindow(options)
             if score ~= nil and (bestScore == nil or score > bestScore) then best, bestScore = i, score end
         end
         if activeScore ~= nil and (bestScore == nil or activeScore >= bestScore) then return active end
-        if best then widget.active = best; return widget.tabs[best] end
+        if best then window:_selectTabbox(widget, best); return widget.tabs[best] end
         return active
     end
 
@@ -4702,7 +4711,7 @@ function Onyx:CreateWindow(options)
             end
             self:_textCenter(fitTextToWidth(tab.name, tw - math.floor(12 * scale), 14, Theme.Font), tx, barY, tw, tabBarH, tabText, 14, z + 3)
             if self:_click(tx, barY, tw, tabBarH, widget) then
-                widget.active = i
+                self:_selectTabbox(widget, i)
                 self.Mouse1Clicked = false
             end
         end
@@ -4974,6 +4983,7 @@ function Onyx:CreateWindow(options)
                 end
             end
             for _, subtab in ipairs(widget.tabs) do
+                subtab.destroyed, subtab.Destroyed = true, true
                 for i = #subtab.widgets, 1, -1 do
                     if subtab.widgets[i] then self:_destroyWidget(subtab.widgets[i]) end
                 end
@@ -7722,21 +7732,55 @@ function Onyx:CreateWindow(options)
                 local widget = register({ type = "sectiontabs", tabs = {}, active = 1, visible = true })
                 local boxName = type(tabNames) == "table" and tabNames.Name or nil
                 local Tabbox = { Widget = widget, Tabs = widget.tabs, Name = boxName, Destroyed = false }
+                setmetatable(Tabbox, { __index = function(_, key)
+                    if key == "ActiveTab" then return widget.tabs[widget.active] end
+                end })
                 widget._tabbox = Tabbox
                 if boxName then Tab.Tabboxes[boxName] = Tabbox else Tab.Tabboxes[#Tab.Tabboxes + 1] = Tabbox end
                 local function attachTabApi(tab)
+                    function tab:Show()
+                        assert(not widget.destroyed and not self.destroyed, "Tabbox tab was destroyed!")
+                        for i, candidate in ipairs(widget.tabs) do
+                            if candidate == self then Window:_selectTabbox(widget, i); return end
+                        end
+                    end
+                    function tab:Hide()
+                        assert(not widget.destroyed and not self.destroyed, "Tabbox tab was destroyed!")
+                        if widget.tabs[widget.active] == self then Window:_selectTabbox(widget, 0) end
+                    end
+                    function tab:Destroy()
+                        if self.destroyed then return end
+                        self.destroyed, self.Destroyed = true, true
+                        for i = #self.widgets, 1, -1 do
+                            if self.widgets[i] then Window:_destroyWidget(self.widgets[i]) end
+                        end
+                        table.clear(self.widgets)
+                        local active = widget.tabs[widget.active]
+                        for i, candidate in ipairs(widget.tabs) do
+                            if candidate == self then
+                                table.remove(widget.tabs, i)
+                                if active == self then
+                                    widget.active = #widget.tabs > 0 and math.min(i, #widget.tabs) or 0
+                                elseif active and widget.active > i then
+                                    widget.active = widget.active - 1
+                                end
+                                break
+                            end
+                        end
+                        invalidateWindowSearch(Window)
+                    end
                     return setmetatable(tab, {
                         __index = function(_, key)
                             if key == "AddDependencyBox" or key == "AddDependencyGroupbox" then
                                 return function()
-                                    assert(not widget.destroyed, "Tabbox was destroyed!")
-                                    return dependencyBox(widget.dependencyBox, tab.widgets, widget)
+                                    assert(not widget.destroyed and not tab.destroyed, "Tabbox tab was destroyed!")
+                                    return dependencyBox(widget.dependencyBox, tab.widgets, tab)
                                 end
                             end
                             local method = Section[key]
                             if type(method) ~= "function" then return nil end
                             return function(_, ...)
-                                assert(not widget.destroyed, "Tabbox was destroyed!")
+                                assert(not widget.destroyed and not tab.destroyed, "Tabbox tab was destroyed!")
                                 local prevLen = #Section.widgets
                                 local r1, r2 = method(Section, ...)
                                 while #Section.widgets > prevLen do
@@ -7751,18 +7795,19 @@ function Onyx:CreateWindow(options)
                 end
                 function Tabbox:AddTab(name)
                     assert(not widget.destroyed, "Tabbox was destroyed!")
-                    local tab =
-                        attachTabApi({ name = tostring(name or ("Tab " .. tostring(#widget.tabs + 1))), widgets = {} })
+                    local tabName = tostring(name or ("Tab " .. tostring(#widget.tabs + 1)))
+                    local tab = attachTabApi({ name = tabName, Name = tabName, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false })
                     widget.tabs[#widget.tabs + 1] = tab
+                    if widget.active == 0 then widget.active = #widget.tabs end
                     invalidateWindowSearch(Window)
-                    return tab
+                    return tab, tabName
                 end
                 function Tabbox:GetTab(index)
                     return widget.tabs[index]
                 end
                 function Tabbox:SetActive(index)
                     if widget.tabs[index] then
-                        widget.active = index
+                        Window:_selectTabbox(widget, index)
                     end
                 end
                 function Tabbox:Destroy()
