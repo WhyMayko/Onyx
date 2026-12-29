@@ -708,10 +708,12 @@ function ThemeManager:SetDefaultTheme(theme)
 end
 
 function ThemeManager:DeleteDefaultTheme()
-	self.DefaultTheme = { Type = "web", Name = "Default" }
 	if type(delfile) == "function" and isfile(DefaultThemeFile) then
-		pcall(delfile, DefaultThemeFile)
+		local ok, err = pcall(delfile, DefaultThemeFile)
+		if not ok then return false, err end
 	end
+	self.DefaultTheme = { Type = "web", Name = "Default" }
+	return true
 end
 
 function ThemeManager:SaveJSON(name)

@@ -33,7 +33,10 @@ local function buildFakeSaveManager(state)
         state.files[path] = data
         state.writes = state.writes + 1
     end
-    local function delfile(path) state.files[path] = nil end
+    local function delfile(path)
+        assert(not state.failDelete, "delete denied")
+        state.files[path] = nil
+    end
 """
 hotkey_start = source.index("function Window:_visitSections(")
 hotkey_end = source.index("local function makeColorPickerAddon(", hotkey_start)

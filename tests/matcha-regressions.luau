@@ -467,6 +467,18 @@ local ok, result = pcall(function()
         assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")
     end)
 
+    test("theme default deletion preserves state on failure", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        assert(manager:SaveDefault("Light", "web"))
+        local previous = manager.DefaultTheme
+        files.failDelete = true
+        local ok, reason = manager:DeleteDefaultTheme()
+        assert(not ok and tostring(reason):find("delete denied", 1, true) and manager.DefaultTheme == previous)
+        files.failDelete = false
+        assert(manager:DeleteDefaultTheme() and manager.DefaultTheme.Name == "Default")
+    end)
+
     test("community theme rejects malformed content before writing", function()
         local files = { files = {}, writes = 0, download = "not json" }
         local manager, community = buildFakeThemeManager(files)
