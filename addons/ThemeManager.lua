@@ -440,6 +440,12 @@ function ThemeManager:ReloadCustomThemes()
 		local jsonName = baseName:match("^(.*)%.json$")
 		if baseName:match("%.txt$") or jsonName then
 			local ok, data = pcall(readTable, pathText)
+			if not ok then
+				local legacyDefault = baseName:lower() == "default.txt" and not tostring(readfile(pathText)):match("^%s*[%{%[]")
+				assert(legacyDefault, "ThemeManager: failed to read " .. pathText .. ": " .. tostring(data) .. "!")
+			elseif not data then
+				assert(false, "ThemeManager: theme file disappeared: " .. pathText .. "!")
+			end
 			if ok and data and jsonName then
 				assert(not data.name or data.name == jsonName, "ThemeManager: theme name does not match " .. baseName .. "!")
 				data.name = jsonName

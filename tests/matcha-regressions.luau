@@ -726,6 +726,20 @@ local ok, result = pcall(function()
         assert(manager:LoadJSON(originalTheme))
     end)
 
+    test("corrupted theme files fail visibly and preserve the previous list", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        assert(manager:SaveCustomTheme("Existing", { FontColor = "#ffffff" }))
+        local previous = manager.CustomThemes
+        files.files["Onyx/Settings/Themes/default.txt"] = "Existing"
+        assert(manager:ReloadCustomThemes()[1] == "Existing")
+        previous = manager.CustomThemes
+        files.files["Onyx/Settings/Themes/Broken.json"] = "not json"
+        local ok, reason = pcall(function() manager:ReloadCustomThemes() end)
+        assert(not ok and tostring(reason):find("Broken.json", 1, true))
+        assert(manager.CustomThemes == previous and manager.CustomThemes.Existing and files.writes == 1)
+    end)
+
     test("duplicate theme formats do not overwrite or delete files", function()
         local http = game:GetService("HttpService")
         local data = http:JSONEncode({ name = "Duplicate", FontColor = "ffffff" })
