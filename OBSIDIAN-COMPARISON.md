@@ -25,7 +25,7 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 ## Search differences requiring further review
 
 - The public `Library:UpdateSearch(text)` entry point now updates the Onyx window and public search state; Matcha checks cover matching tabs, clearing, key tabs and synchronization from the window. Physical typing remains unverified.
-- The original exposes `GlobalSearch` and treats key tabs differently when it is enabled; Onyx currently keeps the active key tab during searches. This option and its exact behavior need review.
+- `GlobalSearch` can be set at window creation or on the library. Matcha checks confirm that searching from a key tab selects a matching tab when enabled and keeps the key tab when disabled. The original's filtering of inactive tabs and popped-out sections still needs comparison and coverage.
 - Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx now scores visible results, selects a stronger matching tab when needed, and keeps the active tab on a tie. Matcha checks cover focus, nested tabs, dynamic changes and the key tab. The score function was compared with upstream in 2,000 generated cases plus Unicode examples using local Luau.
 - Upstream search can select the best matching tabbox subtab. Onyx scores matching subtabs and filters their contents, retaining the active one on a tie. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified.
 - Search changes need interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.

@@ -24,7 +24,11 @@ local ok, result = pcall(function()
     library = _G.Onyx["Library.lua"]
     assert(library, "Onyx did not register its library!")
     local initialBackground = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
-    window = library:CreateWindow({ AutoShow = false, BlockRobloxInput = false, EnableImages = false, BackgroundImage = initialBackground })
+    window = library:CreateWindow({ AutoShow = false, BlockRobloxInput = false, EnableImages = false, BackgroundImage = initialBackground, GlobalSearch = true })
+    test("global search window option is honored", function()
+        assert(library.GlobalSearch == true)
+        library.GlobalSearch = false
+    end)
     test("background image can be provided at window creation", function()
         assert(window.BackgroundImageData == initialBackground)
         window:SetBackgroundImage("")
@@ -345,6 +349,14 @@ local ok, result = pcall(function()
         keyTab:Select()
         library:UpdateSearch("PublicSearchNeedle")
         assert(window.ActiveTab == keyTab and library.Searching == false)
+        library.GlobalSearch = true
+        library:UpdateSearch("PublicSearchNeedle")
+        assert(window.ActiveTab == target and library.Searching == true)
+        keyTab:Select()
+        window._lastSearchText = nil
+        window:_render()
+        assert(window.ActiveTab == target and library.Searching == true)
+        library.GlobalSearch = false
         assert(not pcall(function() library:UpdateSearch(3) end))
         library:UpdateSearch("")
         keyTab:Destroy()

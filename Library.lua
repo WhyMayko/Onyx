@@ -34,6 +34,7 @@ Onyx.Buttons = {}
 Onyx.Tabs = {}
 Onyx.SearchText = ""
 Onyx.Searching = false
+Onyx.GlobalSearch = false
 
 Onyx.Unloaded = false
 Onyx.Destroyed = false
@@ -1513,7 +1514,7 @@ function Onyx:UpdateSearch(searchText)
     assert(type(searchText) == "string", "Search text must be a string!")
     self.SearchText = searchText
     local window = self.ActiveWindow
-    self.Searching = searchText:find("%S") ~= nil and not (window and window.ActiveTab and window.ActiveTab.IsKeyTab)
+    self.Searching = searchText:find("%S") ~= nil and (self.GlobalSearch or not (window and window.ActiveTab and window.ActiveTab.IsKeyTab))
     if window then
         window.SearchText = searchText
         window._lastSearchText = nil
@@ -2048,6 +2049,7 @@ function Onyx:CreateWindow(options)
     self.Unloaded = false
     self.Destroyed = false
     options = options or {}
+    self.GlobalSearch = options.GlobalSearch == true
     local uiStateToken = "running:" .. tostring(os.clock()) .. ":" .. tostring(math.random(1000, 9999))
     if UI and UI.SetValue then
         UI.SetValue(UI_STATE_KEY, uiStateToken)
@@ -3755,7 +3757,7 @@ function Onyx:CreateWindow(options)
 
     function Window:_selectSearchTab()
         local search = normalizeSearch(self.SearchText)
-        if search == "" or (self.ActiveTab and self.ActiveTab.IsKeyTab) then return end
+        if search == "" or (not Onyx.GlobalSearch and self.ActiveTab and self.ActiveTab.IsKeyTab) then return end
         local function scoreTab(tab)
             if tab.IsKeyTab then return nil end
             local score
@@ -6282,7 +6284,7 @@ function Onyx:CreateWindow(options)
         if self._lastSearchText ~= self.SearchText then
             self._lastSearchText = self.SearchText
             Onyx.SearchText = self.SearchText
-            Onyx.Searching = self.SearchText:find("%S") ~= nil and not (self.ActiveTab and self.ActiveTab.IsKeyTab)
+            Onyx.Searching = self.SearchText:find("%S") ~= nil and (Onyx.GlobalSearch or not (self.ActiveTab and self.ActiveTab.IsKeyTab))
             self:_selectSearchTab()
         end
         self:_resetPool()
