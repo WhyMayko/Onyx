@@ -233,8 +233,8 @@ local ok, result = pcall(function()
     end)
 
     test("dictionary dropdown searches labels and respects disabled labels", function()
-        local calls = 0
-        local single = section:AddDropdown("DictionarySearch", { Values = { a = "Alpha", b = "Beta" }, Searchable = true, DisabledValues = { "Alpha" }, ValueImages = { Alpha = "star" }, FormatListValue = function(value) return "item " .. value end, Callback = function() calls = calls + 1 end })
+        local calls, formatCalls = 0, 0
+        local single = section:AddDropdown("DictionarySearch", { Values = { a = "Alpha", b = "Beta" }, Searchable = true, DisabledValues = { "Alpha" }, ValueImages = { Alpha = "star" }, FormatListValue = function(value) formatCalls = formatCalls + 1; return "item " .. value end, Callback = function() calls = calls + 1 end })
         local oldText, oldSquare, oldClick, oldShadow, oldOver, oldIcon = window._text, window._square, window._clickFor, window._drawDropShadow, window._over, window._drawIcon
         local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
         local ok, reason = pcall(function()
@@ -247,7 +247,7 @@ local ok, result = pcall(function()
             single.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = false }
             single.Widget._searchText = "item alpha"
             window:_renderDropdownPopup()
-            assert(#lines == 1 and lines[1] == "item Alpha" and icon == "star" and single.Value == nil and calls == 0)
+            assert(#lines == 1 and lines[1] == "item Alpha" and icon == "star" and single.Value == nil and calls == 0 and formatCalls == 2)
             single:SetDisabledValues({})
             lines = {}
             window:_renderDropdownPopup()
@@ -375,6 +375,46 @@ local ok, result = pcall(function()
         window._text, window._square, window._line, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldLine, oldClick, oldShadow
         window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
         single:Destroy(); noDefault:Destroy(); multi:Destroy(); dictionary:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("dropdown search ranks fuzzy results and groups disabled options", function()
+        local values = { "Cold", "Clear", library:DropdownDivider("Group"), "Electric", "Cold Clear", "Close" }
+        local normal = section:AddDropdown("RankedOptions", { Values = values, Searchable = true, DisabledValues = { "Cold", "Close" } })
+        local keep = section:AddDropdown("KeepOptions", { Values = values, Searchable = true, DisabledValues = { "Cold", "Close" }, KeepDisabledValuePosition = true })
+        local oldText, oldSquare, oldLine, oldClick, oldShadow = window._text, window._square, window._line, window._clickFor, window._drawDropShadow
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            local rows = {}
+            window._text = function(_, value) rows[#rows + 1] = value end
+            window._square, window._line, window._drawDropShadow, window._clickFor = function() end, function() end, function() end, function() return false end
+            window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = nil, false, false
+            for _, handle in ipairs({ normal, keep }) do handle.Widget.popup = { x = 0, y = 0, w = 240, z = 1, multi = false } end
+            window.DropdownTarget = normal.Widget
+            window:_renderDropdownPopup()
+            assert(table.concat(rows, "|") == "Clear|Cold|Group|Electric|Cold Clear|Close")
+            rows = {}; window.DropdownTarget = keep.Widget
+            window:_renderDropdownPopup()
+            assert(table.concat(rows, "|") == "Cold|Clear|Group|Electric|Cold Clear|Close")
+            keep.KeepDisabledValuePosition = false
+            assert(not keep.KeepDisabledValuePosition)
+            rows = {}; window:_renderDropdownPopup()
+            assert(table.concat(rows, "|") == "Clear|Cold|Group|Electric|Cold Clear|Close")
+            rows = {}; window.DropdownTarget = normal.Widget; normal.Widget._searchText = " C L R "
+            window:_renderDropdownPopup()
+            assert(table.concat(rows, "|") == "Clear|Group|Cold Clear")
+            normal:SetValues({ "Scare", "Cargo", "Car", "Far" })
+            rows = {}; normal.Widget._searchText = "car"
+            window:_renderDropdownPopup()
+            assert(table.concat(rows, "|") == "Car|Cargo|Scare")
+            normal:SetValues({ "Café", "Caixa", "Cafe" })
+            rows = {}; normal.Widget._searchText = "CAFÉ"
+            window:_renderDropdownPopup()
+            assert(#rows == 1 and rows[1] == "Café")
+        end)
+        window._text, window._square, window._line, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldLine, oldClick, oldShadow
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        normal:Destroy(); keep:Destroy()
         assert(ok, tostring(reason))
     end)
 

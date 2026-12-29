@@ -910,6 +910,13 @@ local function dropdownListLabel(widget, value)
     end
     return tostring(label)
 end
+local function isDropdownOptionDisabled(widget, value)
+    local label = dropdownLabel(widget, value)
+    for _, disabledValue in ipairs(widget.disabledValues or {}) do
+        if disabledValue == value or disabledValue == label then return true end
+    end
+    return false
+end
 local function dropdownSelection(options, value)
     local selected = {}
     if type(value) == "table" then
@@ -1512,6 +1519,7 @@ local function makeHandle(widget)
                 if widget.optionSource then return widget.optionSource end
                 return widget.options
             end
+            if k == "KeepDisabledValuePosition" and (widget.type == "dropdown" or widget.type == "multidropdown") then return widget.keepDisabledValuePosition == true end
             if widget.type == "slider" then
                 if k == "Min" then return widget.min end
                 if k == "Max" then return widget.max end
@@ -1536,6 +1544,7 @@ local function makeHandle(widget)
                 return t:Set(v)
             end
             if k == "Values" and (widget.type == "dropdown" or widget.type == "multidropdown") then return t:SetValues(v) end
+            if k == "KeepDisabledValuePosition" and (widget.type == "dropdown" or widget.type == "multidropdown") then widget.keepDisabledValuePosition = v == true; return end
             if widget.type == "slider" then
                 if k == "Min" then return t:SetMin(v) end
                 if k == "Max" then return t:SetMax(v) end
@@ -5525,17 +5534,44 @@ function Onyx:CreateWindow(options)
         local info = widget.popup
         local disabled = widget.disabled == true
         local searchable = widget.searchable == true
-        local searchText = (widget._searchText or ""):lower()
+        local searchText = searchable and normalizeSearch(widget._searchText or "") or ""
         local filteredOptions = {}
+        local filteredLabels
 
-        if searchable and searchText ~= "" then
-            local divider
-            for _, opt in ipairs(widget.options) do
-                if isDropdownDivider(opt) then
-                    divider = opt
-                elseif dropdownListLabel(widget, opt):lower():find(searchText, 1, true) then
-                    if divider then filteredOptions[#filteredOptions + 1] = divider; divider = nil end
-                    filteredOptions[#filteredOptions + 1] = opt
+        if searchText ~= "" or (not widget.keepDisabledValuePosition and #(widget.disabledValues or {}) > 0) then
+            filteredLabels = {}
+            local groups = { { items = {} } }
+            local group = groups[1]
+            for index, option in ipairs(widget.options) do
+                if isDropdownDivider(option) then
+                    group = { divider = option, items = {} }
+                    groups[#groups + 1] = group
+                else
+                    local label = dropdownListLabel(widget, option)
+                    local score = 0
+                    if searchText ~= "" then score = searchTextScore((label:gsub("<[^>]*>", "")), searchText) end
+                    if score ~= nil then
+                        group.items[#group.items + 1] = { value = option, label = label, score = score, order = index, disabled = isDropdownOptionDisabled(widget, option) }
+                    end
+                end
+            end
+            local function append(entry)
+                filteredOptions[#filteredOptions + 1] = entry.value
+                filteredLabels[#filteredOptions] = entry.label
+            end
+            for _, current in ipairs(groups) do
+                local items = current.items
+                if searchText == "" or #items > 0 then
+                    if current.divider then filteredOptions[#filteredOptions + 1] = current.divider end
+                    if searchText ~= "" then
+                        table.sort(items, function(a, b) return a.score == b.score and a.order < b.order or a.score > b.score end)
+                    end
+                    if widget.keepDisabledValuePosition then
+                        for _, entry in ipairs(items) do append(entry) end
+                    else
+                        for _, entry in ipairs(items) do if not entry.disabled then append(entry) end end
+                        for _, entry in ipairs(items) do if entry.disabled then append(entry) end end
+                    end
                 end
             end
         else
@@ -5615,13 +5651,7 @@ function Onyx:CreateWindow(options)
             else
                 selected = widget.value == option
             end
-            local isDisabled = false
-            for _, dv in ipairs(widget.disabledValues or {}) do
-                if dv == option or dv == optionLabel then
-                    isDisabled = true
-                    break
-                end
-            end
+            local isDisabled = isDropdownOptionDisabled(widget, option)
             local optionX = info.x + listPad
             local optionW = listW - listPad - 2
             local optionKey = "dropdown.option." .. tostring(optionIndex)
@@ -5654,8 +5684,10 @@ function Onyx:CreateWindow(options)
                 end
                 optionTextX = info.x + math.floor(25 * scale)
             end
+            local displayLabel = filteredLabels and filteredLabels[optionIndex]
+            if displayLabel == nil then displayLabel = dropdownListLabel(widget, option) end
             self:_text(
-                fitTextToWidth(dropdownListLabel(widget, option), listW - math.floor(25 * scale), 14, Theme.Font),
+                fitTextToWidth(displayLabel, listW - math.floor(25 * scale), 14, Theme.Font),
                 optionTextX,
                 oy + math.floor(5 * scale),
                 optionText,
@@ -8370,6 +8402,7 @@ function Onyx:CreateWindow(options)
                     disabledTooltip = config.DisabledTooltip,
                     disabled = config.Disabled == true,
                     disabledValues = config.DisabledValues or {},
+                    keepDisabledValuePosition = config.KeepDisabledValuePosition == true,
                     valueImages = config.ValueImages or {},
                     dragSelect = config.AllowDragSelect == true or config.DragSelect == true,
                     searchable = searchable,
@@ -8467,6 +8500,7 @@ function Onyx:CreateWindow(options)
                     tooltip = config.Tooltip,
                     disabled = config.Disabled == true,
                     disabledValues = config.DisabledValues or {},
+                    keepDisabledValuePosition = config.KeepDisabledValuePosition == true,
                     valueImages = config.ValueImages or {},
                     dragSelect = config.AllowDragSelect == true or config.DragSelect == true,
                     searchable = searchable,
