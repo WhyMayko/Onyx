@@ -2933,6 +2933,15 @@ function Onyx:CreateWindow(options)
         end
         _fire(target, target.value)
     end
+    function Window:_blurTextTarget(target)
+        if not target then return end
+        if target.clearTextOnBlur then
+            target.value = ""
+        end
+        if target.finished then
+            self:_commitTextTarget(target)
+        end
+    end
 
     function Window:_consumeOutsideFloatingClick()
         if not self.Mouse1Clicked then
@@ -2979,9 +2988,7 @@ function Onyx:CreateWindow(options)
             if not self:_over(hitbox.x, hitbox.y, hitbox.w, hitbox.h) then
                 local target = self.TextTarget
                 self.TextTarget = nil
-                if target.finished then
-                    self:_commitTextTarget(target)
-                end
+                self:_blurTextTarget(target)
                 self:_releaseInteraction(target)
                 self.Mouse1Clicked = false
                 return true
@@ -4799,9 +4806,7 @@ function Onyx:CreateWindow(options)
             end
         elseif self.Mouse1Clicked and not self.BlockClicks and not self:_over(x, boxY, w, boxH) and focused then
             self.TextTarget = nil
-            if widget.finished then
-                self:_commitTextTarget(widget)
-            end
+            self:_blurTextTarget(widget)
             self:_releaseInteraction(widget, true)
         end
     end
@@ -8912,6 +8917,7 @@ function Onyx:CreateWindow(options)
                     emptyReset = info and info.EmptyReset or nil,
                     verifyValue = info and info.VerifyValue or nil,
                     clearTextOnFocus = info and info.ClearTextOnFocus == true,
+                    clearTextOnBlur = info and info.ClearTextOnBlur == true,
                     disabled = info and info.Disabled == true,
                     visible = not (info and info.Visible == false),
                 })

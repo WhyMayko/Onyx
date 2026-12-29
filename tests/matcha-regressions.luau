@@ -2776,6 +2776,44 @@ local ok, result = pcall(function()
         assert(window.ShowKeybindMenu == false)
         window:SetKeybindMenuVisible(prevKm == true)
     end)
+
+    test("textbox ClearTextOnBlur clears value on blur and commits when finished", function()
+        local lastVal = nil
+        local inp = section:AddInput("BlurClearInput", {
+            Default = "Initial",
+            Finished = true,
+            ClearTextOnBlur = true,
+            Callback = function(v) lastVal = v end,
+        })
+        assert(inp.Widget.clearTextOnBlur == true)
+        window:_blurTextTarget(inp.Widget)
+        assert(inp.Value == "" and lastVal == "")
+        inp:Destroy()
+    end)
+
+    test("SaveManager and ThemeManager UI expose JSON import/export, return groupbox and sync labels", function()
+        local saveState = { files = {}, writes = 0 }
+        local sm = buildFakeSaveManager(saveState)
+        sm:SetLibrary(library)
+        local tab = window:AddTab("AddonParityAudit")
+        local saveBox = sm:BuildConfigSection(tab)
+        assert(saveBox ~= nil and saveBox.Name == "Configuration")
+        assert(library.Options.SaveManager_JSON ~= nil)
+        assert(sm:IsAllowedIndex("SaveManager_JSON") == false)
+        assert(sm:IsAllowedIndex("ThemeManager_ThemeJSON") == false)
+
+        local themeState = { files = {}, writes = 0 }
+        local tm = buildFakeThemeManager(themeState)
+        tm:SetLibrary(library)
+        local themeBox = tm:ApplyToTab(tab)
+        assert(themeBox ~= nil and themeBox.Name == "Themes")
+        assert(library.Options.BackgroundImage ~= nil)
+        assert(library.Options.ThemeManager_ThemeJSON ~= nil)
+        assert(tm.DefaultThemeLabel ~= nil)
+        local okLoad, loadErr = tm:ApplyTheme("DoesNotExist", "local")
+        assert(okLoad == false and type(loadErr) == "string")
+        tab:Destroy()
+    end)
 end)
 
 if not ok then

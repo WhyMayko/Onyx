@@ -361,7 +361,11 @@ function ThemeManager:ApplyThemeData(data)
 
 	local win = Library.ActiveWindow
 	if win then
-		if data.BackgroundImage ~= nil then win:SetBackgroundImage(data.BackgroundImage) end
+		if data.BackgroundImage ~= nil then
+			win:SetBackgroundImage(data.BackgroundImage)
+			local bgOption = Library.Options and Library.Options.BackgroundImage
+			if bgOption and bgOption.SetValue then bgOption:SetValue(tostring(data.BackgroundImage)) end
+		end
 		local transparency = tonumber(data.Transparency)
 		if transparency then
 			win:SetTransparency(math.max(0.1, math.min(1, transparency)))
@@ -610,7 +614,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 		end
 	end
 
-	local function saveTheme(name, overwrite)
+	local function saveTheme(name, overwrite, refreshAfter)
 		local function save()
 			local ok, err = self:SaveCustomTheme(name)
 			if not ok then
@@ -618,7 +622,8 @@ function ThemeManager:CreateThemeManager(groupbox)
 				return
 			end
 			Library:Notify(string.format(overwrite and "Overwrote theme %q" or "Created theme %q", name), 4)
-			if not overwrite then refreshCustomThemeList() end
+			if refreshAfter ~= false and not overwrite then refreshCustomThemeList() end
+			if refreshAfter == true then refreshCustomThemeList() end
 		end
 		local report = self:GetContrastReport()
 		if report.Passes then return save() end
@@ -632,12 +637,32 @@ function ThemeManager:CreateThemeManager(groupbox)
 		})
 	end
 
+	local function refreshDefaultLabel()
+		if self.DefaultThemeLabel then
+			local _, defName = self:GetDefaultTheme()
+			self.DefaultThemeLabel:SetText("Current default theme: " .. tostring(defName or "Default"))
+		end
+	end
+
 	groupbox:AddLabel("Background color"):AddColorPicker("BackgroundColor", { Default = Color3.fromRGB(17, 17, 17) })
 	groupbox:AddLabel("Main color"):AddColorPicker("MainColor", { Default = Color3.fromRGB(25, 25, 25) })
 	groupbox:AddLabel("Accent color"):AddColorPicker("AccentColor", { Default = Color3.fromRGB(125, 85, 255) })
 	groupbox:AddLabel("Outline color"):AddColorPicker("OutlineColor", { Default = Color3.fromRGB(40, 40, 40) })
 	groupbox:AddLabel("Font color"):AddColorPicker("FontColor", { Default = Color3.fromRGB(255, 255, 255) })
 	self.ContrastLabel = groupbox:AddLabel({ Text = "Contrast check: n/a", DoesWrap = true })
+
+	groupbox:AddInput("BackgroundImage", {
+		Text = "Background Image",
+		Default = "",
+		Finished = true,
+		ClearTextOnFocus = false,
+		ClearTextOnBlur = false,
+		Callback = function(value)
+			if not self._applyingTheme then
+				Library:SetBackgroundImage(value)
+			end
+		end,
+	})
 
 	local themeNames = {}
 	for name in pairs(self.BuiltInThemes) do
@@ -653,6 +678,18 @@ function ThemeManager:CreateThemeManager(groupbox)
 		Text = "Theme list",
 		Values = themeNames,
 		Default = themeNames[1],
+		FormatDisplayValue = function(value)
+			if value ~= nil and value ~= "Default" and self.DefaultTheme and self.DefaultTheme.Type == "web" and value == self.DefaultTheme.Name then
+				return tostring(value) .. " (default)"
+			end
+			return value
+		end,
+		FormatListValue = function(value)
+			if value ~= nil and value ~= "Default" and self.DefaultTheme and self.DefaultTheme.Type == "web" and value == self.DefaultTheme.Name then
+				return tostring(value) .. " (default)"
+			end
+			return value
+		end,
 	})
 
 	groupbox:AddButton("Set as default", function()
@@ -663,6 +700,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 			return
 		end
 		Library:Notify(string.format("Set default theme to %q", tostring(themeName)), 4)
+		refreshDefaultLabel()
 	end)
 
 	if Library.Options.ThemeManager_ThemeList then
@@ -677,7 +715,10 @@ function ThemeManager:CreateThemeManager(groupbox)
 			if Library.Options.ThemeManager_CustomThemeList then
 				Library.Options.ThemeManager_CustomThemeList:SetValue(nil)
 			end
-			self:ApplyTheme(themeName, "web")
+			local ok, err = self:ApplyTheme(themeName, "web")
+			if not ok then
+				Library:Notify("Failed to apply theme: " .. tostring(err), 4)
+			end
 		end)
 	end
 
@@ -708,7 +749,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 			Description = string.format("Overwrite theme %q?", name),
 			FooterButtons = {
 				Cancel = { Title = "Cancel", Order = 1 },
-				Overwrite = { Title = "Overwrite", Variant = "Primary", Order = 2, Callback = function() saveTheme(name, false) end },
+				Overwrite = { Title = "Overwrite", Variant = "Primary", Order = 2, Callback = function() saveTheme(name, true, true) end },
 			},
 		})
 	end)
@@ -719,12 +760,28 @@ function ThemeManager:CreateThemeManager(groupbox)
 		Text = "Custom themes",
 		Values = self:ReloadCustomThemes(),
 		AllowNull = true,
+		FormatDisplayValue = function(value)
+			if value ~= nil and self.DefaultTheme and self.DefaultTheme.Type == "local" and value == self.DefaultTheme.Name then
+				return tostring(value) .. " (default)"
+			end
+			return value
+		end,
+		FormatListValue = function(value)
+			if value ~= nil and self.DefaultTheme and self.DefaultTheme.Type == "local" and value == self.DefaultTheme.Name then
+				return tostring(value) .. " (default)"
+			end
+			return value
+		end,
 	})
 
 	groupbox:AddButton("Load theme", function()
 		local name = Library.Options.ThemeManager_CustomThemeList.Value
 		if name then
-			self:ApplyTheme(name, "local")
+			local ok, err = self:ApplyTheme(name, "local")
+			if not ok then
+				Library:Notify("Failed to load theme: " .. tostring(err), 4)
+				return
+			end
 			Library:Notify(string.format("Loaded theme %q", name), 4)
 		end
 	end)
@@ -753,6 +810,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 
 			Library:Notify(string.format("Deleted theme %q", name), 4)
 			refreshCustomThemeList()
+			refreshDefaultLabel()
 		end
 	})
 
@@ -773,9 +831,50 @@ function ThemeManager:CreateThemeManager(groupbox)
 			return
 		end
 		Library:Notify(string.format("Set default local theme to %q", name), 4)
+		refreshDefaultLabel()
 	end)
 
-	groupbox:AddButton("Reset default", resetDefaultTheme)
+	groupbox:AddButton("Reset default", function()
+		resetDefaultTheme()
+		refreshDefaultLabel()
+	end)
+
+	self.DefaultThemeLabel = groupbox:AddLabel("Current default theme: ...", true)
+
+	groupbox:AddDivider()
+
+	groupbox:AddInput("ThemeManager_ThemeJSON", {
+		Text = "Theme JSON",
+	})
+
+	groupbox:AddButton("Import theme", function()
+		local raw = Library.Options.ThemeManager_ThemeJSON and Library.Options.ThemeManager_ThemeJSON.Value or ""
+		if raw:gsub("%s+", "") == "" then
+			Library:Notify("Theme JSON cannot be empty", 4)
+			return
+		end
+		local ok, err = self:LoadJSON(raw)
+		if not ok then
+			Library:Notify("Failed to import theme: " .. tostring(err), 4)
+			return
+		end
+		Library:Notify("Successfully imported theme", 4)
+	end)
+
+	groupbox:AddButton("Export current theme", function()
+		local encoded, ok, err = self:SaveJSON()
+		if not ok then
+			Library:Notify("Failed to export theme: " .. tostring(err), 4)
+			return
+		end
+		if Library.Options.ThemeManager_ThemeJSON then
+			Library.Options.ThemeManager_ThemeJSON:SetValue(encoded)
+		end
+		if setclipboard then
+			pcall(setclipboard, encoded)
+			Library:Notify("Copied theme to clipboard", 4)
+		end
+	end)
 
 	local function updateTheme()
 		if self._applyingTheme then
@@ -811,14 +910,16 @@ function ThemeManager:CreateThemeManager(groupbox)
 		end
 		self._applyingTheme = false
 	end
+	refreshDefaultLabel()
+	return groupbox
 end
 
 function ThemeManager:ApplyToTab(tab, iconName)
-	self:CreateThemeManager(self:CreateGroupBox(tab, iconName))
+	return self:CreateThemeManager(self:CreateGroupBox(tab, iconName))
 end
 
 function ThemeManager:ApplyToGroupbox(groupbox)
-	self:CreateThemeManager(groupbox)
+	return self:CreateThemeManager(groupbox)
 end
 
 function ThemeManager:Add(name, data)
