@@ -128,6 +128,14 @@ local function readTable(path)
 	assert(false, "ThemeManager readTable: decoded JSON is not a table for " .. path .. "!")
 end
 
+local function readNamedTheme(name)
+	local data = readTable(ThemeFolder .. "/" .. fileName(name))
+	if data and data.name and data.name ~= name then
+		return false, "Theme filename conflicts with " .. tostring(data.name)
+	end
+	return data
+end
+
 local function colorToHex(color, alpha)
 	if not color or typeof(color) ~= "Color3" then
 		return nil
@@ -374,10 +382,8 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 
 	local path = ThemeFolder .. "/" .. fileName(name)
 	if isfile(path) then
-		local existing = readTable(path)
-		if existing.name and existing.name ~= name then
-			return false, "Theme filename conflicts with " .. tostring(existing.name)
-		end
+		local existing, err = readNamedTheme(name)
+		if existing == false then return false, err end
 	end
 	local valid, reason = validateTheme(theme)
 	if not valid then return false, reason end
@@ -391,8 +397,11 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 end
 
 function ThemeManager:Delete(name)
+	if type(name) ~= "string" or name == "" then return false, "Theme name is required" end
 	local path = ThemeFolder .. "/" .. fileName(name)
 	if isfile(path) then
+		local existing, err = readNamedTheme(name)
+		if existing == false then return false, err end
 		local ok, err = pcall(delfile, path)
 		if not ok then return false, err end
 	end
@@ -625,9 +634,9 @@ function ThemeManager:CreateThemeManager(groupbox)
 
 		local path = ThemeFolder .. "/" .. fileName(name)
 		if not isfile(path) then return saveTheme(name, false) end
-		local existing = readTable(path)
-		if existing.name and existing.name ~= name then
-			Library:Notify("Theme name conflicts with " .. tostring(existing.name), 4)
+		local existing, err = readNamedTheme(name)
+		if existing == false then
+			Library:Notify(err, 4)
 			return
 		end
 		Library.ActiveWindow:AddDialog({
@@ -755,7 +764,12 @@ function ThemeManager:Add(name, data)
 	if type(data) == "table" then
 		return self:SaveCustomTheme(name, data)
 	end
-	local localData = self.CustomThemes[name] or readTable(ThemeFolder .. "/" .. fileName(name))
+	local localData = self.CustomThemes[name]
+	if not localData then
+		local err
+		localData, err = readNamedTheme(name)
+		if localData == false then return false, err end
+	end
 	if localData then
 		self.CustomThemes[name] = localData
 		return self:ApplyTheme(name, "local")
@@ -795,7 +809,8 @@ end
 function ThemeManager:GetCustomTheme(file)
 	if not file or file == "" then return nil end
 	local clean = tostring(file):gsub("%.txt$", ""):gsub("%.json$", "")
-	return self.CustomThemes[clean] or readTable(ThemeFolder .. "/" .. fileName(clean))
+	if self.CustomThemes[clean] then return self.CustomThemes[clean] end
+	return readNamedTheme(clean)
 end
 
 function ThemeManager:SetDefaultTheme(theme)
