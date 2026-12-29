@@ -578,6 +578,77 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("popped out groupbox keeps overflow reachable and clipped", function()
+        local testTab = window:AddTab("BoundedPopOut")
+        local group = testTab:AddLeftGroupbox("Floating")
+        local labels = {}
+        for i = 1, 8 do labels[i] = group:AddLabel("Row " .. i) end
+        group:SetMaxPopOutHeight(120)
+        group:SetPopOutWidth(240)
+        group:SetPoppedOut(true, { X = 40, Y = 40 })
+        local oldRender, oldSquare, oldLine, oldText, oldTextCenter, oldShadow, oldOver, oldFocus, oldScrollbar = window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow, window._over, window._focusClick, window._renderBoundedScrollbar
+        local oldTop, oldBottom, oldMaskTop, oldMaskBottom = window._clipTop, window._clipBottom, window._maskTop, window._maskBottom
+        local ok, reason = pcall(function()
+            local rows, track = {}, nil
+            window._square, window._line, window._text, window._textCenter, window._drawDropShadow = function() end, function() end, function() end, function() end, function() end
+            window._over, window._focusClick = function() return false end, function() return false end
+            window._renderWidget = function(self, child, x, y, width, z, clipTop, clipBottom)
+                rows[#rows + 1] = { width = width, top = clipTop, bottom = clipBottom, maskTop = self._maskTop, maskBottom = self._maskBottom }
+            end
+            window._renderBoundedScrollbar = function(self, owner, x, y, width, height, contentHeight, scroll, z)
+                if owner == group then track = { height = height, contentHeight = contentHeight } end
+                return oldScrollbar(self, owner, x, y, width, height, contentHeight, scroll, z)
+            end
+            window._maskTop, window._maskBottom = 0, 500
+            group.PopOutScroll = 40
+            window:_renderPoppedOutSections()
+            assert(track and track.contentHeight > track.height and group.PopOutScroll == 40 and #rows > 0)
+            assert(rows[1].width == 212 and rows[1].top == rows[1].maskTop and rows[1].bottom == rows[1].maskBottom)
+            assert(window._maskTop == 0 and window._maskBottom == 500)
+            for i = 2, 8 do labels[i]:SetVisible(false) end
+            window:_renderPoppedOutSections()
+            assert(group.PopOutScroll == 0 and track.contentHeight == track.height)
+            window.ScrollTarget, window.InputFocus = group, group
+            group:SetVisible(false)
+            assert(window.ScrollTarget == nil and window.InputFocus == nil)
+        end)
+        window._renderWidget, window._square, window._line, window._text, window._textCenter, window._drawDropShadow, window._over, window._focusClick, window._renderBoundedScrollbar = oldRender, oldSquare, oldLine, oldText, oldTextCenter, oldShadow, oldOver, oldFocus, oldScrollbar
+        window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = oldTop, oldBottom, oldMaskTop, oldMaskBottom
+        testTab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("popped out tabbox preserves nested scroll clipping", function()
+        local testTab = window:AddTab("FloatingTabbox")
+        local box = testTab:AddLeftTabbox({ Name = "Floating", MaxHeight = 90 })
+        local sub = box:AddTab("Inner")
+        for i = 1, 8 do sub:AddLabel("Row " .. i) end
+        box:SetMaxPopOutHeight(90)
+        box:SetPopOutWidth(240)
+        box:SetPoppedOut(true, { X = 40, Y = 40 })
+        local group = box.Widget._section
+        local oldSquare, oldLine, oldText, oldTextCenter, oldIcon, oldClick, oldOver, oldFocus, oldShadow, oldScrollbar = window._square, window._line, window._text, window._textCenter, window._drawIcon, window._click, window._over, window._focusClick, window._drawDropShadow, window._renderBoundedScrollbar
+        local oldTop, oldBottom, oldMaskTop, oldMaskBottom = window._clipTop, window._clipBottom, window._maskTop, window._maskBottom
+        local ok, reason = pcall(function()
+            local tracks = {}
+            window._square, window._line, window._text, window._textCenter, window._drawIcon, window._drawDropShadow = function() end, function() end, function() end, function() end, function() end, function() end
+            window._click, window._over, window._focusClick = function() return false end, function() return false end, function() return false end
+            window._renderBoundedScrollbar = function(self, owner, x, y, width, height, contentHeight, scroll, z)
+                tracks[owner] = { x = x, height = height, contentHeight = contentHeight, maskTop = self._maskTop, maskBottom = self._maskBottom }
+                return oldScrollbar(self, owner, x, y, width, height, contentHeight, scroll, z)
+            end
+            window._maskTop, window._maskBottom = 0, 500
+            window:_renderPoppedOutSections()
+            assert(tracks[group] and tracks[sub] and tracks[group].contentHeight > tracks[group].height and tracks[sub].contentHeight > tracks[sub].height)
+            assert(tracks[sub].x < tracks[group].x and tracks[sub].maskTop >= tracks[group].maskTop and tracks[sub].maskBottom <= tracks[group].maskBottom)
+            assert(window._maskTop == 0 and window._maskBottom == 500)
+        end)
+        window._square, window._line, window._text, window._textCenter, window._drawIcon, window._click, window._over, window._focusClick, window._drawDropShadow, window._renderBoundedScrollbar = oldSquare, oldLine, oldText, oldTextCenter, oldIcon, oldClick, oldOver, oldFocus, oldShadow, oldScrollbar
+        window._clipTop, window._clipBottom, window._maskTop, window._maskBottom = oldTop, oldBottom, oldMaskTop, oldMaskBottom
+        testTab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("tabbox exposes named and unnamed subtabs without stale references", function()
         local group = tab:AddLeftGroupbox("TabboxNamedSubtabs")
         local box = group:AddTabbox({ "Alpha", "Beta" })

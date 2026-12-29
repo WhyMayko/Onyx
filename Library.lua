@@ -6929,24 +6929,31 @@ function Onyx:CreateWindow(options)
                 self._searchBypass = not Onyx.GlobalSearch and section._tab ~= self._searchBestTab
                 local popZ = Layers.PopOut + (idx - 1) * 20
                 local popW = section.PopOutWidth and math.floor(section.PopOutWidth * scale) or (section._lastRenderW or math.floor(260 * scale))
-                local widgetW = popW - math.floor(14 * scale)
-                local contentH = 0
-                local visibleCount = 0
-                for _, widget in ipairs(section.widgets) do
-                    if self:_matchesSearch(widget, section) then
-                        widget._calcWidth = widgetW
-                        contentH = contentH + self:_widgetHeight(widget)
-                        visibleCount = visibleCount + 1
-                    else
-                        self:_closeClippedWidget(widget)
+                local widgetW = math.max(1, popW - math.floor(14 * scale))
+                local function measure(width)
+                    local height, count = 0, 0
+                    for _, widget in ipairs(section.widgets) do
+                        if self:_matchesSearch(widget, section) then
+                            widget._calcWidth = width
+                            height = height + self:_widgetHeight(widget)
+                            count = count + 1
+                        else
+                            self:_closeClippedWidget(widget)
+                        end
                     end
+                    return height + math.max(0, count - 1) * gap, count
                 end
-                if visibleCount > 1 then
-                    contentH = contentH + (visibleCount - 1) * gap
-                end
+                local contentH, visibleCount = measure(widgetW)
                 local fullH = headerH + pad + contentH + pad
                 local maxH = section.PopOutMaxHeight and math.floor(section.PopOutMaxHeight * scale) or math.floor(vp.Y * 0.75)
                 local popH = math.min(fullH, math.max(headerH + math.floor(40 * scale), maxH))
+                local trackW, trackGap = math.max(2, math.floor(8 * scale)), math.floor(6 * scale)
+                if fullH > popH then
+                    widgetW = math.max(1, widgetW - trackW - trackGap)
+                    contentH, visibleCount = measure(widgetW)
+                    fullH = headerH + pad + contentH + pad
+                    popH = math.min(fullH, math.max(headerH + math.floor(40 * scale), maxH))
+                end
                 local maxScroll = math.max(0, fullH - popH)
                 section.PopOutScroll = clamp(section.PopOutScroll or 0, 0, maxScroll)
 
@@ -7010,6 +7017,9 @@ function Onyx:CreateWindow(options)
 
                     local clipTop = py + headerH + 2
                     local clipBottom = py + popH - 2
+                    local previousClipTop, previousClipBottom, previousMaskTop, previousMaskBottom = self._clipTop, self._clipBottom, self._maskTop, self._maskBottom
+                    self._clipTop, self._clipBottom, self._maskTop, self._maskBottom = clipTop, clipBottom, clipTop, clipBottom
+                    section.PopOutScroll = self:_renderBoundedScrollbar(section, px + popW - math.floor(7 * scale) - trackW, clipTop, trackW, math.max(0, clipBottom - clipTop), math.max(0, fullH - headerH - 4), section.PopOutScroll, popZ + 5)
                     local wy = py + headerH + pad - section.PopOutScroll
                     local wIdx = 0
                     for _, widget in ipairs(section.widgets) do
@@ -7018,14 +7028,16 @@ function Onyx:CreateWindow(options)
                             if wy + wh <= clipTop then
                                 self:_closeClippedWidget(widget)
                             elseif wy < clipBottom then
+                                if wy < clipTop or wy + wh > clipBottom then self:_closeClippedWidget(widget) end
                                 self:_renderWidget(widget, px + math.floor(7 * scale), wy, widgetW, popZ + 4, clipTop, clipBottom)
                             else
-                                break
+                                self:_closeClippedWidget(widget)
                             end
                             wIdx = wIdx + 1
                             wy = wy + wh + (wIdx < visibleCount and gap or 0)
                         end
                     end
+                    self._clipTop, self._clipBottom, self._maskTop, self._maskBottom = previousClipTop, previousClipBottom, previousMaskTop, previousMaskBottom
                 end
                 self._searchBypass = nil
             end
@@ -8523,6 +8535,7 @@ function Onyx:CreateWindow(options)
             end
             function Section:SetVisible(visible)
                 Section.visible = visible == true
+                if not Section.visible then Window:_closeClippedWidget(Section) end
                 invalidateWindowSearch(Window)
             end
             function Section:Show()
