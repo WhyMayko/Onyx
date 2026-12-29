@@ -865,7 +865,23 @@ end
 
 function ThemeManager:SetDefaultTheme(theme)
 	local defaultTheme
-	if type(theme) == "table" then
+	if type(theme) == "table" and theme.Type == nil and theme.Name == nil then
+		if not self.Library then return false, "library not set" end
+		local valid, err = validateTheme(theme)
+		if not valid then return false, err end
+		local previous = self.BuiltInThemes.Default
+		local updated = {}
+		for key, value in pairs(previous) do updated[key] = value end
+		for _, field in ipairs(ThemeColorFields) do
+			if theme[field] ~= nil then updated[field] = colorToHex(hexToColor3(theme[field])) end
+		end
+		if theme.BackgroundImage ~= nil then updated.BackgroundImage = theme.BackgroundImage end
+		self.BuiltInThemes.Default = updated
+		local applied, reason = self:ApplyTheme("Default", "web")
+		if not applied then self.BuiltInThemes.Default = previous; return false, reason end
+		return true
+	elseif type(theme) == "table" then
+		if type(theme.Type) ~= "string" or type(theme.Name) ~= "string" then return false, "Invalid default theme" end
 		defaultTheme = theme
 	elseif type(theme) == "string" then
 		defaultTheme = { Type = self.CustomThemes[theme] and "local" or "web", Name = theme }

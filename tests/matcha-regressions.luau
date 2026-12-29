@@ -678,6 +678,22 @@ local ok, result = pcall(function()
         assert(manager:LoadJSON(originalTheme))
     end)
 
+    test("original SetDefaultTheme accepts a color scheme without writing files", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        local applied, reason = manager:SetDefaultTheme({ AccentColor = Color3.fromRGB(12, 34, 56), BackgroundColor = "123456" })
+        assert(applied, tostring(reason))
+        assert(files.writes == 0 and manager.BuiltInThemes.Default.AccentColor == "#0c2238")
+        local current = window:GetTheme()
+        assert(math.abs(current.Accent.R - 12 / 255) < 0.001 and math.abs(current.Background.R - 18 / 255) < 0.001)
+        local previous = manager.BuiltInThemes.Default
+        applied = manager:SetDefaultTheme({ AccentColor = "invalid" })
+        assert(not applied and manager.BuiltInThemes.Default == previous and files.writes == 0)
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
     test("theme write failures preserve previous state", function()
         local files = { files = {}, writes = 0, failWrite = true }
         local manager = buildFakeThemeManager(files)
@@ -703,6 +719,9 @@ local ok, result = pcall(function()
         assert(manager.CustomThemes.Remote and manager.CustomThemes.Remote.name == "Remote" and applied == 1 and files.writes == 1)
         assert(manager:SaveDefault("Remote", "local") and manager.DefaultTheme.Name == "Remote")
         assert(manager:SetDefaultTheme("Light") and manager.DefaultTheme.Name == "Light")
+        assert(manager:SetDefaultTheme({ Type = "web", Name = "Default" }) and manager.DefaultTheme.Name == "Default")
+        local prior = manager.DefaultTheme
+        assert(not manager:SetDefaultTheme({ Type = "web" }) and manager.DefaultTheme == prior)
         assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")
     end)
 
