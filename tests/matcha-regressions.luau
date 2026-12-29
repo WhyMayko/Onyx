@@ -364,6 +364,79 @@ local ok, result = pcall(function()
         tab:Select()
     end)
 
+    test("search filters popped-out sections according to global scope", function()
+        local first = window:AddTab("FloatFirst")
+        local second = window:AddTab("FloatSecond")
+        local groupA = first:AddLeftGroupbox("FloatOne")
+        local groupB = second:AddLeftGroupbox("FloatTwo")
+        local dockedGroup = first:AddRightGroupbox("DockedControls")
+        local docked = dockedGroup:AddLabel("QuartzUnrelated")
+        dockedGroup:AddLabel("CobaltUniqueMatch")
+        local dockedDropdown = dockedGroup:AddDropdown("DockedSearchDropdown", { Text = "CopperUnrelated", Values = { "One" } })
+        local hiddenDropdown = first:AddLeftGroupbox("ExcludedControls"):AddDropdown("HiddenSearchDropdown", { Text = "CopperUnrelated", Values = { "One" } })
+        local match = groupA:AddLabel("CobaltUniqueMatch")
+        local hidden = groupA:AddLabel("AmberUnrelated")
+        local dropdown = groupA:AddDropdown("FloatSearchDropdown", { Text = "CopperUnrelated", Values = { "One", "Two" } })
+        local other = groupB:AddLabel("JadeUnrelated")
+        local box = groupB:AddTabbox({ "Nested" })
+        box:GetTab(1):AddLabel("NestedOne")
+        box:GetTab(1):AddLabel("NestedTwo")
+        local normalBoxHeight = window:_widgetHeight(box.Widget)
+        groupA:SetPoppedOut(true, { X = 120, Y = 120 })
+        groupB:SetPoppedOut(true, { X = 450, Y = 120 })
+        first:Select()
+        local originalRender = window._renderWidget
+        local seen = {}
+        local boxHeight
+        window._renderWidget = function(self, widget)
+            seen[widget] = true
+            if widget == box.Widget then boxHeight = self:_widgetHeight(widget) end
+        end
+        local ok, reason = pcall(function()
+            library.GlobalSearch = true
+            library:UpdateSearch("CobaltUniqueMatch")
+            window.DropdownTarget = dropdown.Widget
+            window:_renderPoppedOutSections()
+            assert(seen[match.Widget] and not seen[hidden.Widget] and not seen[other.Widget] and not seen[box.Widget] and window.DropdownTarget == nil)
+            window.DropdownTarget = dockedDropdown.Widget
+            window.Open = true
+            window:_render()
+            window.Open = false
+            assert(window.DropdownTarget == nil)
+            window.DropdownTarget = hiddenDropdown.Widget
+            window.Open = true
+            window:_render()
+            window.Open = false
+            assert(window.DropdownTarget == nil)
+            seen = {}
+            library.GlobalSearch = false
+            library:UpdateSearch("CobaltUniqueMatch")
+            window:_renderPoppedOutSections()
+            assert(seen[match.Widget] and not seen[hidden.Widget] and seen[other.Widget] and seen[box.Widget] and boxHeight == normalBoxHeight)
+            seen = {}
+            library:UpdateSearch("NoSuchResultZZZ")
+            window.Open = true
+            window:_render()
+            window.Open = false
+            assert(seen[match.Widget] and seen[hidden.Widget] and seen[other.Widget] and seen[docked.Widget])
+            seen = {}
+            library.GlobalSearch = true
+            library:UpdateSearch("NoSuchResultZZZ")
+            window.Open = true
+            window:_render()
+            window.Open = false
+            assert(not seen[match.Widget] and not seen[hidden.Widget] and not seen[other.Widget] and not seen[docked.Widget])
+        end)
+        window._renderWidget = originalRender
+        library.GlobalSearch = false
+        library:UpdateSearch("")
+        first:Destroy()
+        second:Destroy()
+        tab:Select()
+        window:_render()
+        assert(ok, tostring(reason))
+    end)
+
     test("JSON config export, import and write failures", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeSaveManager(files)

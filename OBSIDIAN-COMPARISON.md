@@ -25,10 +25,10 @@ This is a working audit, not a claim of complete compatibility. The upstream ref
 ## Search differences requiring further review
 
 - The public `Library:UpdateSearch(text)` entry point now updates the Onyx window and public search state; Matcha checks cover matching tabs, clearing, key tabs and synchronization from the window. Physical typing remains unverified.
-- `GlobalSearch` can be set at window creation or on the library. Matcha checks confirm that searching from a key tab selects a matching tab when enabled and keeps the key tab when disabled. The original's filtering of inactive tabs and popped-out sections still needs comparison and coverage.
+- `GlobalSearch` can be set at window creation or on the library. Matcha checks cover key-tab behavior and filtering of popped-out sections, including inactive tabs, nested tabboxes, no matches and cleanup of hidden dropdowns. Physical interaction and visual layout remain unverified.
 - Upstream `Library:UpdateSearch` searches tabs, scores matches and may show the best matching tab. Onyx now scores visible results, selects a stronger matching tab when needed, and keeps the active tab on a tie. Matcha checks cover focus, nested tabs, dynamic changes and the key tab. The score function was compared with upstream in 2,000 generated cases plus Unicode examples using local Luau.
 - Upstream search can select the best matching tabbox subtab. Onyx scores matching subtabs and filters their contents, retaining the active one on a tie. Luau and Matcha checks cover selection, filtering and row heights with simulated drawing calls; visual interaction remains unverified.
-- Search changes need interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
+- Search changes need physical interaction tests, including search clear, user-selected tabs, hidden controls, dependencies, popouts and scrollbar positioning. Source inspection and isolated checks do not establish visual equivalence.
 - Both implementations search tooltip text and dropdown values as well as control labels, group and tab names/descriptions, tabbox names and pair children. Onyx checks at most 200 dropdown options per control, matching the upstream scan limit. Matcha and isolated tests cover these search inputs and case-insensitive fuzzy matching in Latin, Greek and Cyrillic text.
 
 ## Public API inventory requiring review

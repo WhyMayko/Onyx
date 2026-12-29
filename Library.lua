@@ -3634,6 +3634,11 @@ function Onyx:CreateWindow(options)
         return (lowerSearchText(value):gsub("%s+", ""))
     end
 
+    local function effectiveSearch(window)
+        if window._searchBypass then return "" end
+        return normalizeSearch(window.SearchText)
+    end
+
     local function nextSearchCharacter(text, pos)
         local nextPos = pos + 1
         while nextPos <= #text do
@@ -3737,7 +3742,7 @@ function Onyx:CreateWindow(options)
         if not isWidgetActive(widget) then
             return false
         end
-        local search = normalizeSearch(self.SearchText)
+        local search = effectiveSearch(self)
         if search == "" then
             return true
         end
@@ -3757,6 +3762,7 @@ function Onyx:CreateWindow(options)
 
     function Window:_selectSearchTab()
         local search = normalizeSearch(self.SearchText)
+        self._searchBestTab = nil
         if search == "" or (not Onyx.GlobalSearch and self.ActiveTab and self.ActiveTab.IsKeyTab) then return end
         local function scoreTab(tab)
             if tab.IsKeyTab then return nil end
@@ -3788,12 +3794,13 @@ function Onyx:CreateWindow(options)
                 consider(tab)
             end
         end
+        self._searchBestTab = best
         if activeScore ~= nil and (bestScore == nil or activeScore >= bestScore) then return end
         if best then best:Select(true) end
     end
 
     local function tabboxShowsAll(window, widget, tab)
-        local search = normalizeSearch(window.SearchText)
+        local search = effectiveSearch(window)
         if search == "" then return true end
         if searchContainerScore(widget._section, search) ~= nil then return true end
         return searchTextScore(tab.name, search) ~= nil
@@ -3805,7 +3812,7 @@ function Onyx:CreateWindow(options)
 
     local function tabboxActiveForSearch(window, widget)
         local active = widget.tabs[widget.active or 1]
-        local search = normalizeSearch(window.SearchText)
+        local search = effectiveSearch(window)
         if search == "" then return active end
         local containerScore = searchContainerScore(widget._section, search)
         local function scoreTab(tab)
@@ -3956,7 +3963,7 @@ function Onyx:CreateWindow(options)
                 return true
             end
         end
-        return normalizeSearch(self.SearchText) == ""
+        return effectiveSearch(self) == ""
     end
 
     function Window:_renderKeybindButton(widget, x, y, w, h, label, ts, z, pfx, bg, ol)
@@ -4889,6 +4896,7 @@ function Onyx:CreateWindow(options)
         return false
     end
     function Window:_closeClippedWidget(widget)
+        if not (self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
         local releaseTarget
         if self:_widgetContainsTarget(widget, self.DropdownTarget) then
             releaseTarget = self.DropdownTarget
@@ -5044,6 +5052,8 @@ function Onyx:CreateWindow(options)
                 else
                     leftY = leftY + sh + math.floor(8 * scale)
                 end
+            elseif not section.PoppedOut then
+                self:_closeClippedWidget(section)
             end
         end
         local columnHeights = { Left = leftY - y, Right = rightY - y }
@@ -5208,6 +5218,8 @@ function Onyx:CreateWindow(options)
                 for _, w in ipairs(section.widgets) do
                     if self:_matchesSearch(w, section) then
                         visibleCount = visibleCount + 1
+                    else
+                        self:_closeClippedWidget(w)
                     end
                 end
                 local widgetIdx = 0
@@ -6281,6 +6293,7 @@ function Onyx:CreateWindow(options)
         if not self.Running or self.Destroyed then
             return nil
         end
+        self._searchBypass = nil
         if self._lastSearchText ~= self.SearchText then
             self._lastSearchText = self.SearchText
             Onyx.SearchText = self.SearchText
@@ -6721,7 +6734,9 @@ function Onyx:CreateWindow(options)
         if self.ActiveTab then
             self._maskTop = y
             self._maskBottom = y + h
+            self._searchBypass = not Onyx.GlobalSearch and self.ActiveTab ~= self._searchBestTab
             self:_renderSections(self.ActiveTab, x + sidebarW, y + topH, w - sidebarW, h - topH - bottomH, 10, y + topH, y + h - bottomH)
+            self._searchBypass = nil
             self._maskTop = nil
             self._maskBottom = nil
         end
@@ -6772,16 +6787,19 @@ function Onyx:CreateWindow(options)
         for idx = 1, #self.PoppedOutSections do
             local section = self.PoppedOutSections[idx]
             if section and section.PoppedOut and not section.destroyed and section.visible ~= false then
+                self._searchBypass = not Onyx.GlobalSearch and section._tab ~= self._searchBestTab
                 local popZ = Layers.PopOut + (idx - 1) * 20
                 local popW = section.PopOutWidth and math.floor(section.PopOutWidth * scale) or (section._lastRenderW or math.floor(260 * scale))
                 local widgetW = popW - math.floor(14 * scale)
                 local contentH = 0
                 local visibleCount = 0
                 for _, widget in ipairs(section.widgets) do
-                    if isWidgetActive(widget) then
+                    if self:_matchesSearch(widget, section) then
                         widget._calcWidth = widgetW
                         contentH = contentH + self:_widgetHeight(widget)
                         visibleCount = visibleCount + 1
+                    else
+                        self:_closeClippedWidget(widget)
                     end
                 end
                 if visibleCount > 1 then
@@ -6856,7 +6874,7 @@ function Onyx:CreateWindow(options)
                     local wy = py + headerH + pad - section.PopOutScroll
                     local wIdx = 0
                     for _, widget in ipairs(section.widgets) do
-                        if isWidgetActive(widget) then
+                        if self:_matchesSearch(widget, section) then
                             local wh = self:_widgetHeight(widget)
                             if wy + wh <= clipTop then
                                 self:_closeClippedWidget(widget)
@@ -6870,6 +6888,7 @@ function Onyx:CreateWindow(options)
                         end
                     end
                 end
+                self._searchBypass = nil
             end
         end
 
