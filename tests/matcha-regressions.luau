@@ -442,6 +442,25 @@ local ok, result = pcall(function()
         assert(not loaded and tostring(reason):find("color", 1, true) and toggle.Value == false)
     end)
 
+    test("background image renders in content and can be cleared", function()
+        local image = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
+        local originalImage, originalOpen = window._image, window.Open
+        local calls = {}
+        window._image = function(_, data, x, y, w, h, rounding, z, opacity)
+            if data == image then calls[#calls + 1] = { x = x, y = y, w = w, h = h, z = z, opacity = opacity } end
+        end
+        window:SetBackgroundImage(image)
+        window.Open = true
+        local ok, err = pcall(function() window:_render() end)
+        window:SetBackgroundImage("")
+        window.Open = originalOpen
+        window._image = originalImage
+        window:_render()
+        assert(ok, tostring(err))
+        assert(#calls == 1 and calls[1].w > 0 and calls[1].h > 0 and calls[1].z < 10)
+        assert(window.BackgroundImageData == nil)
+    end)
+
     test("theme snapshots export and restore the current window", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeThemeManager(files)
@@ -458,6 +477,28 @@ local ok, result = pcall(function()
         local restoredRadius = window:GetCornerRadius()
         window:SetCornerRadius(originalRadius)
         assert(restoredRadius == 9)
+    end)
+
+    test("theme background import, export and stale image loads", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local image = string.char(137, 80, 78, 71, 13, 10, 26, 10) .. "test"
+        local url = "https://example.invalid/onyx-test.png"
+        library.ImageCache[url] = image
+        window:SetBackgroundImage(url)
+        window:SetBackgroundImage("")
+        task.wait(0.1)
+        assert(window.BackgroundImageData == nil and window.BackgroundImageSource == "")
+        local http = game:GetService("HttpService")
+        assert(manager:LoadJSON(http:JSONEncode({ BackgroundImage = url })))
+        task.wait(0.1)
+        assert(window.BackgroundImageData == image)
+        local exported, ok = manager:SaveJSON()
+        assert(ok and http:JSONDecode(exported).BackgroundImage == url)
+        assert(manager:LoadJSON(http:JSONEncode({ BackgroundImage = "" })))
+        assert(window.BackgroundImageData == nil and window.BackgroundImageSource == "")
+        library.ImageCache[url] = nil
     end)
 
     test("theme write failures preserve previous state", function()

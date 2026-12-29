@@ -6437,6 +6437,10 @@ function Onyx:CreateWindow(options)
             0,
             4
         )
+        if self.BackgroundImageData then
+            self:_image(self.BackgroundImageData, x + sidebarW + 1, y + topH + 1,
+                w - sidebarW - 2, h - topH - bottomH - 2, 0, 5, 0.25)
+        end
         local tabEntryH = math.floor(40 * scale)
         local subTabEntryH = math.floor(30 * scale)
         local hasProfile = type(self.Profile) == "table" and self.Profile.Enabled == true
@@ -7114,14 +7118,21 @@ function Onyx:CreateWindow(options)
         Onyx.CornerRadius = value
     end
     function Window:SetBackgroundImage(image)
+        self._backgroundRequest = (self._backgroundRequest or 0) + 1
+        local request = self._backgroundRequest
+        self.BackgroundImageData = nil
         if isImageData(image) then
+            self.BackgroundImageSource = nil
             self.BackgroundImageData = image
         elseif type(image) == "string" and image ~= "" then
+            self.BackgroundImageSource = image
             RequestImage(imageUrl(image), function(data)
-                self.BackgroundImageData = data
+                if not self.Destroyed and self._backgroundRequest == request then
+                    self.BackgroundImageData = data
+                end
             end)
         else
-            self.BackgroundImageData = nil
+            self.BackgroundImageSource = ""
         end
     end
     function Window:ShowTabInfo(name, description)

@@ -171,6 +171,9 @@ local function hexToColor3(hex)
 end
 
 local function validateTheme(data)
+	if data.BackgroundImage ~= nil and type(data.BackgroundImage) ~= "string" then
+		return false, "Invalid theme background image"
+	end
 	for _, field in ipairs(ThemeColorFields) do
 		if data[field] ~= nil and not hexToColor3(data[field]) then
 			return false, "Invalid theme color: " .. field
@@ -199,6 +202,7 @@ local function currentThemeSnapshot(Library, name)
 	theme.FooterText = colorToHex(current.FooterText)
 	theme.Transparency = window and window:GetTransparency() or 1
 	theme.CornerRadius = window and window:GetCornerRadius() or 4
+	theme.BackgroundImage = window and window.BackgroundImageSource or nil
 
 	return theme
 end
@@ -270,6 +274,7 @@ function ThemeManager:ApplyTheme(name, themeType)
 
 	local win = Library.ActiveWindow
 	if win then
+		if data.BackgroundImage ~= nil then win:SetBackgroundImage(data.BackgroundImage) end
 		local transparency = tonumber(data.Transparency)
 		if transparency then
 			win:SetTransparency(math.max(0.1, math.min(1, transparency)))
