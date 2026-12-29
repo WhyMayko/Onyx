@@ -418,6 +418,72 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("multi dropdown click can deselect and respects limits", function()
+        local calls = 0
+        local multi = section:AddDropdown("ClickMulti", { Values = { "A", "B" }, Multi = true, Default = { "A" }, AllowNull = true, Max = 1, Callback = function() calls = calls + 1 end })
+        local oldText, oldSquare, oldClick, oldShadow = window._text, window._square, window._clickFor, window._drawDropShadow
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            window._text, window._square, window._drawDropShadow = function() end, function() end, function() end
+            local chosen = 1
+            window._clickFor = function(_, owner, x, y) return y == multi.Widget.popup.y + 2 + (chosen - 1) * 21 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = multi.Widget, nil, false, false
+            multi.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+            window:_renderDropdownPopup()
+            assert(not multi.Value.A and calls == 1)
+            window:_renderDropdownPopup()
+            assert(multi.Value.A and calls == 2)
+            chosen = 2; window:_renderDropdownPopup()
+            assert(multi.Value.A and not multi.Value.B and calls == 2)
+            multi.Widget.min = 1; chosen = 1; window:_renderDropdownPopup()
+            assert(multi.Value.A and calls == 2)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldClick, oldShadow
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("multi dropdown respects AllowNull when clicking its last selection", function()
+        local required = section:AddDropdown("RequiredMulti", { Values = { "A" }, Multi = true, Default = { "A" } })
+        local optional = section:AddDropdown("OptionalMulti", { Values = { "A" }, Multi = true, Default = { "A" }, AllowNull = true })
+        local oldText, oldSquare, oldClick, oldShadow = window._text, window._square, window._clickFor, window._drawDropShadow
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            window._text, window._square, window._drawDropShadow, window._clickFor = function() end, function() end, function() end, function() return true end
+            window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = nil, false, false
+            for _, handle in ipairs({ required, optional }) do
+                handle.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = true }
+                window.DropdownTarget = handle.Widget
+                window:_renderDropdownPopup()
+            end
+            assert(required.Value.A and not optional.Value.A)
+        end)
+        window._text, window._square, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldClick, oldShadow
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        required:Destroy(); optional:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("color swatch closes its own popup on a second click", function()
+        local picker = section:AddColorPicker("TogglePicker", { Default = Color3.new(1, 1, 1) })
+        local oldSquare, oldHover, oldFocus = window._square, window._hover, window._focusClick
+        local oldTarget, oldDrag, oldInput = window.ColorPickerTarget, window.ColorPickerDrag, window.InputFocus
+        local ok, reason = pcall(function()
+            window._square, window._hover, window._focusClick = function() end, function() return false end, function() return true end
+            window.ColorPickerTarget, window.ColorPickerDrag, window.InputFocus = nil, nil, nil
+            window:_renderColorSwatch(picker.Widget, 0, 0, 18, 1)
+            assert(window.ColorPickerTarget == picker.Widget and window.InputFocus == picker.Widget)
+            window.ColorPickerDrag = "sv"
+            window:_renderColorSwatch(picker.Widget, 0, 0, 18, 1)
+            assert(window.ColorPickerTarget == nil and window.ColorPickerDrag == nil and window.InputFocus == nil)
+        end)
+        window._square, window._hover, window._focusClick = oldSquare, oldHover, oldFocus
+        window.ColorPickerTarget, window.ColorPickerDrag, window.InputFocus = oldTarget, oldDrag, oldInput
+        picker:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)

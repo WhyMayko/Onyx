@@ -4728,7 +4728,7 @@ function Onyx:CreateWindow(options)
 
         if not disabled and self:_focusClick(swatchX, swatchY, swatchSize, swatchSize, widget) then
             local close = self.ColorPickerTarget == widget
-            self.ColorPickerTarget = close and nil or widget
+            if close then self.ColorPickerTarget = nil; self.ColorPickerDrag = nil else self.ColorPickerTarget = widget end
             self:_closeFloating("colorpicker")
             if close then
                 self:_releaseInteraction(widget)
@@ -5714,12 +5714,12 @@ function Onyx:CreateWindow(options)
                             selectedCount = selectedCount + 1
                         end
                     end
-                    local minLimit = widget.min or 0
+                    local minLimit = math.max(widget.min or 0, widget.allowNull and 0 or 1)
                     local maxLimit = widget.max or math.huge
                     if isSelected and selectedCount <= minLimit then
                     elseif not isSelected and selectedCount >= maxLimit then
                     else
-                        widget.selected[option] = isSelected and nil or true
+                        if isSelected then widget.selected[option] = nil else widget.selected[option] = true end
                         _fire(widget, widget.selected)
                     end
                 else
@@ -8491,6 +8491,7 @@ function Onyx:CreateWindow(options)
                     optionLabels = optionLabels,
                     optionSource = optionSource,
                     selected = selected,
+                    allowNull = config.AllowNull == true,
                     _default = resolvedDefault,
                     min = config.Min or 0,
                     max = config.Max or math.huge,
