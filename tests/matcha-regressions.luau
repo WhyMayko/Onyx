@@ -624,6 +624,53 @@ local ok, result = pcall(function()
         assert(manager:LoadJSON(originalTheme))
     end)
 
+    test("existing themes require confirmation and filename collisions are rejected", function()
+        local files = { files = {}, writes = 0 }
+        local manager, community = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        assert(manager:SaveCustomTheme("Alpha?", { name = "Alpha?", AccentColor = "#123456" }))
+        local group = tab:AddLeftGroupbox("ThemeOverwriteAudit")
+        manager:CreateThemeManager(group)
+        local create
+        for _, widget in ipairs(group.widgets) do
+            if widget.type == "button" and widget.label == "Create theme" then create = widget.callback end
+        end
+        library.Options.ThemeManager_CustomThemeName:SetValue("Alpha*")
+        create()
+        assert(files.writes == 1 and manager.CustomThemes["Alpha?"] and not manager.CustomThemes["Alpha*"])
+        local saved, reason = manager:SaveCustomTheme("Alpha*", { name = "Alpha*" })
+        assert(not saved and tostring(reason):find("conflicts", 1, true) and files.writes == 1)
+        files.download = game:GetService("HttpService"):JSONEncode({ name = "Alpha*", AccentColor = "#654321" })
+        community.loadTheme("Alpha*")
+        assert(files.writes == 1 and files.warning and manager.CustomThemes["Alpha?"])
+        library.Options.ThemeManager_CustomThemeName:SetValue("Alpha?")
+        create()
+        local dialog = window.Dialogs[#window.Dialogs]
+        assert(files.writes == 1 and dialog and dialog.title == "Theme already exists")
+        dialog:Dismiss()
+        assert(files.writes == 1)
+        create()
+        dialog = window.Dialogs[#window.Dialogs]
+        for _, button in ipairs(dialog.buttons) do if button.Id == "Overwrite" then button.Callback(dialog) end end
+        dialog:Dismiss()
+        assert(files.writes == 2)
+        library.Options.MainColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        library.Options.FontColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        create()
+        dialog = window.Dialogs[#window.Dialogs]
+        assert(dialog.title == "Theme already exists")
+        for _, button in ipairs(dialog.buttons) do if button.Id == "Overwrite" then button.Callback(dialog) end end
+        dialog:Dismiss()
+        local contrastDialog = window.Dialogs[#window.Dialogs]
+        assert(contrastDialog ~= dialog and contrastDialog.title == "Low contrast theme" and files.writes == 2)
+        for _, button in ipairs(contrastDialog.buttons) do if button.Id == "Save" then button.Callback(contrastDialog) end end
+        contrastDialog:Dismiss()
+        assert(files.writes == 3)
+        group:Destroy()
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
     test("theme write failures preserve previous state", function()
         local files = { files = {}, writes = 0, failWrite = true }
         local manager = buildFakeThemeManager(files)
@@ -640,13 +687,13 @@ local ok, result = pcall(function()
         assert(not saved and tostring(reason):find("write denied", 1, true) and manager.DefaultTheme == priorDefault)
         saved, reason = manager:ResetDefault()
         assert(not saved and tostring(reason):find("write denied", 1, true) and manager.DefaultTheme == priorDefault)
-        files.download = game:GetService("HttpService"):JSONEncode({ name = "Remote", AccentColor = "#123456" })
+        files.download = game:GetService("HttpService"):JSONEncode({ name = "OriginalName", AccentColor = "#123456" })
         local imported, importError = manager:Add("Remote")
         assert(not imported and tostring(importError):find("write denied", 1, true))
         assert(manager.CustomThemes.Remote == nil and applied == 0 and files.writes == 0)
         files.failWrite = false
         assert(manager:Add("Remote"))
-        assert(manager.CustomThemes.Remote and applied == 1 and files.writes == 1)
+        assert(manager.CustomThemes.Remote and manager.CustomThemes.Remote.name == "Remote" and applied == 1 and files.writes == 1)
         assert(manager:SaveDefault("Remote", "local") and manager.DefaultTheme.Name == "Remote")
         assert(manager:SetDefaultTheme("Light") and manager.DefaultTheme.Name == "Light")
         assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")

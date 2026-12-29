@@ -353,8 +353,9 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 
 	local theme
 	if type(overrideData) == "table" then
-		theme = overrideData
-		theme.name = theme.name or name
+		theme = {}
+		for key, value in pairs(overrideData) do theme[key] = value end
+		theme.name = name
 	else
 		local existingTheme = self.CustomThemes[name] or {}
 		theme = currentThemeSnapshot(Library, name)
@@ -371,9 +372,16 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 		end
 	end
 
+	local path = ThemeFolder .. "/" .. fileName(name)
+	if isfile(path) then
+		local existing = readTable(path)
+		if existing.name and existing.name ~= name then
+			return false, "Theme filename conflicts with " .. tostring(existing.name)
+		end
+	end
 	local valid, reason = validateTheme(theme)
 	if not valid then return false, reason end
-	local ok, err = writeTable(ThemeFolder .. "/" .. fileName(name), theme)
+	local ok, err = writeTable(path, theme)
 	if not ok then
 		return false, err
 	end
@@ -615,7 +623,21 @@ function ThemeManager:CreateThemeManager(groupbox)
 			return
 		end
 
-		saveTheme(name, false)
+		local path = ThemeFolder .. "/" .. fileName(name)
+		if not isfile(path) then return saveTheme(name, false) end
+		local existing = readTable(path)
+		if existing.name and existing.name ~= name then
+			Library:Notify("Theme name conflicts with " .. tostring(existing.name), 4)
+			return
+		end
+		Library.ActiveWindow:AddDialog({
+			Title = "Theme already exists",
+			Description = string.format("Overwrite theme %q?", name),
+			FooterButtons = {
+				Cancel = { Title = "Cancel", Order = 1 },
+				Overwrite = { Title = "Overwrite", Variant = "Primary", Order = 2, Callback = function() saveTheme(name, false) end },
+			},
+		})
 	end)
 
 	groupbox:AddDivider()
@@ -858,16 +880,12 @@ _G.community.loadTheme = function(name)
 			warn("community.loadTheme: " .. reason)
 			return
 		end
-		ensureFolder(ThemeFolder)
-		local path = ThemeFolder .. "/" .. tostring(name):gsub("[^%w%s_%-]", "_") .. ".txt"
-		local writeOk = pcall(writefile, path, source)
-		if not writeOk then
-			warn("community.loadTheme: failed to save file")
+		local saved, err = ThemeManager:SaveCustomTheme(name, data)
+		if not saved then
+			warn("community.loadTheme: failed to save file: " .. tostring(err))
 			return
 		end
-		data.name = data.name or name
-		ThemeManager.CustomThemes[data.name] = data
-		local applied, err = ThemeManager:ApplyTheme(data.name, "local")
+		local applied, err = ThemeManager:ApplyTheme(name, "local")
 		if not applied then warn("community.loadTheme: " .. tostring(err)) end
 	end)
 end
