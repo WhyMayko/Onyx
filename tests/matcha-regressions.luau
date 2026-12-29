@@ -2757,6 +2757,25 @@ local ok, result = pcall(function()
         assert(tm.ContrastLabel.Widget.color == nil, "Good contrast label must reset color!")
         tab:Destroy()
     end)
+
+    test("Library.Toggled and SetKeybindMenuVisible stay synchronized", function()
+        local prevOpen = window.Open
+        window:SetVisible(false)
+        assert(window.Open == false and library.Toggled == false)
+        library:Toggle(true)
+        assert(window.Open == true and library.Toggled == true)
+        library:Toggle()
+        assert(window.Open == false and library.Toggled == false)
+        window:SetVisible(prevOpen)
+        assert(library.Toggled == (prevOpen == true))
+
+        local prevKm = window.ShowKeybindMenu
+        library:SetKeybindMenuVisible(true)
+        assert(window.ShowKeybindMenu == true)
+        library:SetKeybindMenuVisible(false)
+        assert(window.ShowKeybindMenu == false)
+        window:SetKeybindMenuVisible(prevKm == true)
+    end)
 end)
 
 if not ok then

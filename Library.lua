@@ -1639,7 +1639,7 @@ function Onyx:SetWatermarkVisibility(visible)
 end
 function Onyx:SetKeybindMenuVisible(state)
     if self.ActiveWindow then
-        self.ActiveWindow.ShowKeybindMenu = state == true
+        self.ActiveWindow:SetKeybindMenuVisible(state)
     end
 end
 function Onyx:SetFont(_)
@@ -3414,6 +3414,7 @@ function Onyx:CreateWindow(options)
 
     function Window:_setOpen(state)
         self.Open = state == true
+        Onyx.Toggled = self.Open
         self:_clearInteraction()
         self:_updateInputBlock()
     end
