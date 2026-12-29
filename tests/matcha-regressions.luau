@@ -228,6 +228,24 @@ local ok, result = pcall(function()
         bounded:Destroy()
     end)
 
+    test("slider exposes current bounds and affixes", function()
+        local calls = 0
+        local slider = section:AddSlider("boundsAudit", { Min = 0, Max = 10, Default = 5, Prefix = "$", Suffix = "m", Callback = function() calls = calls + 1 end })
+        local ok, reason = pcall(function()
+            assert(slider.Min == 0 and slider.Max == 10 and slider.Prefix == "$" and slider.Suffix == "m")
+            slider:SetMin(2); slider:SetMax(8); slider:SetPrefix("+"); slider:SetSuffix("s")
+            assert(slider.Min == 2 and slider.Max == 8 and slider.Prefix == "+" and slider.Suffix == "s")
+            assert(slider.Widget.Min == 2 and slider.Widget.Max == 8)
+            slider.Min, slider.Max, slider.Prefix, slider.Suffix = 3, 7, "-", "kg"
+            assert(slider.Min == 3 and slider.Max == 7 and slider.Prefix == "-" and slider.Suffix == "kg")
+            assert(not pcall(function() slider.Max = 3 end) and slider.Max == 7)
+            slider:SetValue(7); slider.Max = 6
+            assert(slider.Value == 6 and slider.Max == 6 and calls == 2)
+        end)
+        slider:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("pair lifecycle and popup cleanup", function()
         local left = section:AddButton({ Text = "Left" })
         local right = left:AddButton({ Text = "Right" })

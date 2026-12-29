@@ -1216,7 +1216,7 @@ local function makeHandle(widget)
         if widget.type == "slider" then
             value = tonumber(value)
             assert(value and value < widget.max, "Slider minimum must be lower than maximum!")
-            widget.min = value
+            widget.min, widget.Min = value, value
             if widget.value < value then handle:Set(value) end
         end
     end
@@ -1224,7 +1224,7 @@ local function makeHandle(widget)
         if widget.type == "slider" then
             value = tonumber(value)
             assert(value and value > widget.min, "Slider maximum must be greater than minimum!")
-            widget.max = value
+            widget.max, widget.Max = value, value
             if widget.value > value then handle:Set(value) end
         end
     end
@@ -1429,6 +1429,12 @@ local function makeHandle(widget)
             if k == "Disabled" then
                 return widget.disabled == true
             end
+            if widget.type == "slider" then
+                if k == "Min" then return widget.min end
+                if k == "Max" then return widget.max end
+                if k == "Prefix" then return widget.prefix end
+                if k == "Suffix" then return widget.suffix end
+            end
             if k == "MenuVisible" and widget.type == "keybind" then return widget.menuVisible ~= false end
             if k == "NoUI" and widget.type == "keybind" then return widget.noUI == true end
             if k == "Transparency" and widget.type == "colorpicker" then
@@ -1445,6 +1451,12 @@ local function makeHandle(widget)
         __newindex = function(t, k, v)
             if k == "Value" then
                 return t:Set(v)
+            end
+            if widget.type == "slider" then
+                if k == "Min" then return t:SetMin(v) end
+                if k == "Max" then return t:SetMax(v) end
+                if k == "Prefix" then return t:SetPrefix(v) end
+                if k == "Suffix" then return t:SetSuffix(v) end
             end
             if k == "Mode" then
                 widget.mode = v
