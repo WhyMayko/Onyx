@@ -34,6 +34,8 @@ For isolated dropdown, slider, search and keybind tests without Matcha, run `pyt
 
 Pass `MaxHeight` when creating a groupbox or tabbox, or call `SetMaxHeight(height)` on it. A subtab can override the tabbox limit through `Tabbox:AddTab(name, icon, height)` or `Subtab:SetMaxHeight(height)`; pass `nil` to clear a limit. Overflow in these sections and in popped-out sections uses a draggable scrollbar. Mouse-wheel reading is not documented by Matcha.
 
+Dropdown option arrays can include `Library:DropdownDivider("Group")` to show an unselectable group heading; omit the title for a plain separator.
+
 ## Color Pickers
 
 Both attached and standalone color pickers use the same `18px` row height (+ `8px` section gap = `26px` pitch at 100% scale) and `18x18px` swatch:

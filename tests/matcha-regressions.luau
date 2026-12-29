@@ -335,6 +335,49 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("dropdown dividers group options without becoming selectable", function()
+        local divider = library:DropdownDivider("Group")
+        local calls = 0
+        local single = section:AddDropdown("Dividers", { Values = { "A", divider, "B" }, Default = 1, Searchable = true, Callback = function() calls = calls + 1 end })
+        local noDefault = section:AddDropdown("DividerDefault", { Values = { "A", divider, "B" }, Default = 2 })
+        local multi = section:AddDropdown("DividerMulti", { Values = { "A", divider, "B" }, Multi = true, Default = { "A", divider, "B" } })
+        local dictionary = section:AddDropdown("DividerDictionary", { Values = { skip = divider, b = "B" } })
+        local oldText, oldSquare, oldLine, oldClick, oldShadow = window._text, window._square, window._line, window._clickFor, window._drawDropShadow
+        local oldTarget, oldInput, oldClick1, oldHeld = window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held
+        local ok, reason = pcall(function()
+            assert(single.Value == "A")
+            assert(noDefault.Value == nil and multi.Value.A and multi.Value.B and not multi.Value[divider])
+            assert(dictionary.Values.skip == divider and #dictionary.Widget.options == 1)
+            dictionary:SetValue("skip"); assert(dictionary.Value == nil)
+            single:SetValue(divider)
+            assert(single.Value == "A")
+            local previousCalls, rows, lineCount = calls, {}, 0
+            window._text = function(_, value) rows[#rows + 1] = value end
+            window._square, window._drawDropShadow = function() end, function() end
+            window._line = function() lineCount = lineCount + 1 end
+            window._clickFor = function(_, owner, x, y) return y == single.Widget.popup.y + 23 end
+            window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = single.Widget, nil, false, false
+            single.Widget.popup = { x = 0, y = 0, w = 200, z = 1, multi = false }
+            window:_renderDropdownPopup()
+            assert(#rows == 3 and rows[1] == "A" and rows[2] == "Group" and rows[3] == "B")
+            assert(single.Value == "A" and calls == previousCalls)
+            rows = {}; single.Widget._searchText = "b"
+            window:_renderDropdownPopup()
+            assert(#rows == 2 and rows[1] == "Group" and rows[2] == "B")
+            rows = {}; single.Widget._searchText = "a"
+            window:_renderDropdownPopup()
+            assert(#rows == 1 and rows[1] == "A")
+            single:SetValues({ "A", library:DropdownDivider(), "B" })
+            rows, lineCount, single.Widget._searchText = {}, 0, ""
+            window:_renderDropdownPopup()
+            assert(#rows == 2 and rows[1] == "A" and rows[2] == "B" and lineCount == 1)
+        end)
+        window._text, window._square, window._line, window._clickFor, window._drawDropShadow = oldText, oldSquare, oldLine, oldClick, oldShadow
+        window.DropdownTarget, window.InputFocus, window.Mouse1Clicked, window.Mouse1Held = oldTarget, oldInput, oldClick1, oldHeld
+        single:Destroy(); noDefault:Destroy(); multi:Destroy(); dictionary:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)

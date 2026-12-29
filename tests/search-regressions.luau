@@ -53,6 +53,11 @@ window.SearchText = "visible name"
 assert(window:_matchesSearch(dictionaryDropdown, { Name = "Main" }))
 window.SearchText = "beta"
 print("PASS dropdown dictionary labels participate in global search")
+local ignoredDivider = { type = "dropdown", label = "Choice", options = { Onyx:DropdownDivider("HiddenGroup"), "Plain" } }
+window.SearchText = "hiddengroup"
+assert(not window:_matchesSearch(ignoredDivider, { Name = "Main" }))
+window.SearchText = "beta"
+print("PASS dropdown dividers do not match global search")
 local box = {
     type = "sectiontabs", active = 1, _section = { Name = "Main" },
     tabs = {

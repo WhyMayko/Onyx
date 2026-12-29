@@ -860,9 +860,15 @@ local function _fire(w, ...)
     safeCall(w.callback, ...)
     safeCall(w.changed, ...)
 end
+local function isDropdownDivider(value)
+    return type(value) == "table" and value.DropdownDivider == true
+end
+function Onyx:DropdownDivider(title)
+    return { DropdownDivider = true, Title = title }
+end
 local function hasOption(options, value)
     for _, option in ipairs(options) do
-        if option == value then return true end
+        if option == value and not isDropdownDivider(option) then return true end
     end
     return false
 end
@@ -886,7 +892,7 @@ local function normalizeDropdownValues(values)
         return dense, nil, values
     end
     local keys = {}
-    for key in pairs(values) do keys[#keys + 1] = key end
+    for key, value in pairs(values) do if not isDropdownDivider(value) then keys[#keys + 1] = key end end
     return keys, values, nil
 end
 local function setDropdownOptions(widget, values)
@@ -930,7 +936,7 @@ local function updateDropdownOptions(widget, values)
     setDropdownOptions(widget, values)
     invalidateSearch(widget)
     local available = {}
-    for _, value in ipairs(widget.options) do available[value] = true end
+    for _, value in ipairs(widget.options) do if not isDropdownDivider(value) then available[value] = true end end
     local changed = false
     if widget.type == "multidropdown" then
         for value in pairs(widget.selected) do
@@ -3815,7 +3821,7 @@ function Onyx:CreateWindow(options)
             if score == nil and (widget.type == "dropdown" or widget.type == "multidropdown") then
                 for i, value in ipairs(widget.options) do
                     if i > 200 then break end
-                    if searchTextScore(value, search) ~= nil or searchTextScore(dropdownLabel(widget, value), search) ~= nil then score = 0; break end
+                    if not isDropdownDivider(value) and (searchTextScore(value, search) ~= nil or searchTextScore(dropdownLabel(widget, value), search) ~= nil) then score = 0; break end
                 end
             end
         end
@@ -5523,8 +5529,12 @@ function Onyx:CreateWindow(options)
         local filteredOptions = {}
 
         if searchable and searchText ~= "" then
+            local divider
             for _, opt in ipairs(widget.options) do
-                if dropdownListLabel(widget, opt):lower():find(searchText, 1, true) then
+                if isDropdownDivider(opt) then
+                    divider = opt
+                elseif dropdownListLabel(widget, opt):lower():find(searchText, 1, true) then
+                    if divider then filteredOptions[#filteredOptions + 1] = divider; divider = nil end
                     filteredOptions[#filteredOptions + 1] = opt
                 end
             end
@@ -5586,6 +5596,19 @@ function Onyx:CreateWindow(options)
             end
             local optionLabel = dropdownLabel(widget, option)
             local oy = listStartY + (i - 1) * itemH
+            if isDropdownDivider(option) then
+                local title = option.Title and tostring(option.Title) or ""
+                local textX = info.x + math.floor(8 * scale)
+                local textW = 0
+                if title ~= "" then
+                    title = fitTextToWidth(title, listW - math.floor(16 * scale), 12, Theme.Font)
+                    textW = estimateTextWidth(title, 12, Theme.Font) + math.floor(6 * scale)
+                    self:_text(title, textX, oy + math.floor(4 * scale), Theme.Muted, 12, Drawing.Fonts.SystemBold, false, true, info.z + 6)
+                end
+                local lineX = textX + textW
+                self:_line(lineX, oy + math.floor(itemH / 2), info.x + listW - math.floor(8 * scale), oy + math.floor(itemH / 2), Theme.Outline, 1, info.z + 4)
+                continue
+            end
             local selected = false
             if info.multi then
                 selected = widget.selected[option] == true
