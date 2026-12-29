@@ -655,6 +655,40 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("color picker accepts and validates hexadecimal and RGB input", function()
+        local calls = 0
+        local picker = section:AddColorPicker("EditableColor", { Default = Color3.fromRGB(255, 255, 255), Transparency = 0.5, Callback = function() calls = calls + 1 end })
+        local oldRead, oldKey, oldRepeat, oldHotkeys = window._readTextInput, window._keyPressed, window._readBackspaceRepeat, window._processHotkeys
+        local oldTarget, oldInput = window.ColorPickerTarget, window.InputFocus
+        local ok, reason = pcall(function()
+            local nextChar, escape = nil, false
+            window._readTextInput = function() local value = nextChar; nextChar = nil; return value end
+            window._keyPressed = function(_, key) return key == 0x1B and escape end
+            window._readBackspaceRepeat = function() return false end
+            window._processHotkeys = function() assert(false, "Hotkeys ran while editing color!") end
+            window.ColorPickerTarget, window.InputFocus = picker.Widget, picker.Widget
+            local function typeText(text)
+                for i = 1, #text do nextChar = text:sub(i, i); window:_handleGlobalInput() end
+            end
+            window:_beginColorEdit(picker.Widget, "hex", "#FFFFFF80")
+            typeText("#FF008080"); nextChar = "enter"; window:_handleGlobalInput()
+            assert(math.abs(picker.Value.R - 1) < 0.001 and math.abs(picker.Value.G) < 0.001 and math.abs(picker.Value.B - 128 / 255) < 0.001)
+            assert(math.abs(picker.Transparency - (1 - 128 / 255)) < 0.001 and calls == 1)
+            window:_beginColorEdit(picker.Widget, "rgb", "255, 0, 128")
+            typeText("12, 34, 56"); nextChar = "enter"; window:_handleGlobalInput()
+            assert(math.abs(picker.Value.R - 12 / 255) < 0.001 and math.abs(picker.Value.G - 34 / 255) < 0.001 and math.abs(picker.Value.B - 56 / 255) < 0.001 and calls == 2)
+            window:_beginColorEdit(picker.Widget, "rgb", "12, 34, 56")
+            typeText("999, 2, 3"); nextChar = "enter"; window:_handleGlobalInput()
+            assert(picker.Widget._colorEdit.invalid and calls == 2)
+            escape = true; window:_handleGlobalInput()
+            assert(picker.Widget._colorEdit == nil and calls == 2)
+        end)
+        window._readTextInput, window._keyPressed, window._readBackspaceRepeat, window._processHotkeys = oldRead, oldKey, oldRepeat, oldHotkeys
+        window.ColorPickerTarget, window.InputFocus = oldTarget, oldInput
+        picker:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)
@@ -2536,6 +2570,192 @@ local ok, result = pcall(function()
         assert(library.Tabs["RegistryParent/Child"] == child)
         parent:Destroy()
         assert(library.Tabs.RegistryParent == nil and library.Tabs["RegistryParent/Child"] == nil)
+    end)
+
+    test("floating overlays and popouts render above main window chrome", function()
+        local tab = window:AddTab("ZOrderAudit")
+        local group = tab:AddLeftGroupbox("FloatGroup")
+        group:AddToggle("zOrderToggle", { Text = "Item" })
+        local maxWindowChromeZ, minPopoutZ, minKeybindZ = 0, math.huge, math.huge
+        local oldSquare = window._square
+        local oldOpen = window.Open
+        local oldKm = window.ShowKeybindMenu
+        local ok, reason = pcall(function()
+            window.Open = true
+            window.ShowKeybindMenu = true
+            group:SetPoppedOut(true, { X = 100, Y = 100 })
+            window._square = function(self, x, y, w, h, color, filled, trans, corner, z)
+                local resolved = self:_zIndex(z, 1)
+                if self._renderingMainWindow then
+                    if resolved > maxWindowChromeZ then maxWindowChromeZ = resolved end
+                elseif resolved >= 1140 and resolved < 1300 then
+                    if resolved < minPopoutZ then minPopoutZ = resolved end
+                elseif resolved >= 1110 and resolved < 1140 then
+                    if resolved < minKeybindZ then minKeybindZ = resolved end
+                end
+                return nil
+            end
+            window:_render()
+            assert(maxWindowChromeZ > 0 and minKeybindZ > maxWindowChromeZ, "KeybindMenu must render above main window chrome!")
+            assert(minPopoutZ > maxWindowChromeZ, "PoppedOut section must render above main window chrome!")
+        end)
+        window._square = oldSquare
+        window.Open = oldOpen
+        window.ShowKeybindMenu = oldKm
+        group:SetPoppedOut(false)
+        tab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("color picker inline edit commits on outside click and preserves editing on re-click", function()
+        local picker = section:AddColorPicker("ColorEditCommit", { Default = Color3.fromRGB(10, 20, 30) })
+        local oldTarget, oldInput, oldClick, oldOver = window.ColorPickerTarget, window.InputFocus, window.Mouse1Clicked, window._over
+        local ok, reason = pcall(function()
+            picker.Widget.popup = { x = 100, y = 100, w = 234, h = 240, swatchX = 300, swatchY = 500, swatchSize = 18 }
+            window.ColorPickerTarget, window.InputFocus = picker.Widget, picker.Widget
+            window:_beginColorEdit(picker.Widget, "hex", "#0A141E")
+            picker.Widget._colorEdit.value = "#FF0000"
+            picker.Widget._colorEdit.selectAll = false
+            window.Mouse1Clicked = true
+            window._over = function() return false end
+            assert(window:_consumeOutsideFloatingClick() == true)
+            assert(window.ColorPickerTarget == nil and picker.Widget._colorEdit == nil)
+            assert(math.abs(picker.Value.R - 1) < 0.001 and picker.Value.G < 0.001 and picker.Value.B < 0.001)
+        end)
+        window.ColorPickerTarget, window.InputFocus, window.Mouse1Clicked, window._over = oldTarget, oldInput, oldClick, oldOver
+        picker:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("escape cancels keybind listening and blurs text inputs without binding escape", function()
+        local kb = section:AddKeybind("EscKey", { Default = "F", Mode = "Toggle" })
+        local inp = section:AddInput("EscInput", { Default = "KeepMe", Finished = true })
+        assert(inp.Widget.clearTextOnFocus == false)
+        local oldKey, oldRead = window._keyPressed, window._readTextInput
+        local oldListen, oldSearch, oldText, oldDropSearch = window.KeyListenTarget, window.SearchFocused, window.TextTarget, window.DropdownSearch
+        local ok, reason = pcall(function()
+            window._keyPressed = function(_, key) return key == 0x1B end
+            window._readTextInput = function() return nil end
+            window:_startListening(kb.Widget)
+            window:_handleGlobalInput()
+            assert(window.KeyListenTarget == nil and kb.Widget.listening == false and kb.Value == "F")
+            window.SearchFocused = true
+            window:_handleGlobalInput()
+            assert(window.SearchFocused == false)
+            window.TextTarget = inp.Widget
+            window:_handleGlobalInput()
+            assert(window.TextTarget == nil and inp.Value == "KeepMe")
+        end)
+        window._keyPressed, window._readTextInput = oldKey, oldRead
+        window.KeyListenTarget, window.SearchFocused, window.TextTarget, window.DropdownSearch = oldListen, oldSearch, oldText, oldDropSearch
+        kb:Destroy()
+        inp:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("ForceCheckbox and toggle addon click isolation work cleanly", function()
+        local oldForce = library.ForceCheckbox
+        library.ForceCheckbox = true
+        local forced = section:AddToggle("ForcedBox", { Text = "Forced", Default = false })
+        library.ForceCheckbox = oldForce
+        assert(forced.Widget.type == "checkbox")
+        forced:Destroy()
+
+        local tog = section:AddToggle("AddonGuardToggle", { Text = "Guard", Default = false })
+        tog:AddColorPicker("AddonGuardColor", { Default = Color3.fromRGB(255, 0, 0), Disabled = true })
+        local oldOver, oldClick, oldSquare, oldText, oldCircle = window._over, window.Mouse1Clicked, window._square, window._text, window._circle
+        local ok, reason = pcall(function()
+            window._square = function() end
+            window._text = function() end
+            window._circle = function() end
+            -- Simulate click landing inside the addon swatch area (x=10, w=200 -> switchX=178, addonStartX=154..172)
+            window._over = function(_, rx, ry, rw, rh)
+                return 160 >= rx and 160 <= rx + rw and 25 >= ry and 25 <= ry + rh
+            end
+            window.Mouse1Clicked = true
+            window:_renderToggle(tog.Widget, 10, 20, 200, 10)
+            assert(tog.Value == false, "Clicking disabled addon must not flip parent toggle!")
+        end)
+        window._over, window.Mouse1Clicked, window._square, window._text, window._circle = oldOver, oldClick, oldSquare, oldText, oldCircle
+        tog:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("notifications invoke onDismiss once and dialogs wrap long messages", function()
+        local dismissed = 0
+        local n = library:Notify("LongNotificationWordWithoutSpacesToForceWrappingProperly", "Title", 5)
+        n.onDismiss(function() dismissed = dismissed + 1 end)
+        n.destroy()
+        assert(dismissed == 1)
+        library.NotificationManager:RenderNotifications(window)
+        assert(dismissed == 1, "onDismiss must not fire twice!")
+
+        local dlg = window:AddDialog({
+            Title = "WrapTest",
+            Description = "This is a deliberately long dialog description that should wrap cleanly across multiple lines inside a narrow modal.",
+            Width = 220,
+            Buttons = { { Title = "OK", Primary = true } },
+        })
+        local drawnLines = 0
+        local oldText, oldSquare, oldLine = window._text, window._square, window._line
+        local ok, reason = pcall(function()
+            window._square = function() end
+            window._line = function() end
+            window._text = function(_, text)
+                if type(text) == "string" and text ~= "WrapTest" and text ~= "OK" then
+                    drawnLines = drawnLines + 1
+                end
+            end
+            library.DialogManager:RenderDialogs(window)
+            assert(drawnLines >= 2, "Dialog description should wrap into multiple lines!")
+        end)
+        window._text, window._square, window._line = oldText, oldSquare, oldLine
+        dlg:Destroy()
+        library.DialogManager:RenderDialogs(window)
+        assert(ok, tostring(reason))
+    end)
+
+    test("popped out sections default relative to window position and clear drag on interaction reset", function()
+        local tab = window:AddTab("PopoutPosAudit")
+        local grp = tab:AddLeftGroupbox("PosGroup")
+        grp:AddLabel("Hello")
+        window.Position = Vector2.new(250, 140)
+        window.Size = Vector2.new(600, 500)
+        grp:SetPoppedOut(true)
+        local oldSquare, oldText, oldLine = window._square, window._text, window._line
+        local ok, reason = pcall(function()
+            window._square = function() end
+            window._text = function() end
+            window._line = function() end
+            window:_renderPoppedOutSections()
+            assert(grp.PopOutPos ~= nil and grp.PopOutPos.X > 600, "PopOutPos should be placed relative to window.Position + window.Size!")
+            window.PopOutMove = { section = grp, offsetX = 0, offsetY = 0 }
+            window._profilePopoverOpen = true
+            window:_clearInteraction()
+            assert(window.PopOutMove == nil and window._profilePopoverOpen == false)
+        end)
+        window._square, window._text, window._line = oldSquare, oldText, oldLine
+        grp:SetPoppedOut(false)
+        tab:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
+    test("theme manager contrast label turns red on low contrast and resets on good contrast", function()
+        local state = { files = {}, writes = 0 }
+        local tm = buildFakeThemeManager(state)
+        tm:SetLibrary(library)
+        local tab = window:AddTab("ContrastColorAudit")
+        local box = tab:AddLeftGroupbox("ThemeColors")
+        tm:CreateThemeManager(box)
+        library.Options.BackgroundColor:SetValueRGB(Color3.fromRGB(0, 0, 0))
+        library.Options.MainColor:SetValueRGB(Color3.fromRGB(0, 0, 0))
+        library.Options.FontColor:SetValueRGB(Color3.fromRGB(10, 10, 10))
+        tm:UpdateContrastWarning()
+        assert(tm.ContrastLabel.Widget.color ~= nil, "Low contrast label must have warning color!")
+        library.Options.FontColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        tm:UpdateContrastWarning()
+        assert(tm.ContrastLabel.Widget.color == nil, "Good contrast label must reset color!")
+        tab:Destroy()
     end)
 end)
 

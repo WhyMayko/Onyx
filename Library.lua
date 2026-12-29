@@ -62,11 +62,12 @@ end
 local Theme
 local Layers = {
     Window = 1000,
-    PopOut = 1080,
-    Popup = 1200,
-    Notification = 1300,
-    Dialog = 1400,
-    Tooltip = 1350,
+    Floating = 1110,
+    PopOut = 1140,
+    Popup = 1300,
+    Notification = 1400,
+    Tooltip = 1450,
+    Dialog = 1500,
 }
 
 local TextManager = { TextChars = {} }
@@ -131,7 +132,7 @@ function TextManager:Fit(text, maxWidth, size, _, scale)
     if fullW <= maxWidth then
         return text
     end
-    local ellipsisW = s * (0.223 * 3)
+    local ellipsisW = s * (0.223 * 3) * fontWidthScale
     if maxWidth <= ellipsisW then
         return ""
     end
@@ -139,7 +140,7 @@ function TextManager:Fit(text, maxWidth, size, _, scale)
     local acc = 0
     local cut = 0
     for i = 1, #text do
-        local cw = s * (charWidths[text:sub(i, i)] or 0.458)
+        local cw = s * (charWidths[text:sub(i, i)] or 0.458) * fontWidthScale
         if acc + cw > targetW then
             break
         end
@@ -186,6 +187,7 @@ function TextManager:RenderInput(window, value, placeholder, x, y, width, option
 end
 
 
+local wrapTextLines
 local DialogManager = {}
 
 function DialogManager:SetLibrary(library)
@@ -384,7 +386,11 @@ function DialogManager:RenderDialogs(window)
 			dialog._dirtySort = false
 		end
 		local dw = math.floor(dialog.width * scale)
-		local dh = math.floor(math.max(120, 80 + #dialog.buttons * 10) * scale)
+		local pad = math.floor(12 * scale)
+		local lineH = math.floor(16 * scale)
+		local msgLines = wrapTextLines(dialog.message or "", math.max(40, dw - pad * 2), 14, 12, window.Theme.Font)
+		local contentH = math.floor(34 * scale) + (#msgLines * lineH) + math.floor(46 * scale)
+		local dh = math.max(math.floor(120 * scale), contentH + pad * 2)
 		local dx = math.floor((vp.X - dw) / 2)
 		local dy = math.floor((vp.Y - dh) / 2)
 		local backdropColor = BLACK
@@ -395,7 +401,6 @@ function DialogManager:RenderDialogs(window)
 		window:_square(dx, dy, dw, dh, panelColor, true, 1, 8, z + 1)
 		window:_square(dx, dy, dw, dh, panelOutline, false, 1, 8, z + 2)
 
-		local pad = math.floor(12 * scale)
 		local titleY = dy + pad
 		window:_text(
 			TM:Fit(dialog.title, dw - pad * 2, 18, window.Theme.Font, scale),
@@ -407,8 +412,9 @@ function DialogManager:RenderDialogs(window)
 		window:_line(dx + pad, titleY + math.floor(22 * scale), dx + dw - pad, titleY + math.floor(22 * scale), window.Theme.Outline, 1, z + 3)
 
 		local msgY = titleY + math.floor(30 * scale)
-		local msg = TM:Fit(dialog.message, dw - pad * 2, 14, window.Theme.Font, scale)
-		window:_text(msg, dx + pad, msgY, window.Theme.Muted, 14, Drawing.Fonts.SystemBold, false, false, z + 3)
+		for lineIdx, lineText in ipairs(msgLines) do
+			window:_text(lineText, dx + pad, msgY + (lineIdx - 1) * lineH, window.Theme.Muted, 14, Drawing.Fonts.SystemBold, false, false, z + 3)
+		end
 
 		local btnY = dy + dh - math.floor(36 * scale)
 		local btnGap = math.floor(8 * scale)
@@ -449,11 +455,10 @@ function DialogManager:RenderDialogs(window)
 
 			window:_square(bx, btnY, bw, btnH, animatedButton, true, 1, 5, z + 4)
 			window:_square(bx, btnY, bw, btnH, animatedOutline, false, 1, 5, z + 5)
-			window:_text(
+			window:_textCenter(
 				TM:Fit(btnLabel, bw - math.floor(12 * scale), 14, window.Theme.Font, scale),
-				bx + math.floor(bw / 2), btnY + math.floor(6 * scale),
-				textColor,
-				14, Drawing.Fonts.SystemBold, true, false, z + 6
+				bx, btnY, bw, btnH,
+				textColor, 14, z + 6
 			)
 
 			if dialog == topDialog and not btn.Disabled and hovered and window:_click(bx, btnY, bw, btnH, dialog) then
@@ -525,7 +530,8 @@ function NotificationManager:Notify(message, title, duration)
 	notif.destroy = function()
 		if notif.closed then return end
 		notif.closed = true
-		if type(notif._onDismiss) == "function" then
+		if not notif._dismissed and type(notif._onDismiss) == "function" then
+			notif._dismissed = true
 			pcall(notif._onDismiss)
 		end
 	end
@@ -592,7 +598,8 @@ function NotificationManager:RenderNotifications(window)
 	for i = #window.Notifications, 1, -1 do
 		local notif = window.Notifications[i]
 		if notif.closed or now >= notif.expires + slideTime then
-			if notif.closed and notif._onDismiss then
+			if not notif._dismissed and type(notif._onDismiss) == "function" then
+				notif._dismissed = true
 				local ok, err = pcall(notif._onDismiss)
 				if not ok then assert(false, "NotificationManager _onDismiss: " .. tostring(err) .. "!") end
 			end
@@ -632,10 +639,15 @@ function NotificationManager:RenderNotifications(window)
 						else
 							if current ~= "" then
 								pushLine(current)
-								current = word
-							else
-								pushLine(word)
-								current = ""
+							end
+							current = word
+							while current ~= "" and #lines < maxLines and TM:Measure(current, scaledTextSize, window.Theme.Font) > msgWidth do
+								local split = 1
+								while split < #current and TM:Measure(current:sub(1, split + 1), scaledTextSize, window.Theme.Font) <= msgWidth do
+									split = split + 1
+								end
+								pushLine(current:sub(1, split))
+								current = current:sub(split + 1)
 							end
 						end
 					end
@@ -1051,6 +1063,7 @@ local function makeHandle(widget)
             v = clamp(v, widget.min, widget.max)
             if widget.rounding ~= false then v = roundNumber(v, widget.rounding) end
             widget.value = clamp(v, widget.min, widget.max)
+            widget.Value = widget.value
             _fire(widget, widget.value)
         elseif widget.type == "dropdown" then
             if value == nil or hasOption(widget.options, value) then widget.value = value end
@@ -1171,6 +1184,9 @@ local function makeHandle(widget)
         widget.label = tostring(text or "")
         widget.text = tostring(text or "")
         invalidateSearch(widget)
+    end
+    function handle:SetColor(color)
+        widget.color = color
     end
     function handle:SetVisible(visible)
         widget.visible = visible == true
@@ -1517,7 +1533,10 @@ local function makeHandle(widget)
                 if type(widget._default) == "table" then
                     if #widget._default > 0 and type(widget._default[1]) ~= "boolean" then
                         for _, v in ipairs(widget._default) do
-                            local resolved = (not widget.optionLabels and type(v) == "number" and widget.options[v]) or v
+                            local resolved = v
+                            if not widget.optionLabels and type(v) == "number" and not hasOption(widget.options, v) and widget.options[v] ~= nil then
+                                resolved = widget.options[v]
+                            end
                             sel[resolved] = true
                         end
                     else
@@ -1976,7 +1995,7 @@ end
 
 local wrapCache = {}
 local wrapCacheCount = 0
-local function wrapTextLines(text, maxWidth, size, maxLines, font)
+wrapTextLines = function(text, maxWidth, size, maxLines, font)
     text = tostring(text or "")
     if text == "" then return { "" } end
     maxLines = maxLines or 8
@@ -2809,6 +2828,9 @@ function Onyx:CreateWindow(options)
         self.SliderTarget = nil
         self.ColorPickerDrag = nil
         self.KeybindMenuDrag = nil
+        self.PopOutDrag = nil
+        self.PopOutMove = nil
+        if self.Watermark then self.Watermark.dragging = false end
         for _, label in ipairs(self.DraggableLabels or {}) do label.dragging = false end
         for _, button in ipairs(self.DraggableButtons or {}) do button.pressed = false end
         for _, menu in ipairs(self.DraggableMenus or {}) do menu.dragging = false end
@@ -2921,8 +2943,10 @@ function Onyx:CreateWindow(options)
         local dropdownPopup = dropdown and dropdown.popup
         if dropdown and dropdownPopup then
             local popupH = dropdownPopup.h or (math.floor(4 * scale) + math.min(#dropdown.options, dropdown.maxVisible or 6) * math.floor(21 * scale))
-            local insideDropdown = self:_over(dropdownPopup.x, dropdownPopup.y - math.floor(22 * scale), dropdownPopup.w, popupH + math.floor(22 * scale))
-            if not insideDropdown then
+            local insidePopup = self:_over(dropdownPopup.x, dropdownPopup.y, dropdownPopup.w, popupH)
+            local insideBox = dropdownPopup.boxX ~= nil and self:_over(dropdownPopup.boxX, dropdownPopup.boxY, dropdownPopup.boxW, dropdownPopup.boxH)
+                or self:_over(dropdownPopup.x, dropdownPopup.y - math.floor(22 * scale), dropdownPopup.w, math.floor(22 * scale))
+            if not insidePopup and not insideBox then
                 dropdown._searchText = ""
                 finishDropdownDrag(dropdown, true)
                 self.DropdownTarget = nil
@@ -2936,8 +2960,12 @@ function Onyx:CreateWindow(options)
         local picker = self.ColorPickerTarget
         local pickerPopup = picker and picker.popup
         if picker and pickerPopup then
-            local insidePicker = self:_over(pickerPopup.x, pickerPopup.y - math.floor(22 * scale), pickerPopup.w, pickerPopup.h + math.floor(22 * scale))
-            if not insidePicker then
+            local insidePopup = self:_over(pickerPopup.x, pickerPopup.y, pickerPopup.w, pickerPopup.h)
+            local insideSwatch = pickerPopup.swatchX ~= nil and self:_over(pickerPopup.swatchX, pickerPopup.swatchY, pickerPopup.swatchSize, pickerPopup.swatchSize)
+                or self:_over(pickerPopup.x, pickerPopup.y - math.floor(22 * scale), pickerPopup.w, math.floor(22 * scale))
+            if not insidePopup and not insideSwatch then
+                if picker._colorEdit then self:_commitColorEdit(picker) end
+                picker._colorEdit = nil
                 self.ColorPickerTarget = nil
                 self.ColorPickerDrag = nil
                 self:_releaseInteraction(picker)
@@ -2975,15 +3003,18 @@ function Onyx:CreateWindow(options)
         if shouldBlock == self.LastRobloxInputBlocked then
             return nil
         end
+        local wasBlocked = self.LastRobloxInputBlocked == true
         if type(setrobloxinput) == "function" then
             setrobloxinput(not shouldBlock)
         end
-        task.spawn(function()
-            task.wait(0.1)
-            if type(mouse1click) == "function" then
-                mouse1click()
-            end
-        end)
+        if not shouldBlock and wasBlocked then
+            task.spawn(function()
+                task.wait(0.1)
+                if not self.Destroyed and self.LastRobloxInputBlocked == false and type(mouse1click) == "function" then
+                    mouse1click()
+                end
+            end)
+        end
         self.Mouse1Clicked = false
         self.Mouse1Held = false
         self.LastRobloxInputBlocked = shouldBlock
@@ -3144,11 +3175,18 @@ function Onyx:CreateWindow(options)
         if type(iskeypressed) == "function" and iskeypressed(0x11) and self:_keyPressed(0x5A) then
             return "clear"
         end
-        local shiftHeld = iskeypressed(0x10) or iskeypressed(0xA1)
+        local shiftHeld = iskeypressed(0x10) or iskeypressed(0xA0) or iskeypressed(0xA1)
         if self:_keyPressed(0xBD) then return shiftHeld and "_" or "-" end
-        if self:_keyPressed(0xBE) then return "." end
-        if self:_keyPressed(0xBF) then return "/" end
+        if self:_keyPressed(0xBB) then return shiftHeld and "+" or "=" end
+        if self:_keyPressed(0xBC) then return shiftHeld and "<" or "," end
+        if self:_keyPressed(0xBE) then return shiftHeld and ">" or "." end
+        if self:_keyPressed(0xBF) then return shiftHeld and "?" or "/" end
         if self:_keyPressed(0xBA) then return shiftHeld and ":" or ";" end
+        if self:_keyPressed(0xDB) then return shiftHeld and "{" or "[" end
+        if self:_keyPressed(0xDD) then return shiftHeld and "}" or "]" end
+        if self:_keyPressed(0xDE) then return shiftHeld and '"' or "'" end
+        if self:_keyPressed(0xDC) then return shiftHeld and "|" or "\\" end
+        if self:_keyPressed(0xC0) then return shiftHeld and "~" or "`" end
         if self:_keyPressed(0x6D) then return "-" end
         if self:_keyPressed(0x6E) then return "." end
         for key = 0x60, 0x69 do
@@ -3156,11 +3194,11 @@ function Onyx:CreateWindow(options)
                 return tostring(key - 0x60)
             end
         end
+        local shiftDigits = { [48] = ")", [49] = "!", [50] = "@", [51] = "#", [52] = "$", [53] = "%", [54] = "^", [55] = "&", [56] = "*", [57] = "(" }
         for key, char in pairs(TextChars) do
             if self:_keyPressed(key) then
                 if shiftHeld then
-                    if key == 51 then return "#" end
-                    return string.upper(char)
+                    return shiftDigits[key] or string.upper(char)
                 end
                 return char
             end
@@ -3229,6 +3267,7 @@ function Onyx:CreateWindow(options)
             finishDropdownDrag(self.DropdownTarget, not self.Destroyed)
         end
         self.DropdownTarget = nil
+        if self.ColorPickerTarget then self.ColorPickerTarget._colorEdit = nil end
         self.ColorPickerTarget = nil
         self.ColorPickerDrag = nil
         self.KeyListenTarget = nil
@@ -3248,6 +3287,10 @@ function Onyx:CreateWindow(options)
         self.DragOffset = nil
         self.ResizeOffset = nil
         self.KeybindMenuDrag = nil
+        self.PopOutDrag = nil
+        self.PopOutMove = nil
+        self._profilePopoverOpen = false
+        if self.Watermark then self.Watermark.dragging = false end
         self.BlockClicks = false
     end
     function Window:_claimInteraction(owner)
@@ -3342,6 +3385,7 @@ function Onyx:CreateWindow(options)
         end
         if except ~= "colorpicker" then
             local old = self.ColorPickerTarget
+            if old then old._colorEdit = nil end
             self.ColorPickerTarget = nil
             self.ColorPickerDrag = nil
             if old then
@@ -3374,8 +3418,47 @@ function Onyx:CreateWindow(options)
         self:_updateInputBlock()
     end
 
+    function Window:_beginColorEdit(widget, mode, value)
+        assert(mode == "hex" or mode == "rgb", "Invalid color input mode!")
+        widget._colorEdit = { mode = mode, value = value, selectAll = true, invalid = false }
+    end
+    function Window:_commitColorEdit(widget)
+        local edit = widget._colorEdit
+        local r, g, b, alpha
+        if edit.mode == "hex" then
+            local hex = edit.value:match("^#?(%x+)$")
+            if hex and (#hex == 6 or (#hex == 8 and widget.transparencyEnabled)) then
+                r, g, b = tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)
+                if #hex == 8 then alpha = 1 - tonumber(hex:sub(7, 8), 16) / 255 end
+            end
+        else
+            local red, green, blue = edit.value:match("^%s*(%d+)%s*,%s*(%d+)%s*,%s*(%d+)%s*$")
+            if red then r, g, b = tonumber(red), tonumber(green), tonumber(blue) end
+            if r and (r > 255 or g > 255 or b > 255) then r = nil end
+        end
+        if r == nil then edit.invalid = true; return false end
+        local old, oldAlpha = widget.value, widget.transparency
+        local color = Color3.fromRGB(r, g, b)
+        widget.value = color
+        widget.hue, widget.sat, widget.vib = rgbToHsv(color)
+        widget._lastSyncColor = color
+        if alpha ~= nil then widget.transparency = alpha end
+        widget._colorEdit = nil
+        if old.R ~= color.R or old.G ~= color.G or old.B ~= color.B or oldAlpha ~= widget.transparency then _fire(widget, widget.value, widget.transparency) end
+        return true
+    end
     function Window:_handleGlobalInput()
         if self.KeyListenTarget then
+            if self:_handleKeybindHoldClear(self.KeyListenTarget) then
+                return nil
+            end
+            if self:_keyPressed(0x1B) then
+                self.KeyListenTarget.listening = false
+                self.KeyListenTarget = nil
+                self.KeyListenStarted = 0
+                self:_releaseInteraction()
+                return nil
+            end
             local key = self:_readListenKey()
             if key then
                 if _isToggle(self.KeyListenTarget) then
@@ -3400,7 +3483,34 @@ function Onyx:CreateWindow(options)
         if self:_keyPressed(self.MenuKey) then
             self:_setOpen(not self.Open)
         end
+        local picker = self.ColorPickerTarget
+        if picker and picker._colorEdit then
+            local edit = picker._colorEdit
+            if self:_keyPressed(0x1B) then picker._colorEdit = nil; return end
+            local char = self:_readTextInput()
+            if char == "enter" then
+                self:_commitColorEdit(picker)
+            elseif char == "clear" then
+                edit.value, edit.selectAll, edit.invalid = "", false, false
+            elseif char == "backspace" or self:_readBackspaceRepeat() then
+                edit.value = edit.selectAll and "" or edit.value:sub(1, math.max(0, #edit.value - 1))
+                edit.selectAll, edit.invalid = false, false
+            elseif char then
+                local allowed = edit.mode == "hex" and char:match("^[%x#]$") or edit.mode == "rgb" and char:match("^[%d,%s]$")
+                local current = edit.selectAll and "" or edit.value
+                local limit = edit.mode == "hex" and 9 or 16
+                if allowed and #current < limit and (char ~= "#" or #current == 0) then
+                    edit.value, edit.selectAll, edit.invalid = current .. char, false, false
+                end
+            end
+            return
+        end
         if self.SearchFocused then
+            if self:_keyPressed(0x1B) then
+                self.SearchFocused = false
+                self:_releaseInteraction("Search", true)
+                return nil
+            end
             local char = self:_readTextInput()
             if char == "backspace" or self:_readBackspaceRepeat() then
                 self.SearchText = string.sub(self.SearchText, 1, math.max(0, #self.SearchText - 1))
@@ -3415,6 +3525,12 @@ function Onyx:CreateWindow(options)
             return nil
         end
         if self.DropdownSearch then
+            if self:_keyPressed(0x1B) then
+                local widget = self.DropdownSearch
+                self.DropdownSearch = nil
+                self:_releaseInteraction(widget)
+                return nil
+            end
             local char = self:_readTextInput()
             if char == "backspace" or self:_readBackspaceRepeat() then
                 self.DropdownSearch._searchText = string.sub(
@@ -3437,6 +3553,12 @@ function Onyx:CreateWindow(options)
             return nil
         end
         if self.TextTarget then
+            if self:_keyPressed(0x1B) then
+                local target = self.TextTarget
+                self.TextTarget = nil
+                self:_releaseInteraction(target, true)
+                return nil
+            end
             local char = self:_readTextInput()
             local target = self.TextTarget
             if char == "backspace" or self:_readBackspaceRepeat() then
@@ -3550,8 +3672,18 @@ function Onyx:CreateWindow(options)
                     return nil
                 end
                 local resolvedKey = keyCodeFromName(widget.value)
+                local modifiersHeld = true
+                if type(widget.modifiers) == "table" and #widget.modifiers > 0 then
+                    for _, mod in ipairs(widget.modifiers) do
+                        local modCode = keyCodeFromName(mod)
+                        if modCode and (not isrbxactive() or iskeypressed(modCode) ~= true) then
+                            modifiersHeld = false
+                            break
+                        end
+                    end
+                end
                 local keyHeld = false
-                if isrbxactive() then
+                if isrbxactive() and modifiersHeld then
                     if resolvedKey == 1 then
                         keyHeld = (not self.Open) and (self.Mouse1Held == true)
                     elseif resolvedKey == 2 then
@@ -4320,7 +4452,9 @@ function Onyx:CreateWindow(options)
         self:_square(switchX, switchY, switchW, switchH, trackColor, true, disabled and 0.55 or 1, switchH, z + 1)
         self:_square(switchX, switchY, switchW, switchH, borderColor, false, disabled and 0.55 or 1, switchH, z + 2)
         self:_circle(thumbX, switchY + switchH / 2, thumbR, thumbColor, true, 1, z + 3)
-        if not disabled and self:_focusClick(x, y, w, math.floor(21 * scale), widget) then
+        local clickInAddon = (addonCount > 0 and self:_over(addonStartX, y, addonAreaW, addonSize))
+            or (keyLabel ~= nil and self:_over(keyX, y, keyW, keyH))
+        if not disabled and not clickInAddon and self:_focusClick(x, y, w, math.floor(21 * scale), widget) then
             self:_flipWidget(widget)
             self:_releaseInteraction(widget)
         end
@@ -4396,6 +4530,7 @@ function Onyx:CreateWindow(options)
         local barX, barY, barW = x, y + labelH, w
         if compact then
             barY = y
+            self:_tooltip(widget, x, y, w, barH, widget)
         end
         local percent = 0
         if widget.max ~= widget.min then
@@ -4455,6 +4590,7 @@ function Onyx:CreateWindow(options)
             nextValue = clamp(nextValue, widget.min, widget.max)
             if widget.value ~= nextValue then
                 widget.value = nextValue
+                widget.Value = nextValue
                 _fire(widget, widget.value)
             end
         elseif self.SliderTarget == widget then
@@ -4535,14 +4671,16 @@ function Onyx:CreateWindow(options)
             true
         )
         self:_drawIcon(isOpen and "chevron-up" or "chevron-down", x + w - math.floor(14 * scale), iconY, math.floor(14 * scale), isOpen, z + 3)
-        widget.popup = { x = x, y = popupY, w = w, z = Layers.Popup, multi = multi }
+        widget.popup = { x = x, y = popupY, w = w, z = Layers.Popup, multi = multi, boxX = x, boxY = boxY, boxW = w, boxH = boxH }
 
         if not disabled and self:_focusClick(x, boxY, w, boxH, widget) then
             if self.DropdownTarget == widget then
-                if searchable then
+                local overChevron = mouse.X >= x + w - math.floor(24 * scale)
+                if searchable and not overChevron then
                     self.DropdownSearch = widget
                     self:_claimInteraction(widget)
                 else
+                    widget._searchText = ""
                     finishDropdownDrag(widget, true)
                     self.DropdownTarget = nil
                     self.DropdownSearch = nil
@@ -4587,13 +4725,14 @@ function Onyx:CreateWindow(options)
         )
         self:_square(keyX, keyBtnY, keyW, keyH, keyBg, true, 1, 2, z + 1)
         self:_square(keyX, keyBtnY, keyW, keyH, keyOutline, false, 1, 2, z + 2)
-        self:_text(
+        self:_textCenter(
             fitTextToWidth(label, keyW - math.floor(10 * scale), keyTextSize, Theme.Font),
-            keyX + math.floor(6 * scale),
-            keyBtnY + math.floor(keyH / 2) - math.floor(scaledKeyTextSize / 2),
+            keyX,
+            keyBtnY,
+            keyW,
+            keyH,
             Theme.Text,
             keyTextSize,
-            Drawing.Fonts.SystemBold, false, true,
             z + 3
         )
         self:_handleKeybindHoldClear(widget)
@@ -4659,6 +4798,9 @@ function Onyx:CreateWindow(options)
             end
         elseif self.Mouse1Clicked and not self.BlockClicks and not self:_over(x, boxY, w, boxH) and focused then
             self.TextTarget = nil
+            if widget.finished then
+                self:_commitTextTarget(widget)
+            end
             self:_releaseInteraction(widget, true)
         end
     end
@@ -4764,10 +4906,14 @@ function Onyx:CreateWindow(options)
             w = widget.transparencyEnabled and math.floor(256 * scale) or math.floor(234 * scale),
             h = popupH,
             z = Layers.Popup + 20,
+            swatchX = swatchX,
+            swatchY = swatchY,
+            swatchSize = swatchSize,
         }
 
         if not disabled and self:_focusClick(swatchX, swatchY, swatchSize, swatchSize, widget) then
             local close = self.ColorPickerTarget == widget
+            widget._colorEdit = nil
             if close then self.ColorPickerTarget = nil; self.ColorPickerDrag = nil else self.ColorPickerTarget = widget end
             self:_closeFloating("colorpicker")
             if close then
@@ -5042,7 +5188,7 @@ function Onyx:CreateWindow(options)
                         fitTextToWidth(line, labelMaxW, textSize, Theme.Font),
                         x,
                         baseTextY + (i - 1) * lineStep,
-                        Theme.Text,
+                        widget.color or Theme.Text,
                         textSize,
                         Drawing.Fonts.SystemBold,
                         false,
@@ -5055,7 +5201,7 @@ function Onyx:CreateWindow(options)
                 self:_text(
                     fitTextToWidth(widget.text or "", labelMaxW, textSize, Theme.Font),
                     x, baseTextY,
-                    Theme.Text, textSize,
+                    widget.color or Theme.Text, textSize,
                     Drawing.Fonts.SystemBold, false, true, z + 2
                 )
             end
@@ -5166,6 +5312,7 @@ function Onyx:CreateWindow(options)
         end
         if self:_widgetContainsTarget(widget, self.ColorPickerTarget) then
             releaseTarget = self.ColorPickerTarget
+            if releaseTarget then releaseTarget._colorEdit = nil end
             self.ColorPickerTarget = nil
             self.ColorPickerDrag = nil
         end
@@ -5562,8 +5709,8 @@ function Onyx:CreateWindow(options)
             local textCol = isNormal and Theme.Muted or Color3.fromRGB(240, 160, 160)
             self:_square(wbX, wbY, wbW, wbH, bgCol, true, 1, 4, z + 2)
             self:_square(wbX, wbY, wbW, wbH, outCol, false, 1, 4, z + 3)
-            self:_text(tostring(warningBox.Title or "Warning"), wbX + math.floor(10 * scale), wbY + math.floor(6 * scale), titleCol, 14, Drawing.Fonts.SystemBold, false, true, z + 4)
-            self:_text(tostring(warningBox.Text or ""), wbX + math.floor(10 * scale), wbY + math.floor(22 * scale), textCol, 13, Drawing.Fonts.SystemBold, false, true, z + 4)
+            self:_text(fitTextToWidth(tostring(warningBox.Title or "Warning"), wbW - math.floor(20 * scale), 14, Theme.Font), wbX + math.floor(10 * scale), wbY + math.floor(6 * scale), titleCol, 14, Drawing.Fonts.SystemBold, false, true, z + 4)
+            self:_text(fitTextToWidth(tostring(warningBox.Text or ""), wbW - math.floor(20 * scale), 13, Theme.Font), wbX + math.floor(10 * scale), wbY + math.floor(22 * scale), textCol, 13, Drawing.Fonts.SystemBold, false, true, z + 4)
         end
     end
 
@@ -5812,11 +5959,15 @@ function Onyx:CreateWindow(options)
             end
         end
         if widget._dragSelect and dragIndex then self:_updateDropdownDrag(widget, filteredOptions, dragIndex) end
+        local insideDropdownPopup = self:_over(info.x, info.y, info.w, height)
+        local insideDropdownBox = info.boxX ~= nil and self:_over(info.boxX, info.boxY, info.boxW, info.boxH)
+            or self:_over(info.x, info.y - math.floor(22 * scale), info.w, math.floor(22 * scale))
         if
             self.Mouse1Clicked
             and not self.BlockClicks
             and self.InputFocus == widget
-            and not self:_over(info.x, info.y - math.floor(22 * scale), info.w, height + math.floor(22 * scale))
+            and not insideDropdownPopup
+            and not insideDropdownBox
         then
             widget._searchText = ""
             finishDropdownDrag(widget, true)
@@ -5830,6 +5981,7 @@ function Onyx:CreateWindow(options)
         local widget = self.ColorPickerTarget
         if not widget or not widget.popup or widget.destroyed == true or widget.visible == false or widget.disabled == true then
             if self.ColorPickerTarget then
+                self.ColorPickerTarget._colorEdit = nil
                 self:_releaseInteraction(self.ColorPickerTarget)
                 self.ColorPickerTarget = nil
                 self.ColorPickerDrag = nil
@@ -5885,12 +6037,15 @@ function Onyx:CreateWindow(options)
         local alphaInnerX = alphaX + framePad
         if self.Mouse1Clicked and self:_canInteract(widget) then
             if self:_over(svX, svY, svSize, svSize) then
+                widget._colorEdit = nil
                 self.ColorPickerDrag = "sv"
                 self:_claimInteraction(widget)
             elseif self:_over(hueX, svY, barW, svSize) then
+                widget._colorEdit = nil
                 self.ColorPickerDrag = "hue"
                 self:_claimInteraction(widget)
             elseif widget.transparencyEnabled and self:_over(alphaX, svY, barW, svSize) then
+                widget._colorEdit = nil
                 self.ColorPickerDrag = "alpha"
                 self:_claimInteraction(widget)
             end
@@ -5980,16 +6135,40 @@ function Onyx:CreateWindow(options)
         )
         local hexHovered = self:_hover(hexBoxX, infoY, boxW, boxH, widget)
         local rgbHovered = self:_hover(rgbBoxX, infoY, boxW, boxH, widget)
-        if hexHovered and self:_click(hexBoxX, infoY, boxW, boxH, widget) and setclipboard then
+        if hexHovered and self:_click(hexBoxX, infoY, boxW, boxH, widget) then
+            local curEdit = widget._colorEdit
+            if not curEdit or curEdit.mode ~= "hex" then
+                if curEdit then self:_commitColorEdit(widget) end
+                self:_beginColorEdit(widget, "hex", displayHex)
+            end
+            self:_claimInteraction(widget)
+        elseif rgbHovered and self:_click(rgbBoxX, infoY, boxW, boxH, widget) then
+            local curEdit = widget._colorEdit
+            if not curEdit or curEdit.mode ~= "rgb" then
+                if curEdit then self:_commitColorEdit(widget) end
+                self:_beginColorEdit(widget, "rgb", displayRgb)
+            end
+            self:_claimInteraction(widget)
+        elseif self.Mouse1Clicked and widget._colorEdit and self:_canInteract(widget) and self:_over(x, y, info.w, info.h) and not hexHovered and not rgbHovered then
+            self:_commitColorEdit(widget)
+            widget._colorEdit = nil
+        end
+        if hexHovered and self.Mouse2Clicked and setclipboard then
             pcall(setclipboard, tostring(displayHex))
             self:Notify(string.format("Copied hex %s to clipboard!", displayHex), "ColorPicker", 2)
-        end
-        if rgbHovered and self:_click(rgbBoxX, infoY, boxW, boxH, widget) and setclipboard then
+            self.Mouse2Clicked = false
+        elseif rgbHovered and self.Mouse2Clicked and setclipboard then
             pcall(setclipboard, tostring(displayRgb))
             self:Notify(string.format("Copied RGB %s to clipboard!", displayRgb), "ColorPicker", 2)
+            self.Mouse2Clicked = false
         end
+        local edit = widget._colorEdit
+        local hexEditing, rgbEditing = edit and edit.mode == "hex", edit and edit.mode == "rgb"
         self:_square(hexBoxX, infoY, boxW, boxH, hexHovered and Theme.Surface or Theme.Main, true, 1, 3, z + 2)
-        self:_square(hexBoxX, infoY, boxW, boxH, hexHovered and Theme.Text or Theme.Outline, false, 1, 3, z + 3)
+        self:_square(hexBoxX, infoY, boxW, boxH, hexEditing and (edit.invalid and Theme.Red or Theme.Accent) or (hexHovered and Theme.Text or Theme.Outline), false, 1, 3, z + 3)
+        if hexEditing then
+            self:_renderTextInputValue(edit.value, "", hexBoxX + math.floor(6 * scale), boxTextY, boxW - math.floor(12 * scale), boxTextSize, true, false, z + 4, true, "center")
+        else
         self:_text(
             fitTextToWidth(displayHex, boxW - math.floor(12 * scale), boxTextSize, Theme.Font),
             hexCenterX,
@@ -6001,8 +6180,12 @@ function Onyx:CreateWindow(options)
             true,
             z + 4
         )
+        end
         self:_square(rgbBoxX, infoY, boxW, boxH, rgbHovered and Theme.Surface or Theme.Main, true, 1, 3, z + 2)
-        self:_square(rgbBoxX, infoY, boxW, boxH, rgbHovered and Theme.Text or Theme.Outline, false, 1, 3, z + 3)
+        self:_square(rgbBoxX, infoY, boxW, boxH, rgbEditing and (edit.invalid and Theme.Red or Theme.Accent) or (rgbHovered and Theme.Text or Theme.Outline), false, 1, 3, z + 3)
+        if rgbEditing then
+            self:_renderTextInputValue(edit.value, "", rgbBoxX + math.floor(6 * scale), boxTextY, boxW - math.floor(12 * scale), boxTextSize, true, false, z + 4, true, "center")
+        else
         self:_text(
             fitTextToWidth(displayRgb, boxW - math.floor(12 * scale), boxTextSize, Theme.Font),
             rgbCenterX,
@@ -6014,7 +6197,12 @@ function Onyx:CreateWindow(options)
             true,
             z + 4
         )
-        if self.Mouse1Clicked and self:_canInteract(widget) and not self:_over(x, y - math.floor(22 * scale), info.w, info.h + math.floor(22 * scale)) then
+        end
+        local insidePickerPopup = self:_over(x, y, info.w, info.h)
+        local insidePickerSwatch = info.swatchX ~= nil and self:_over(info.swatchX, info.swatchY, info.swatchSize, info.swatchSize)
+            or self:_over(x, y - math.floor(22 * scale), info.w, math.floor(22 * scale))
+        if self.Mouse1Clicked and self:_canInteract(widget) and not insidePickerPopup and not insidePickerSwatch then
+            widget._colorEdit = nil
             self.ColorPickerTarget = nil
             self.ColorPickerDrag = nil
             self:_releaseInteraction(widget)
@@ -6104,10 +6292,11 @@ function Onyx:CreateWindow(options)
             self:_releaseInteraction("KeybindMenuDrag")
         end
         self.KeybindMenuX, self.KeybindMenuY = x, y
-        self:_square(x, y, width, height, Theme.Topbar, true, 1, 4, 0)
-        self:_square(x, y, width, height, Theme.SoftOutline, false, 1, 4, 1)
-        self:_text("Keybinds", x + math.floor(10 * scale), y + math.floor(10 * scale), Theme.Text, 14, Drawing.Fonts.SystemBold, false, true, 2)
-        self:_line(x + math.floor(4 * scale), y + dragH - math.floor(2 * scale), x + width - math.floor(4 * scale), y + dragH - math.floor(2 * scale), Theme.Outline, 1, 2)
+        local kmZ = Layers.Floating
+        self:_square(x, y, width, height, Theme.Topbar, true, 1, 4, kmZ)
+        self:_square(x, y, width, height, Theme.SoftOutline, false, 1, 4, kmZ + 1)
+        self:_text("Keybinds", x + math.floor(10 * scale), y + math.floor(10 * scale), Theme.Text, 14, Drawing.Fonts.SystemBold, false, true, kmZ + 2)
+        self:_line(x + math.floor(4 * scale), y + dragH - math.floor(2 * scale), x + width - math.floor(4 * scale), y + dragH - math.floor(2 * scale), Theme.Outline, 1, kmZ + 2)
         if #rows == 0 then
             self:_text(
                     "No keybinds",
@@ -6118,7 +6307,7 @@ function Onyx:CreateWindow(options)
                 Drawing.Fonts.SystemBold,
                 false,
                 true,
-                2
+                kmZ + 2
             )
         else
             for i, row in ipairs(rows) do
@@ -6133,10 +6322,10 @@ function Onyx:CreateWindow(options)
                     local rowKey = "keybindMenu.checkbox." .. tostring(i)
                     local checkboxBg = rowDisabled and Theme.Background or (row.checked and Theme.Surface or Theme.Main)
                     local checkboxOutline = rowDisabled and Theme.SoftOutline or (row.checked and Theme.Outline2 or Theme.Outline)
-                    self:_square(cbX, cbY, cbSize, cbSize, checkboxBg, true, 1, 2, 2)
-                    self:_square(cbX, cbY, cbSize, cbSize, checkboxOutline, false, 1, 2, 3)
+                    self:_square(cbX, cbY, cbSize, cbSize, checkboxBg, true, 1, 2, kmZ + 2)
+                    self:_square(cbX, cbY, cbSize, cbSize, checkboxOutline, false, 1, 2, kmZ + 3)
                     if row.checked then
-                        self:_drawIcon("check", cbX + math.floor(cbSize / 2), cbY + math.floor(cbSize / 2), math.floor(10 * scale), true, 4)
+                        self:_drawIcon("check", cbX + math.floor(cbSize / 2), cbY + math.floor(cbSize / 2), math.floor(10 * scale), true, kmZ + 4)
                     end
                     if not rowDisabled and self:_click(cbX, cbY, cbSize, cbSize) then
                         local target = row.widget
@@ -6167,7 +6356,7 @@ function Onyx:CreateWindow(options)
                     Drawing.Fonts.SystemBold,
                     false,
                     true,
-                    2
+                    kmZ + 2
                 )
                 if not rowDisabled and row.widget and row.widget.type == "keybind" and self.Mouse2Clicked and self:_hover(x, ry, width, rowH, row.widget) then
                     self:_openKeybindModePopup(row.widget, mouse.X, mouse.Y - math.floor(23 * scale), math.floor(80 * scale))
@@ -6233,8 +6422,14 @@ function Onyx:CreateWindow(options)
             self:_text(mode, x + math.floor(22 * scale), ry + math.floor(rowH / 2) - math.floor(scaledModeTextSize / 2), selected and Theme.Text or Theme.Muted, 14, Drawing.Fonts.SystemBold, false, true, z + 3)
             if self:_click(x + math.floor(3 * scale), ry, w - math.floor(6 * scale), rowH - 1, target) then
                 target.mode = mode
-                target._state = false
-                _fire(target, false)
+                local nextState = mode == "Always"
+                target._state = nextState
+                if target.syncToggleState == true and target.parent and _isToggle(target.parent) and target.parent.value ~= nextState then
+                    target.parent.value = nextState
+                    self:_syncToggleKeypickerAddons(target.parent)
+                    _fire(target.parent, nextState)
+                end
+                _fire(target, nextState)
                 self:_releaseInteraction(target)
                 self.KeybindModePopup = nil
                 self.KeybindModeTarget = nil
@@ -6276,9 +6471,10 @@ function Onyx:CreateWindow(options)
                 bgX, bgY = self:_clampToViewport(math.floor((label.px or 100) - tw / 2), math.floor((label.py or 100) - th / 2), tw, th, 8, true)
                 label.px, label.py = bgX + tw / 2, bgY + th / 2
 
-                self:_drawDropShadow(bgX, bgY, tw, th, 4, 11)
-                self:_square(bgX, bgY, tw, th, Theme.Topbar, true, 0.95, 4, 11)
-                self:_square(bgX, bgY, tw, th, Theme.SoftOutline, false, 1, 4, 12)
+                local dlZ = Layers.Floating + 6
+                self:_drawDropShadow(bgX, bgY, tw, th, 4, dlZ)
+                self:_square(bgX, bgY, tw, th, Theme.Topbar, true, 0.95, 4, dlZ)
+                self:_square(bgX, bgY, tw, th, Theme.SoftOutline, false, 1, 4, dlZ + 1)
                 local textSize = 14
                 local scaledTextSize = math.floor(textSize * scale + 0.5)
                 self:_text(
@@ -6290,7 +6486,7 @@ function Onyx:CreateWindow(options)
                     Drawing.Fonts.SystemBold,
                     false,
                     true,
-                    13
+                    dlZ + 2
                 )
             end
         end
@@ -6344,28 +6540,29 @@ function Onyx:CreateWindow(options)
                 x, y = self:_clampToViewport(math.floor((button.px or 100) - width / 2), math.floor((button.py or 140) - height / 2), width, height, 8, true)
                 button.px, button.py = x + width / 2, y + height / 2
                 local active = button.pressed or self:_hover(x, y, width, height, button)
-                self:_drawDropShadow(x, y, width, height, 5, 11)
-                self:_square(x, y, width, height, active and Theme.Surface2 or Theme.Topbar, true, 0.95, 5, 11)
-                self:_square(x, y, width, height, active and (Theme.Accent or Theme.Text) or Theme.SoftOutline, false, 1, 5, 12)
+                local dbZ = Layers.Floating + 10
+                self:_drawDropShadow(x, y, width, height, 5, dbZ)
+                self:_square(x, y, width, height, active and Theme.Surface2 or Theme.Topbar, true, 0.95, 5, dbZ)
+                self:_square(x, y, width, height, active and (Theme.Accent or Theme.Text) or Theme.SoftOutline, false, 1, 5, dbZ + 1)
                 local textY = y + math.floor(height / 2) - math.floor(scaledTextSize / 2)
                 if hasIcon and not hasText then
                     local iconX = x + math.floor(width / 2)
-                    self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, 13)
+                    self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, dbZ + 2)
                 elseif hasIcon and hasText then
                     local startContentX = x + math.floor((width - contentW) / 2)
                     if button.iconPosition == "Right" then
-                        self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, 13)
+                        self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, dbZ + 2)
                         local iconX = startContentX + textW + iconGap + math.floor(iconSize / 2)
-                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, 13)
+                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, dbZ + 2)
                     else
                         local iconX = startContentX + math.floor(iconSize / 2)
-                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, 13)
+                        self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, dbZ + 2)
                         local textX = startContentX + iconSize + iconGap
-                        self:_text(text, textX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, 13)
+                        self:_text(text, textX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, dbZ + 2)
                     end
                 elseif hasText then
                     local startContentX = x + math.floor((width - contentW) / 2)
-                    self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, 13)
+                    self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, dbZ + 2)
                 end
             end
         end
@@ -6397,20 +6594,21 @@ function Onyx:CreateWindow(options)
                 end
                 x, y = self:_clampToViewport(math.floor(menu.x or 130), math.floor(menu.y or 180), width, height, 8, true)
                 menu.x, menu.y = x, y
-                self:_drawDropShadow(x, y, width, height, 6, 11)
-                self:_square(x, y, width, height, Theme.Background, true, 0.96, 6, 11)
-                self:_square(x, y, width, height, Theme.Outline, false, 1, 6, 12)
-                self:_square(x, y, width, headerHeight, Theme.Topbar, true, 1, 6, 13)
-                self:_text(tostring(menu.title or "Menu"), x + math.floor(10 * scale), y + math.floor(8 * scale), Theme.Text, 14, Drawing.Fonts.SystemBold, false, true, 14)
+                local dmZ = Layers.Floating + 14
+                self:_drawDropShadow(x, y, width, height, 6, dmZ)
+                self:_square(x, y, width, height, Theme.Background, true, 0.96, 6, dmZ)
+                self:_square(x, y, width, height, Theme.Outline, false, 1, 6, dmZ + 1)
+                self:_square(x, y, width, headerHeight, Theme.Topbar, true, 1, 6, dmZ + 2)
+                self:_text(tostring(menu.title or "Menu"), x + math.floor(10 * scale), y + math.floor(8 * scale), Theme.Text, 14, Drawing.Fonts.SystemBold, false, true, dmZ + 3)
                 for index, item in ipairs(menu.items) do
                     if item.visible ~= false and not item.destroyed then
                         local rowY = y + headerHeight + math.floor(4 * scale) + (index - 1) * rowHeight
                         local hovered = self:_hover(x + 4, rowY, width - 8, rowHeight, item)
                         if item.kind == "button" and hovered then
-                            self:_square(x + 4, rowY, width - 8, rowHeight, Theme.PopupHover, true, 1, 3, 13)
+                            self:_square(x + 4, rowY, width - 8, rowHeight, Theme.PopupHover, true, 1, 3, dmZ + 2)
                             if self:_click(x + 4, rowY, width - 8, rowHeight, item) and type(item.callback) == "function" then pcall(item.callback, item, menu) end
                         end
-                        self:_text(tostring(item.text or ""), x + math.floor(10 * scale), rowY + math.floor(6 * scale), item.kind == "value" and Theme.Muted or Theme.Text, 13, Drawing.Fonts.SystemBold, false, true, 14)
+                        self:_text(tostring(item.text or ""), x + math.floor(10 * scale), rowY + math.floor(6 * scale), item.kind == "value" and Theme.Muted or Theme.Text, 13, Drawing.Fonts.SystemBold, false, true, dmZ + 3)
                     end
                 end
             end
@@ -6449,7 +6647,7 @@ function Onyx:CreateWindow(options)
             self:_claimInteraction("Watermark")
         end
 
-        local z = 120
+        local z = Layers.Floating + 20
         self:_drawDropShadow(px, py, tw, th, 3, z)
         self:_square(px, py, tw, th, Theme.Topbar, true, 0.95, 3, z)
         self:_square(px, py, tw, th, Theme.SoftOutline, false, 1, 3, z + 1)
@@ -6515,7 +6713,7 @@ function Onyx:CreateWindow(options)
         local cardW = sidebarW - pad * 2
         local cardX = x + pad
         local cardY = y + h - bottomH - cardH - pad
-        local hovered = self:_over(cardX, cardY, cardW, cardH)
+        local hovered = self:_hover(cardX, cardY, cardW, cardH, "ProfileCard")
         local cardBg = hovered and Theme.Surface2 or Theme.Main
         self:_square(cardX, cardY, cardW, cardH, cardBg, true, 1, 4, chromeZ + 3)
         self:_square(cardX, cardY, cardW, cardH, Theme.Outline, false, 1, 4, chromeZ + 4)
@@ -6576,7 +6774,7 @@ function Onyx:CreateWindow(options)
             local popX, popY = self:_clampToViewport(cardX, cardY - popH - math.floor(6 * scale), popW, popH, 8, true)
             local pr = self._profilePopoverRect
             pr.x, pr.y, pr.w, pr.h = popX, popY, popW, popH
-            if self.Mouse1Clicked and self:_over(popX, popY, popW, popH) then
+            if self.Mouse1Clicked and self:_canInteract("ProfileCard") and self:_over(popX, popY, popW, popH) then
                 self.Mouse1Clicked = false
             end
             local pz = Layers.Popup + 10
@@ -7161,6 +7359,11 @@ function Onyx:CreateWindow(options)
                 end
             end
         end
+        if self.PopOutMove and (not self.PopOutMove.section or self.PopOutMove.section.destroyed or not self.PopOutMove.section.PoppedOut) then
+            local prev = self.PopOutMove.section
+            self.PopOutMove = nil
+            if prev then self:_releaseInteraction(prev) end
+        end
         if #self.PoppedOutSections == 0 then return end
         local scale = self:GetScale()
         local headerH = math.floor(34 * scale)
@@ -7206,8 +7409,10 @@ function Onyx:CreateWindow(options)
 
                 local pos = section.PopOutPos
                 if not pos then
-                    local winW = self.Width or self.BaseWidth or 680
-                    pos = { X = (self.X or 120) + winW + math.floor(14 * scale), Y = (self.Y or 80) + (idx - 1) * math.floor(28 * scale) }
+                    local winX = self.Position and self.Position.X or 120
+                    local winY = self.Position and self.Position.Y or 80
+                    local winW = self.Size and self.Size.X or 720
+                    pos = { X = winX + winW + math.floor(14 * scale), Y = winY + (idx - 1) * math.floor(28 * scale) }
                     section.PopOutPos = pos
                 end
 
@@ -7218,6 +7423,7 @@ function Onyx:CreateWindow(options)
                         pos.Y = mouse.Y - self.PopOutMove.offsetY
                     else
                         self.PopOutMove = nil
+                        self:_releaseInteraction(section)
                     end
                 end
                 pos.X, pos.Y = self:_clampToViewport(pos.X, pos.Y, popW, popH, 4, true)
@@ -7246,6 +7452,7 @@ function Onyx:CreateWindow(options)
                 elseif receivesInput and self:_canInteract(section) and not self.PopOutMove and self.Mouse1Clicked and self:_over(px, py, popW, headerH) then
                     self.Mouse1Clicked = false
                     self.PopOutMove = { section = section, offsetX = mouse.X - px, offsetY = mouse.Y - py }
+                    self:_claimInteraction(section)
                 end
 
                 if section.PoppedOut then
@@ -7728,12 +7935,7 @@ function Onyx:CreateWindow(options)
         self._profilePopoverOpen = false
         self._iconRequests = {}
         self.Notifications = {}
-        if NotificationManager and NotificationManager.Notifications then
-            NotificationManager.Notifications = {}
-        end
-        if DialogManager and DialogManager.Dialogs then
-            DialogManager.Dialogs = {}
-        end
+        self.Dialogs = {}
         self.Tabs = {}
         if Onyx.ActiveWindow == self then table.clear(Onyx.Tabs) end
         self.ActiveTab = nil
@@ -8239,7 +8441,7 @@ function Onyx:CreateWindow(options)
                 local _, info = infoArgs(label, default)
                 local id = info and (info.Index or info.Idx) or label
                 local widget = register({
-                    type = "toggle",
+                    type = Onyx.ForceCheckbox and "checkbox" or "toggle",
                     id = id,
                     label = info and (info.Text or info.Label) or label or "Toggle",
                     value = info and info.Default == true or default == true,
@@ -8248,7 +8450,7 @@ function Onyx:CreateWindow(options)
                     changed = info and info.Changed or nil,
                     keybind = info and info.Keybind or keybind,
                     tooltip = info and info.Tooltip,
-                    
+                    risky = info and info.Risky == true,
                     listening = false,
                     disabled = info and info.Disabled == true,
                     visible = not (info and info.Visible == false),
@@ -8708,7 +8910,7 @@ function Onyx:CreateWindow(options)
                     allowEmpty = not (info and info.AllowEmpty == false),
                     emptyReset = info and info.EmptyReset or nil,
                     verifyValue = info and info.VerifyValue or nil,
-                    clearTextOnFocus = info and info.ClearTextOnFocus ~= false,
+                    clearTextOnFocus = info and info.ClearTextOnFocus == true,
                     disabled = info and info.Disabled == true,
                     visible = not (info and info.Visible == false),
                 })
@@ -9054,7 +9256,7 @@ function Onyx:CreateWindow(options)
                 end
             end
             local idleTime = tick() - Window._lastActivity
-            local hasNotifs = NotificationManager and NotificationManager.Notifications and #NotificationManager.Notifications > 0
+            local hasNotifs = Window.Notifications ~= nil and #Window.Notifications > 0
             local busy = hasNotifs or Window.DragOffset or Window.ResizeOffset or Window.SearchFocused or Window.TextTarget or Window.KeyListenTarget or Window.PopOutMove or (idleTime <= 0.3)
             local sleepTime = busy and 0.016 or (idleTime > 2.0 and 0.066 or (idleTime > 1.0 and 0.05 or 0.033))
             task.wait(sleepTime)
@@ -9227,13 +9429,6 @@ function Onyx:Unload()
         end
     end
     _G.OnyxActiveWindow = nil
-
-    if NotificationManager and NotificationManager.Notifications then
-        NotificationManager.Notifications = {}
-    end
-    if DialogManager and DialogManager.Dialogs then
-        DialogManager.Dialogs = {}
-    end
 
     if type(setrobloxinput) == "function" then
         setrobloxinput(true)

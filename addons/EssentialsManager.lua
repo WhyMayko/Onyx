@@ -156,6 +156,9 @@ function EssentialsManager:BuildSection(tab)
 	if Library.Options.MenuKeybind then
 		Library.Options.MenuKeybind:OnChanged(function(Value)
 			local resolved = (Value and Value ~= 0 and Value ~= "None") and Value or 0x70
+			if resolved ~= Value and Library.Options.MenuKeybind.Widget then
+				Library.Options.MenuKeybind.Widget.value = resolved
+			end
 			s.MenuKeybind = resolved
 			Library.ToggleKeybind = resolved
 			if Library.ActiveWindow then

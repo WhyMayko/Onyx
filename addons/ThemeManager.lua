@@ -283,8 +283,10 @@ function ThemeManager:UpdateContrastWarning()
 	if not label or label.Widget.destroyed then return end
 	local report = self:GetContrastReport()
 	if report.Passes then
+		label:SetColor(nil)
 		label:SetText(string.format("Contrast check: good (%.1f:1)", report.Ratio))
 	else
+		label:SetColor(self.Library and self.Library.Scheme and self.Library.Scheme.RedColor or Color3.fromRGB(255, 50, 50))
 		label:SetText(string.format("Low contrast (%.1f:1) between %s. Aim for at least 4.5:1.", report.Ratio, report.PairName))
 		if not self.ContrastWasPoor then
 			self.Library:Notify({ Title = "Low contrast theme", Description = string.format("Text may be hard to read (%.1f:1).", report.Ratio), Time = 10 })
