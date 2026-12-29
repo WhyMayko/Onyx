@@ -488,6 +488,25 @@ local ok, result = pcall(function()
         assert(manager:ResetDefault() and manager.DefaultTheme.Name == "Default")
     end)
 
+    test("custom theme deletion reports failures and preserves state", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        assert(manager:SaveCustomTheme("Existing", { name = "Existing", AccentColor = "#123456" }))
+        local previous = manager.CustomThemes.Existing
+        files.failDelete = true
+        local ok, reason = manager:Delete("Existing")
+        assert(not ok and tostring(reason):find("delete denied", 1, true) and manager.CustomThemes.Existing == previous)
+        files.failDelete = false
+        assert(manager:Delete("Existing") and manager.CustomThemes.Existing == nil)
+        assert(manager:SaveCustomTheme("DefaultCustom", { name = "DefaultCustom", AccentColor = "#123456" }))
+        assert(manager:SaveDefault("DefaultCustom", "local"))
+        local default = manager.DefaultTheme
+        files.failWrite = true
+        ok, reason = manager:Delete("DefaultCustom")
+        assert(not ok and tostring(reason):find("Theme deleted", 1, true))
+        assert(manager.CustomThemes.DefaultCustom == nil and manager.DefaultTheme == default)
+    end)
+
     test("theme default deletion preserves state on failure", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeThemeManager(files)

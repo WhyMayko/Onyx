@@ -320,14 +320,15 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 end
 
 function ThemeManager:Delete(name)
-	self.CustomThemes[name] = nil
 	local path = ThemeFolder .. "/" .. fileName(name)
 	if isfile(path) then
-		delfile(path)
+		local ok, err = pcall(delfile, path)
+		if not ok then return false, err end
 	end
+	self.CustomThemes[name] = nil
 	if self.DefaultTheme.Type == "local" and self.DefaultTheme.Name == name then
-		self.DefaultTheme = { Type = "web", Name = "Default" }
-		writeTable(DefaultThemeFile, self.DefaultTheme)
+		local ok, err = self:SaveDefault("Default", "web")
+		if not ok then return false, "Theme deleted, but default could not be updated: " .. tostring(err) end
 	end
 	return true
 end
