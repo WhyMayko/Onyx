@@ -221,6 +221,44 @@ function ThemeManager:SetFolder(folder)
 	self.Folder = folder
 end
 
+local function luminance(color)
+	local function linear(channel)
+		if channel <= 0.03928 then return channel / 12.92 end
+		return ((channel + 0.055) / 1.055) ^ 2.4
+	end
+	return 0.2126 * linear(color.R) + 0.7152 * linear(color.G) + 0.0722 * linear(color.B)
+end
+
+function ThemeManager:GetContrastReport()
+	local options = self.Library and self.Library.Options
+	if not options or not options.FontColor or not options.BackgroundColor or not options.MainColor then
+		return { Ratio = math.huge, PairName = "", Passes = true }
+	end
+	local font = luminance(options.FontColor:Get())
+	local worst, pair = math.huge, ""
+	for _, surface in ipairs({ { "font color vs. background color", options.BackgroundColor:Get() }, { "font color vs. main color", options.MainColor:Get() } }) do
+		local value = luminance(surface[2])
+		local ratio = (math.max(font, value) + 0.05) / (math.min(font, value) + 0.05)
+		if ratio < worst then worst, pair = ratio, surface[1] end
+	end
+	return { Ratio = worst, PairName = pair, Passes = worst >= 4.5 }
+end
+
+function ThemeManager:UpdateContrastWarning()
+	local label = self.ContrastLabel
+	if not label or label.Widget.destroyed then return end
+	local report = self:GetContrastReport()
+	if report.Passes then
+		label:SetText(string.format("Contrast check: good (%.1f:1)", report.Ratio))
+	else
+		label:SetText(string.format("Low contrast (%.1f:1) between %s. Aim for at least 4.5:1.", report.Ratio, report.PairName))
+		if not self.ContrastWasPoor then
+			self.Library:Notify({ Title = "Low contrast theme", Description = string.format("Text may be hard to read (%.1f:1).", report.Ratio), Time = 10 })
+		end
+	end
+	self.ContrastWasPoor = not report.Passes
+end
+
 function ThemeManager:ThemeUpdate()
 	local Library = self.Library
 	if not Library then
@@ -239,6 +277,7 @@ function ThemeManager:ThemeUpdate()
 	if Library.ActiveWindow then
 		Library.ActiveWindow:SetTheme(theme)
 	end
+	self:UpdateContrastWarning()
 end
 
 function ThemeManager:ApplyTheme(name, themeType)
@@ -297,6 +336,7 @@ function ThemeManager:ApplyTheme(name, themeType)
 		end
 	end
 	self._applyingTheme = false
+	self:UpdateContrastWarning()
 	return true
 end
 
@@ -495,6 +535,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 	groupbox:AddLabel("Accent color"):AddColorPicker("AccentColor", { Default = Color3.fromRGB(125, 85, 255) })
 	groupbox:AddLabel("Outline color"):AddColorPicker("OutlineColor", { Default = Color3.fromRGB(40, 40, 40) })
 	groupbox:AddLabel("Font color"):AddColorPicker("FontColor", { Default = Color3.fromRGB(255, 255, 255) })
+	self.ContrastLabel = groupbox:AddLabel({ Text = "Contrast check: n/a", DoesWrap = true })
 
 	local themeNames = {}
 	for name in pairs(self.BuiltInThemes) do

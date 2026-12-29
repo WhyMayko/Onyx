@@ -526,6 +526,55 @@ local ok, result = pcall(function()
         library.ImageCache[url] = nil
     end)
 
+    test("theme contrast follows original ratio and warning transitions", function()
+        local manager = buildFakeThemeManager({ files = {}, writes = 0 })
+        local black, white = Color3.fromRGB(0, 0, 0), Color3.fromRGB(255, 255, 255)
+        local font, background, main = white, black, black
+        local notifications = 0
+        manager.Library = {
+            Options = {
+                FontColor = { Get = function() return font end },
+                BackgroundColor = { Get = function() return background end },
+                MainColor = { Get = function() return main end },
+            },
+            ActiveWindow = { SetTheme = function() end },
+            Notify = function() notifications = notifications + 1 end,
+        }
+        local label = section:AddLabel("Contrast")
+        manager.ContrastLabel = label
+        local report = manager:GetContrastReport()
+        assert(report.Passes and math.abs(report.Ratio - 21) < 0.001)
+        manager:ThemeUpdate()
+        assert(label.Widget.text:find("21.0", 1, true) and notifications == 0)
+        main = white
+        manager:ThemeUpdate()
+        report = manager:GetContrastReport()
+        assert(not report.Passes and math.abs(report.Ratio - 1) < 0.001 and report.PairName == "font color vs. main color")
+        assert(label.Widget.text:find("Low contrast", 1, true) and notifications == 1)
+        manager:ThemeUpdate()
+        assert(notifications == 1)
+        main = black
+        manager:ThemeUpdate()
+        main = white
+        manager:ThemeUpdate()
+        assert(notifications == 2)
+        label:Destroy()
+    end)
+
+    test("theme settings contrast updates from real color controls", function()
+        local manager = buildFakeThemeManager({ files = {}, writes = 0 })
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        local group = tab:AddLeftGroupbox("ThemeContrastAudit")
+        manager:CreateThemeManager(group)
+        assert(manager.ContrastLabel.Widget.text:find("Contrast check", 1, true))
+        library.Options.MainColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        library.Options.FontColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        assert(manager.ContrastLabel.Widget.text:find("Low contrast", 1, true))
+        group:Destroy()
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
     test("theme write failures preserve previous state", function()
         local files = { files = {}, writes = 0, failWrite = true }
         local manager = buildFakeThemeManager(files)

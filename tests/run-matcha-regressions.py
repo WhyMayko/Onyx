@@ -3,11 +3,16 @@
 import json
 from pathlib import Path
 import sys
+import time
+import uuid
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 
 root = Path(__file__).resolve().parent.parent
+run_id = uuid.uuid4().hex
+start_marker = "ONYX_RUN_START " + run_id
+end_marker = "ONYX_RUN_END " + run_id
 source = (root / "Library.lua").read_text(encoding="utf-8")
 tests = (root / "tests" / "matcha-regressions.luau").read_text(encoding="utf-8")
 save_manager = (root / "addons" / "SaveManager.lua").read_text(encoding="utf-8")
@@ -26,6 +31,13 @@ local function buildFakeSaveManager(state)
     }
     local function isfile(path) return state.files[path] ~= nil end
     local function isfolder() return true end
+    local function listfiles(path)
+        local result = {}
+        for name in pairs(state.files) do
+            if name:sub(1, #path + 1) == path .. "/" then result[#result + 1] = name end
+        end
+        return result
+    end
     local function makefolder() end
     local function readfile(path) return state.files[path] end
     local function writefile(path, data)
@@ -62,7 +74,8 @@ payload = {
             + save_manager_mock.replace("buildFakeSaveManager", "buildFakeThemeManager")
             + 'local task = { spawn = function(fn) fn() end }\nlocal function warn(message) state.warning = message end\n'
             + theme_manager + "\nend\n"
-            + hotkey_mock + source[hotkey_start:hotkey_end] + "\nreturn Window\nend\n" + tests,
+            + hotkey_mock + source[hotkey_start:hotkey_end] + "\nreturn Window\nend\n"
+            + 'print("' + start_marker + '")\n' + tests + '\nprint("' + end_marker + '")\n',
         },
     },
 }
@@ -79,9 +92,27 @@ try:
 except (URLError, TimeoutError, KeyError, StopIteration, ValueError) as error:
     raise SystemExit(f"Matcha MCP test request failed: {error}") from error
 
-for line in execution.get("logs", []):
+logs = execution.get("logs", [])
+if end_marker not in logs:
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        time.sleep(0.2)
+        poll = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "matcha_logs", "arguments": {"count": 200}}}
+        request = Request("http://127.0.0.1:8765/mcp", data=json.dumps(poll).encode(), headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+        try:
+            with urlopen(request, timeout=10) as response:
+                content = json.load(response)["result"]["content"]
+            recent = json.loads(next(item["text"] for item in content if item["type"] == "text"))["logs"]
+        except (URLError, TimeoutError, KeyError, StopIteration, ValueError) as error:
+            raise SystemExit(f"Matcha MCP log request failed: {error}") from error
+        if start_marker in recent and end_marker in recent:
+            logs = recent[recent.index(start_marker):recent.index(end_marker) + 1]
+            break
+for line in logs:
     print(line)
 if not execution.get("ok"):
     print("Matcha execution error:", execution.get("error", "No error details returned"))
-if not execution.get("ok") or "ONYX_REGRESSIONS failures=0" not in execution.get("logs", []):
+if end_marker not in logs or "ONYX_REGRESSIONS failures=0" not in logs:
+    print("Matcha execution details:", {key: value for key, value in execution.items() if key != "logs"})
+if not execution.get("ok") or end_marker not in logs or "ONYX_REGRESSIONS failures=0" not in logs:
     sys.exit(1)
