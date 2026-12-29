@@ -530,6 +530,28 @@ function ThemeManager:CreateThemeManager(groupbox)
 		end
 	end
 
+	local function saveTheme(name, overwrite)
+		local function save()
+			local ok, err = self:SaveCustomTheme(name)
+			if not ok then
+				Library:Notify("Failed to save theme: " .. tostring(err), 4)
+				return
+			end
+			Library:Notify(string.format(overwrite and "Overwrote theme %q" or "Created theme %q", name), 4)
+			if not overwrite then refreshCustomThemeList() end
+		end
+		local report = self:GetContrastReport()
+		if report.Passes then return save() end
+		Library.ActiveWindow:AddDialog({
+			Title = "Low contrast theme",
+			Description = string.format("Contrast is %.1f:1 for %s. Save anyway?", report.Ratio, report.PairName),
+			FooterButtons = {
+				Cancel = { Title = "Cancel", Order = 1 },
+				Save = { Title = "Save anyway", Variant = "Primary", Order = 2, Callback = save },
+			},
+		})
+	end
+
 	groupbox:AddLabel("Background color"):AddColorPicker("BackgroundColor", { Default = Color3.fromRGB(17, 17, 17) })
 	groupbox:AddLabel("Main color"):AddColorPicker("MainColor", { Default = Color3.fromRGB(25, 25, 25) })
 	groupbox:AddLabel("Accent color"):AddColorPicker("AccentColor", { Default = Color3.fromRGB(125, 85, 255) })
@@ -593,14 +615,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 			return
 		end
 
-		local ok, err = self:SaveCustomTheme(name)
-		if not ok then
-			Library:Notify("Failed to create theme: " .. tostring(err), 4)
-			return
-		end
-
-		Library:Notify(string.format("Created theme %q", name), 4)
-		refreshCustomThemeList()
+		saveTheme(name, false)
 	end)
 
 	groupbox:AddDivider()
@@ -622,12 +637,7 @@ function ThemeManager:CreateThemeManager(groupbox)
 	groupbox:AddButton("Overwrite theme", function()
 		local name = Library.Options.ThemeManager_CustomThemeList.Value
 		if name then
-			local ok, err = self:SaveCustomTheme(name)
-			if not ok then
-				Library:Notify("Failed to overwrite theme: " .. tostring(err), 4)
-				return
-			end
-			Library:Notify(string.format("Overwrote theme %q", name), 4)
+			saveTheme(name, true)
 		end
 	end)
 

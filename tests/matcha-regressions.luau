@@ -575,6 +575,55 @@ local ok, result = pcall(function()
         assert(manager:LoadJSON(originalTheme))
     end)
 
+    test("low contrast theme save requires confirmation", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        local group = tab:AddLeftGroupbox("ThemeSaveAudit")
+        manager:CreateThemeManager(group)
+        library.Options.MainColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        library.Options.FontColor:SetValueRGB(Color3.fromRGB(255, 255, 255))
+        library.Options.ThemeManager_CustomThemeName:SetValue("LowContrast")
+        local create
+        for _, widget in ipairs(group.widgets) do
+            if widget.type == "button" and widget.label == "Create theme" then create = widget.callback end
+        end
+        assert(create)
+        create()
+        local dialog = window.Dialogs[#window.Dialogs]
+        assert(files.writes == 0 and dialog and dialog.title == "Low contrast theme")
+        dialog:Dismiss()
+        assert(files.writes == 0)
+        create()
+        dialog = window.Dialogs[#window.Dialogs]
+        assert(dialog and not dialog.closed)
+        local save
+        for _, button in ipairs(dialog.buttons) do if button.Id == "Save" then save = button.Callback end end
+        assert(save)
+        save(dialog)
+        dialog:Dismiss()
+        assert(files.writes == 1 and manager.CustomThemes.LowContrast)
+        library.Options.ThemeManager_CustomThemeList:SetValue("LowContrast")
+        local overwrite
+        for _, widget in ipairs(group.widgets) do
+            if widget.type == "button" and widget.label == "Overwrite theme" then overwrite = widget.callback end
+        end
+        assert(overwrite)
+        overwrite()
+        dialog = window.Dialogs[#window.Dialogs]
+        assert(files.writes == 1 and dialog and not dialog.closed and dialog.title == "Low contrast theme")
+        for _, button in ipairs(dialog.buttons) do if button.Id == "Save" then button.Callback(dialog) end end
+        dialog:Dismiss()
+        assert(files.writes == 2)
+        library.Options.MainColor:SetValueRGB(Color3.fromRGB(0, 0, 0))
+        library.Options.ThemeManager_CustomThemeName:SetValue("GoodContrast")
+        create()
+        assert(files.writes == 3 and manager.CustomThemes.GoodContrast)
+        group:Destroy()
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
     test("theme write failures preserve previous state", function()
         local files = { files = {}, writes = 0, failWrite = true }
         local manager = buildFakeThemeManager(files)
