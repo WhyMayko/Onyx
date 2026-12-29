@@ -1273,6 +1273,7 @@ local function makeHandle(widget)
     end
     function handle:AddValues(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
+            if type(values) == "string" then values = { values } end
             for _, v in ipairs(values or {}) do
                 widget.options[#widget.options + 1] = v
             end
@@ -1286,6 +1287,7 @@ local function makeHandle(widget)
     end
     function handle:AddDisabledValues(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
+            if type(values) == "string" then values = { values } end
             for _, value in ipairs(values or {}) do
                 widget.disabledValues[#widget.disabledValues + 1] = value
             end

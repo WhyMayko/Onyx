@@ -166,6 +166,23 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("dropdown accepts individual added values", function()
+        local single = section:AddDropdown("AddedValues", { Values = { "A", "B" } })
+        local multi = section:AddDropdown("AddedMultiValues", { Values = { "A" }, Multi = true })
+        local ok, reason = pcall(function()
+            single:AddValues("C")
+            single:AddDisabledValues("C")
+            single:AddValues({ "D", "E" }); single:AddDisabledValues({ "D", "E" })
+            for _, value in ipairs({ "C", "D", "E" }) do
+                assert(table.find(single.Widget.options, value) and table.find(single.Widget.disabledValues, value))
+            end
+            multi:AddValues("C"); multi:AddDisabledValues("A"); multi:SetValue({ C = true })
+            assert(multi.Value.C and table.find(multi.Widget.disabledValues, "A"))
+        end)
+        single:Destroy(); multi:Destroy()
+        assert(ok, tostring(reason))
+    end)
+
     test("dropdown constructor filters invalid defaults", function()
         local single = section:AddDropdown("invalidDefault", { Values = { "A", "B" }, Default = "missing" })
         assert(single.Value == nil)
