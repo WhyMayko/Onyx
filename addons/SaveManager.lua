@@ -706,10 +706,7 @@ function SaveManager:Add(name, data)
 	local url = CommunityRepo .. "configs/" .. tostring(name) .. ".txt"
 	local ok, source = pcall(game.HttpGet, game, url)
 	if ok and source and source ~= "" then
-		ensureFolder(ConfigFolder)
-		local path = ConfigFolder .. "/" .. fileName(name)
-		pcall(writefile, path, source)
-		return self:Load(name)
+		return self:LoadJSON(name, source)
 	end
 	return false, "Config not found"
 end
@@ -732,14 +729,8 @@ _G.community.loadConfig = function(name)
 			warn("community.loadConfig: failed to download '" .. name .. "'")
 			return
 		end
-		ensureFolder(ConfigFolder)
-		local path = ConfigFolder .. "/" .. tostring(name):gsub("[^%w%s_%-]", "_") .. ".txt"
-		local writeOk = pcall(writefile, path, source)
-		if not writeOk then
-			warn("community.loadConfig: failed to save file")
-			return
-		end
-		SaveManager:Load(name)
+		local loaded, reason = SaveManager:LoadJSON(name, source)
+		if not loaded then warn("community.loadConfig: " .. tostring(reason)) end
 	end)
 end
 

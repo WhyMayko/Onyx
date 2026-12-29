@@ -365,6 +365,18 @@ local ok, result = pcall(function()
         manager.Library = { Options = {}, Toggles = {} }
         local empty, emptyOk = manager:SaveJSON()
         assert(emptyOk and empty == "{}" and manager:LoadJSON(empty))
+        manager.Library = { Options = {}, Toggles = { Flag = toggle } }
+        manager._data.Remote = { Flag = { false } }
+        files.download, files.failWrite = json, true
+        toggle.value = true
+        local imported, importError = manager:Add("Remote")
+        assert(not imported and tostring(importError):find("write denied", 1, true) and toggle.value == true)
+        files.failWrite = false
+        toggle.value = false
+        assert(manager:Add("Remote") and toggle.value == true and files.writes == 2)
+        files.download = "not json"
+        local rejected = manager:Add("InvalidRemote")
+        assert(not rejected and files.writes == 2 and toggle.value == true)
     end)
 
     test("configuration round trip for supported controls", function()

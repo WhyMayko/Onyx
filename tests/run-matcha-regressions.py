@@ -18,7 +18,10 @@ save_manager_mock = """
 local function buildFakeSaveManager(state)
     local http = game:GetService("HttpService")
     local _G = {}
-    local game = { GetService = function(_, name) assert(name == "HttpService"); return http end }
+    local game = {
+        GetService = function(_, name) assert(name == "HttpService"); return http end,
+        HttpGet = function() return state.download end,
+    }
     local function isfile(path) return state.files[path] ~= nil end
     local function isfolder() return true end
     local function makefolder() end
