@@ -315,20 +315,32 @@ function ThemeManager:ThemeUpdate()
 end
 
 function ThemeManager:ApplyTheme(name, themeType)
-	local Library = self.Library
-	local data
+	if type(name) ~= "string" or name == "" then return false, "Theme name is required" end
+	local data, loaded
 
 	if themeType == "web" then
 		data = self.BuiltInThemes[name]
-	elseif themeType == "local" or themeType == "custom" then
-		data = self.CustomThemes[name]
 	else
-		data = self.CustomThemes[name] or self.BuiltInThemes[name]
+		data = self.CustomThemes[name]
+		if not data then
+			local err
+			data, err = readNamedTheme(name)
+			if data == false then return false, err end
+			loaded = data ~= nil
+		end
+		if not data and themeType ~= "local" and themeType ~= "custom" then data = self.BuiltInThemes[name] end
 	end
 
-	if not Library or not data then
-		return false, "Theme not found"
-	end
+	if not data then return false, "Theme not found" end
+	local ok, err = self:ApplyThemeData(data)
+	if ok and loaded then self.CustomThemes[name] = data end
+	return ok, err
+end
+
+function ThemeManager:ApplyThemeData(data)
+	local Library = self.Library
+	if not Library then return false, "library not set" end
+	if type(data) ~= "table" then return false, "Invalid theme data" end
 	local valid, err = validateTheme(data)
 	if not valid then return false, err end
 

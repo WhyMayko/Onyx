@@ -678,6 +678,22 @@ local ok, result = pcall(function()
         assert(manager:LoadJSON(originalTheme))
     end)
 
+    test("original ApplyThemeData updates the window without saving", function()
+        local files = { files = {}, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local oldTheme = assert(manager:SaveJSON())
+        local ok, reason = manager:ApplyThemeData({ BackgroundColor = "123456", AccentColor = "abcdef" })
+        assert(ok, tostring(reason))
+        local current = window:GetTheme()
+        assert(math.abs(current.Background.R - 18 / 255) < 0.001 and math.abs(current.Accent.R - 171 / 255) < 0.001)
+        assert(files.writes == 0 and next(manager.CustomThemes) == nil)
+        ok = manager:ApplyThemeData({ BackgroundColor = "broken" })
+        assert(not ok and math.abs(window:GetTheme().Background.R - 18 / 255) < 0.001)
+        assert(not manager:ApplyThemeData("invalid"))
+        assert(manager:LoadJSON(oldTheme))
+    end)
+
     test("original SetDefaultTheme accepts a color scheme without writing files", function()
         local files = { files = {}, writes = 0 }
         local manager = buildFakeThemeManager(files)
@@ -742,6 +758,22 @@ local ok, result = pcall(function()
         files.files[unicodePath] = http:JSONEncode({ FontColor = "ffffff", MainColor = "191919", AccentColor = "7d55ff", BackgroundColor = "0f0f0f", OutlineColor = "282828" })
         assert(manager:ReloadCustomThemes()[1] == "Tema verão")
         assert(manager:GetCustomTheme("Tema verão") and manager:Delete("Tema verão") and not files.files[unicodePath])
+        assert(manager:LoadJSON(originalTheme))
+    end)
+
+    test("ApplyTheme loads a saved theme without a prior refresh", function()
+        local http = game:GetService("HttpService")
+        local path = "Onyx/Settings/Themes/Fresh.json"
+        local files = { files = { [path] = http:JSONEncode({ BackgroundColor = "123456" }) }, writes = 0 }
+        local manager = buildFakeThemeManager(files)
+        manager.Library = library
+        local originalTheme = assert(manager:SaveJSON())
+        local ok, reason = manager:ApplyTheme("Fresh")
+        assert(ok, tostring(reason))
+        assert(math.abs(window:GetTheme().Background.R - 18 / 255) < 0.001 and files.writes == 0)
+        files.files["Onyx/Settings/Themes/Bad.json"] = http:JSONEncode({ BackgroundColor = "invalid" })
+        ok = manager:ApplyTheme("Bad")
+        assert(not ok and manager.CustomThemes.Bad == nil and math.abs(window:GetTheme().Background.R - 18 / 255) < 0.001)
         assert(manager:LoadJSON(originalTheme))
     end)
 
