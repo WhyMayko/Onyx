@@ -302,6 +302,26 @@ local ok, result = pcall(function()
         assert(ok, tostring(reason))
     end)
 
+    test("dependency refresh updates search after external value changes", function()
+        local target = window:AddTab("DependencySearchTarget")
+        local group = target:AddLeftGroupbox("DependencySearchControls")
+        local source = { Value = false }
+        local box = group:AddDependencyBox():SetupDependencies({ { source, true } })
+        local label = box:AddLabel("DependenceUniqueNeedle")
+        tab:Select()
+        library:UpdateSearch("DependenceUniqueNeedle")
+        assert(box.Visible == false and window.ActiveTab == tab and window:_widgetHeight(label.Widget) == 0, "hidden dependency selected a tab")
+        source.Value = true
+        library:UpdateDependencyBoxes(true)
+        assert(box.Visible == true and window.ActiveTab == target and window:_widgetHeight(label.Widget) > 0, "refresh did not select the newly matching tab")
+        source.Value = false
+        box:Update()
+        assert(box.Visible == false and window:_widgetHeight(label.Widget) == 0 and window._searchBestTab == nil, "box update did not clear the match")
+        library:UpdateSearch("")
+        target:Destroy()
+        tab:Select()
+    end)
+
     test("global search keeps input focus and selects matching tabs", function()
         local target = window:AddTab("TargetGlobal")
         local targetSection = target:AddLeftGroupbox("Network")

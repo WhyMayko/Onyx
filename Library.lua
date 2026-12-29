@@ -1509,6 +1509,8 @@ function Onyx:GetDarkerColor(color)
     return Color3.fromHSV(h, s, clamp(v * 0.75, 0, 1))
 end
 function Onyx:UpdateDependencyBoxes()
+    local window = self.ActiveWindow
+    if window and window.SearchText ~= "" then self:UpdateSearch(window.SearchText) end
 end
 function Onyx:UpdateSearch(searchText)
     assert(type(searchText) == "string", "Search text must be a string!")
@@ -8213,6 +8215,7 @@ function Onyx:CreateWindow(options)
             end
             local function dependencyBox(parent)
                 local box = { dependencies = {}, parent = parent, destroyed = false }
+                local probe = { dependencyBox = box }
                 local function assertActive()
                     local current = box
                     while current do
@@ -8230,6 +8233,11 @@ function Onyx:CreateWindow(options)
                     invalidateWindowSearch(Window)
                     return self
                 end
+                function box:Update()
+                    assertActive()
+                    Onyx:UpdateDependencyBoxes(true)
+                    return dependencyVisible(probe)
+                end
                 function box:Destroy()
                     if self.destroyed then return end
                     self.destroyed = true
@@ -8243,6 +8251,7 @@ function Onyx:CreateWindow(options)
                 end
                 return setmetatable(box, {
                     __index = function(_, key)
+                        if key == "Visible" then return dependencyVisible(probe) end
                         if key == "AddDependencyBox" or key == "AddDependencyGroupbox" then
                             return function() assertActive(); return dependencyBox(box) end
                         end
