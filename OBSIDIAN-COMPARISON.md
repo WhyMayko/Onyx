@@ -1,6 +1,6 @@
 # Obsidian comparison
 
-This is a working compatibility audit, not a claim that the implementations are identical or bug-free. The upstream reference is [deividcomsono/Obsidian at `94394938c3130a10dd5932dcf0e261224efc6cd6`](https://github.com/deividcomsono/Obsidian/tree/94394938c3130a10dd5932dcf0e261224efc6cd6). Onyx has a different Drawing-based runtime and its API is reviewed by behavior and contract, not by matching source line numbers. The latest reviewed Onyx baseline is `5acf7b2`; see `AUDIT-COVERAGE.md` for the coverage ledger and current verification limits.
+This is a working compatibility audit, not a claim that the implementations are identical or bug-free. The upstream reference is [deividcomsono/Obsidian at `94394938c3130a10dd5932dcf0e261224efc6cd6`](https://github.com/deividcomsono/Obsidian/tree/94394938c3130a10dd5932dcf0e261224efc6cd6). Onyx has a different Drawing-based runtime and its API is reviewed by behavior and contract, not by matching source line numbers. The latest reviewed Onyx revision is `1aa5001`; see `AUDIT-COVERAGE.md` for the coverage ledger and current verification limits.
 
 ## Rendering and controls
 
