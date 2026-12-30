@@ -7943,8 +7943,8 @@ function Onyx:CreateWindow(options)
         if wordmarkData and wordmarkData ~= "" then
             local nw = (isLight and self.WordmarkDarkData and self.WordmarkDarkNativeW) or self.WordmarkNativeW
             local nh = (isLight and self.WordmarkDarkData and self.WordmarkDarkNativeH) or self.WordmarkNativeH
-            local wmMaxW = sidebarW - math.floor(44 * scale)
-            local wmMaxH = topH - math.floor(20 * scale)
+            local wmMaxW = sidebarW - math.floor(28 * scale)
+            local wmMaxH = topH - math.floor(14 * scale)
             local wmW, wmH = wmMaxW, wmMaxH
             if nw and nh and nw > 0 and nh > 0 then
                 wmH = math.floor(wmW * nh / nw)
