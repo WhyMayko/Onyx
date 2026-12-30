@@ -1092,7 +1092,11 @@ local function setDropdownOptions(widget, values)
     widget.options, widget.optionLabels, widget.optionSource = normalizeDropdownValues(values)
 end
 local function dropdownLabel(widget, value)
-    if widget.optionLabels then return widget.optionLabels[value] end
+    if widget.optionLabels then
+        local mapped = widget.optionLabels[dropdownOptionKey(value)]
+        if mapped ~= nil then return mapped end
+        return widget.optionLabels[value]
+    end
     return value
 end
 local function dropdownListLabel(widget, value)
@@ -3024,7 +3028,7 @@ function Onyx:CreateWindow(options)
         return object
     end
     function Window:_onFontChanged(font)
-        self.Pool.TextByFont = self.Pool.TextByFont or {}
+        self.TextPools = self.TextPools or {}
         if self._activeFontKey == nil then
             self._activeFontKey = Theme.Font or Drawing.Fonts.SystemBold
         end
@@ -3034,16 +3038,16 @@ function Onyx:CreateWindow(options)
                     object.Visible = false
                 end
             end
-            if not self.Pool.TextByFont[self._activeFontKey] then
-                self.Pool.TextByFont[self._activeFontKey] = self.Pool.Text
+            if not self.TextPools[self._activeFontKey] then
+                self.TextPools[self._activeFontKey] = self.Pool.Text
             end
         end
         local key = font or Theme.Font or Drawing.Fonts.SystemBold
         self._activeFontKey = key
-        if not self.Pool.TextByFont[key] then
-            self.Pool.TextByFont[key] = {}
+        if not self.TextPools[key] then
+            self.TextPools[key] = {}
         end
-        self.Pool.Text = self.Pool.TextByFont[key]
+        self.Pool.Text = self.TextPools[key]
         self.Index.Text = 0
         self.HighWater.Text = #self.Pool.Text
     end
@@ -3435,6 +3439,8 @@ function Onyx:CreateWindow(options)
             else
                 target._lastValid = target.value
             end
+        else
+            target._lastValid = target.value
         end
         _fire(target, target.value)
     end
@@ -4141,8 +4147,18 @@ function Onyx:CreateWindow(options)
             for _, addon in ipairs(widget.addons or {}) do visit(addon) end
             if widget.type ~= "keybind" or tostring(widget.mode or "Hold") ~= "Hold" or widget._state ~= true then return end
             local resolvedKey = keyCodeFromName(widget.value)
+            local modifiersHeld = true
+            if type(widget.modifiers) == "table" and #widget.modifiers > 0 then
+                for _, mod in ipairs(widget.modifiers) do
+                    local modCode = keyCodeFromName(mod)
+                    if modCode and (not isrbxactive() or iskeypressed(modCode) ~= true) then
+                        modifiersHeld = false
+                        break
+                    end
+                end
+            end
             local held = false
-            if isrbxactive() and resolvedKey ~= nil then
+            if isrbxactive() and modifiersHeld and resolvedKey ~= nil then
                 if resolvedKey == 1 then held = (not self.Open) and (self.Mouse1Held == true)
                 elseif resolvedKey == 2 then held = (not self.Open) and (self.Mouse2Held == true)
                 elseif resolvedKey == 4 then held = (not self.Open) and (self.Mouse3Held == true)
@@ -6452,7 +6468,9 @@ function Onyx:CreateWindow(options)
             local optionBg = (selected and Theme.Surface2 or Theme.Background)
             local optionText = ((selected and not isDisabled) and Theme.Text or (isDisabled and Theme.DimText or Theme.Muted))
             self:_square(optionX, oy, optionW, itemH, optionBg, true, 1, 0, info.z + 2)
-            local optionImage = widget.valueImages and widget.valueImages[option]
+            local optionKeyId = dropdownOptionKey(option)
+            local optionImage = widget.valueImages and widget.valueImages[optionKeyId]
+            if optionImage == nil and widget.valueImages then optionImage = widget.valueImages[option] end
             if optionImage == nil and widget.valueImages then optionImage = widget.valueImages[optionLabel] end
             local optionTextX = info.x + math.floor(18 * scale)
             if optionImage then
@@ -6462,15 +6480,15 @@ function Onyx:CreateWindow(options)
                     self:_image(optionImage, iconX - math.floor(7 * scale), iconY - math.floor(7 * scale), math.floor(14 * scale), math.floor(14 * scale), 2, info.z + 6, isDisabled and 0.6 or 0.8)
                 elseif tostring(optionImage):match("^https?://") then
                     widget._valueImageData = widget._valueImageData or {}
-                    local resolved = widget._valueImageData[option]
+                    local resolved = widget._valueImageData[optionKeyId]
                     if resolved then
                         self:_image(resolved, iconX - math.floor(7 * scale), iconY - math.floor(7 * scale), math.floor(14 * scale), math.floor(14 * scale), 2, info.z + 6, isDisabled and 0.6 or 0.8)
-                    elseif not widget._valueImageLoading or not widget._valueImageLoading[option] then
+                    elseif not widget._valueImageLoading or not widget._valueImageLoading[optionKeyId] then
                         widget._valueImageLoading = widget._valueImageLoading or {}
-                        widget._valueImageLoading[option] = true
+                        widget._valueImageLoading[optionKeyId] = true
                         RequestImage(tostring(optionImage), function(data)
-                            widget._valueImageData[option] = data
-                            widget._valueImageLoading[option] = nil
+                            widget._valueImageData[optionKeyId] = data
+                            widget._valueImageLoading[optionKeyId] = nil
                         end)
                     end
                 else
@@ -8137,15 +8155,16 @@ function Onyx:CreateWindow(options)
         return DialogManager:Dialog(options)
     end
     function Window:AddDraggableLabel(text)
+        local cfg = type(text) == "table" and text or nil
         local labels = self.DraggableLabels
         local entry = {
-            text = tostring(text or ""),
-            px = 100,
-            py = 100,
+            text = tostring(cfg and (cfg.Text or cfg.Label) or text or ""),
+            px = cfg and tonumber(cfg.X) or 100,
+            py = cfg and tonumber(cfg.Y) or 100,
             dragging = false,
             doffX = 0,
             doffY = 0,
-            visible = true,
+            visible = not (cfg and cfg.Visible == false),
         }
         table.insert(labels, entry)
         function entry:SetText(value)
@@ -8161,16 +8180,28 @@ function Onyx:CreateWindow(options)
         return entry
     end
     function Window:AddDraggableButton(text, callback, excludeDpi, icon, iconPosition)
+        local cfg = type(text) == "table" and text or nil
         local entry = {
-            text = tostring(text or ""), callback = callback, px = 100, py = 140,
-            visible = true, excludeDpi = excludeDpi == true, icon = icon,
-            iconPosition = iconPosition == "Right" and "Right" or "Left",
+            text = tostring(cfg and (cfg.Text or cfg.Label) or text or ""),
+            callback = cfg and (cfg.Callback or cfg.Func) or callback,
+            px = cfg and tonumber(cfg.X) or 100,
+            py = cfg and tonumber(cfg.Y) or 140,
+            visible = not (cfg and cfg.Visible == false),
+            excludeDpi = cfg and (cfg.ExcludeDPI == true or cfg.ExcludeDpi == true) or (excludeDpi == true),
+            icon = cfg and (cfg.Icon or cfg.Image) or icon,
+            iconPosition = ((cfg and cfg.IconPosition) or iconPosition) == "Right" and "Right" or "Left",
         }
         table.insert(self.DraggableButtons, entry)
         function entry:SetText(value) self.text = tostring(value or "") end
         function entry:SetVisible(state) self.visible = state == true end
         function entry:Destroy() self.destroyed = true; self.visible = false end
         return entry
+    end
+    function Window:AddDraggableImageButton(image, callback, excludeDpi)
+        if type(image) == "table" then
+            return self:AddDraggableButton(image)
+        end
+        return self:AddDraggableButton("", callback, excludeDpi, image)
     end
     function Window:AddDraggableMenu(title, options)
         options = options or {}
@@ -8497,6 +8528,20 @@ function Onyx:CreateWindow(options)
             self.Signals = {}
         end
 
+        if self.TextPools then
+            for _, list in pairs(self.TextPools) do
+                if list ~= self.Pool.Text then
+                    for _, object in ipairs(list) do
+                        if object then
+                            object.Visible = false
+                            object:Remove()
+                            drawingMeta[object] = nil
+                        end
+                    end
+                end
+            end
+            self.TextPools = {}
+        end
         for _, list in pairs(self.Pool) do
             for _, object in ipairs(list) do
                 if object then
@@ -8826,9 +8871,11 @@ function Onyx:CreateWindow(options)
                     _confirmPending = false,
                 })
                 local handle = Window:_widgetHandle(widget)
-                handle.AddButton = function(_, subInfo)
-                    subInfo = type(subInfo) == "table" and subInfo or { Text = tostring(subInfo or "Sub button") }
-                    local origCb = subInfo.Callback or subInfo.Func
+                handle.AddButton = function(_, subInfo, subCallback)
+                    if type(subInfo) ~= "table" then
+                        subInfo = { Text = tostring(subInfo or "Sub button"), Callback = subCallback }
+                    end
+                    local origCb = subInfo.Callback or subInfo.Func or subCallback
                     local rightWidget = {
                         type = "button",
                         id = resolveWidgetId(subInfo.Text or subInfo.Label, subInfo),
@@ -9356,19 +9403,19 @@ function Onyx:CreateWindow(options)
                             for _, value in ipairs(default) do
                                 local resolved = value
                                 if not optionLabels and type(value) == "number" and not hasOption(optionsList, value) and originalOptions[value] ~= nil then resolved = originalOptions[value] end
-                                if hasOption(optionsList, resolved) then selected[resolved] = true end
+                                if hasOption(optionsList, resolved) then selected[dropdownOptionKey(resolved)] = true end
                             end
                         else
                             for k, v in pairs(default) do
                                 if v == true and hasOption(optionsList, k) then
-                                    selected[k] = true
+                                    selected[dropdownOptionKey(k)] = true
                                 end
                             end
                         end
                     elseif not optionLabels and type(default) == "number" and originalOptions[default] ~= nil then
-                        selected[originalOptions[default]] = true
+                        selected[dropdownOptionKey(originalOptions[default])] = true
                     elseif hasOption(optionsList, default) then
-                        selected[default] = true
+                        selected[dropdownOptionKey(default)] = true
                     end
                 end
                 local resolvedDefault = default
@@ -9895,6 +9942,7 @@ function Onyx:CreateWindow(options)
             end)
             if not okInput then
                 if type(setrobloxinput) == "function" then setrobloxinput(true) end
+                Window.LastRobloxInputBlocked = nil
                 if Window._lastInputError ~= errInput then
                     warn("[Onyx] Input error: " .. tostring(errInput))
                     Window._lastInputError = errInput

@@ -29,6 +29,12 @@ local Section = {}
 local function register(widget) return widget end
 local function specialDropdownValues() return nil end
 local function refreshSpecialDropdown() end
+local function resolveWidgetId(label, info)
+    local explicit = info and (info.Index or info.Idx)
+    if explicit ~= nil then return explicit end
+    if type(label) == "string" or type(label) == "number" then return label end
+    return nil
+end
 local Window = {}
 function Window:_widgetHandle(widget) return makeHandle(widget) end
 """
@@ -53,6 +59,12 @@ function task.wait() coroutine.yield() end
 local function stepTasks() for _, co in ipairs(tasks) do if coroutine.status(co) ~= "dead" then assert(coroutine.resume(co)) end end end
 local function allTasksStopped() for _, co in ipairs(tasks) do if coroutine.status(co) ~= "dead" then return false end end return true end
 local function register(widget) return widget end
+local function resolveWidgetId(label, info)
+    local explicit = info and (info.Index or info.Idx)
+    if explicit ~= nil then return explicit end
+    if type(label) == "string" or type(label) == "number" then return label end
+    return nil
+end
 function Window:_widgetHandle(widget) widget._window = self; return makeHandle(widget) end
 """
 code = (
@@ -60,7 +72,7 @@ code = (
     + section("local function clamp(", "Onyx.Version =")
     + section("local function roundNumber(", "local function formatNumber(")
     + section("local function _isToggle(", "local function setDrawingValue(")
-    + section("local function makeHandle(", "local function estimateTextWidth(")
+    + section("local function normalizeColorInput(", "local function estimateTextWidth(")
     + constructor_context
     + section("function Section:AddDropdown(", "function Section:AddKeybind(")
     + tests

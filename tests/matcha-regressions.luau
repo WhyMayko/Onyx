@@ -2876,12 +2876,38 @@ local ok, result = pcall(function()
         window.ColorPickerTarget, window.Mouse1Clicked, window._over = oldPickerTarget, oldClick, oldOver
         cp2:Destroy()
 
-        -- Font pool isolation
+        -- Font pool isolation (must NOT pollute window.Pool so _hideUnused stays clean)
         local oldPool = window.Pool.Text
         window:_onFontChanged(Drawing.Fonts.Monospace)
-        assert(window.Pool.Text ~= oldPool)
+        assert(window.Pool.Text ~= oldPool and window.Pool.TextByFont == nil)
+        window:_hideUnused()
         window:_onFontChanged(Drawing.Fonts.SystemBold)
-        assert(window.Pool.Text == oldPool)
+        assert(window.Pool.Text == oldPool and window.Pool.TextByFont == nil)
+        window:_hideUnused()
+
+        -- _commitTextTarget updates _lastValid even without verifyValue
+        local finInp = section:AddInput("FinishLastValid", { Default = "Start", Finished = true })
+        finInp.Widget.value = "Updated"
+        window:_commitTextTarget(finInp.Widget)
+        window:_blurTextTarget(finInp.Widget)
+        assert(finInp.Value == "Updated", "_lastValid must update on Enter without VerifyValue!")
+        finInp:Destroy()
+
+        -- btn:AddButton accepts positional (text, callback)
+        local posCalled = 0
+        local bp1 = section:AddButton("PosLeft", function() end)
+        local bp2 = bp1:AddButton("PosRight", function() posCalled = posCalled + 1 end)
+        assert(bp2.Widget.label == "PosRight")
+        bp2.Widget.callback()
+        assert(posCalled == 1)
+        bp1:Destroy(); bp2:Destroy()
+
+        -- Draggable table configs & AddDraggableImageButton
+        local dl = window:AddDraggableLabel({ Text = "TblLabel", X = 50, Y = 60 })
+        local db = window:AddDraggableButton({ Text = "TblBtn", Func = function() end, X = 70, Y = 80 })
+        local dib = window:AddDraggableImageButton("shield", function() end)
+        assert(dl.text == "TblLabel" and dl.px == 50 and db.text == "TblBtn" and type(db.callback) == "function" and dib.icon == "shield")
+        dl:Destroy(); db:Destroy(); dib:Destroy()
 
         -- SetupSettingsTab fails when no manager addon is set
         local oldEm, oldTm, oldSm = library.EssentialsManager, library.ThemeManager, library.SaveManager
