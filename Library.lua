@@ -453,8 +453,8 @@ function DialogManager:RenderDialogs(window)
 		return nil
 	end
 
-	local TM = self.TextManager
-	if not TM then
+	local textManager = self.TextManager
+	if not textManager then
 		assert(false, "DialogManager: TextManager not set (call SetLibrary first)!")
 	end
 	local Library = self.Library
@@ -525,7 +525,7 @@ function DialogManager:RenderDialogs(window)
 
 		local titleY = dy + pad
 		window:_text(
-			TM:Fit(dialog.title, dw - pad * 2, 18, textFont, scale),
+			textManager:Fit(dialog.title, dw - pad * 2, 18, textFont, scale),
 			dx + pad, titleY,
 			window.Theme.Text, 18,
 			textFont, false, false, z + 3
@@ -548,7 +548,7 @@ function DialogManager:RenderDialogs(window)
 
 		for i, btn in ipairs(dialog.buttons) do
 			local btnLabel = btn.Title or btn.Text or "OK"
-			local bw = math.max(math.floor(60 * scale), math.floor(TM:Measure(btnLabel, 14, textFont, scale) + math.floor(24 * scale)))
+			local bw = math.max(math.floor(60 * scale), math.floor(textManager:Measure(btnLabel, 14, textFont, scale) + math.floor(24 * scale)))
 			btnWidths[i] = bw
 			totalBtnW = totalBtnW + bw + (i > 1 and btnGap or 0)
 		end
@@ -578,7 +578,7 @@ function DialogManager:RenderDialogs(window)
 			window:_square(bx, btnY, bw, btnH, btnColor, true, 1, 5, z + 4)
 			window:_square(bx, btnY, bw, btnH, outlineColor, false, 1, 5, z + 5)
 			window:_textCenter(
-				TM:Fit(btnLabel, bw - math.floor(12 * scale), 14, textFont, scale),
+				textManager:Fit(btnLabel, bw - math.floor(12 * scale), 14, textFont, scale),
 				bx, btnY, bw, btnH,
 				textColor, 14, z + 6
 			)
@@ -723,7 +723,7 @@ function NotificationManager:RenderNotifications(window)
 		return nil
 	end
 
-	local TM = self.TextManager
+	local textManager = self.TextManager
 	local scale = window:GetScale()
 	local now = tick()
 	local cam = workspace.CurrentCamera
@@ -801,7 +801,7 @@ function NotificationManager:RenderNotifications(window)
 					local current = ""
 					for word in rawLine:gmatch("%S+") do
 						local nextLine = current == "" and word or (current .. " " .. word)
-						if TM:Measure(nextLine, scaledTextSize, textFont) <= msgWidth then
+						if textManager:Measure(nextLine, scaledTextSize, textFont) <= msgWidth then
 							current = nextLine
 						else
 							if current ~= "" then
@@ -810,7 +810,7 @@ function NotificationManager:RenderNotifications(window)
 									break
 								end
 							end
-							if TM:Measure(word, scaledTextSize, textFont) > msgWidth then
+							if textManager:Measure(word, scaledTextSize, textFont) > msgWidth then
 								current = pushWordChunks(word)
 								if truncated then break end
 							else
@@ -826,19 +826,19 @@ function NotificationManager:RenderNotifications(window)
 
 			if truncated and #lines == maxLines then
 				local lastLine = lines[maxLines]
-				local ellFitted = TM:Fit(lastLine .. "...", msgWidth, scaledTextSize, textFont)
+				local ellFitted = textManager:Fit(lastLine .. "...", msgWidth, scaledTextSize, textFont)
 				if ellFitted == "" then
 					lines[maxLines] = "..."
 				elseif ellFitted == lastLine .. "..." then
 					lines[maxLines] = ellFitted
 				else
-					lines[maxLines] = TM:Fit(lastLine .. " ", msgWidth, scaledTextSize, textFont)
+					lines[maxLines] = textManager:Fit(lastLine .. " ", msgWidth, scaledTextSize, textFont)
 				end
 			end
 
 			widestW = 0
 			for _, line in ipairs(lines) do
-				local lw = TM:Measure(line, scaledTextSize, textFont)
+				local lw = textManager:Measure(line, scaledTextSize, textFont)
 				if lw > widestW then
 					widestW = lw
 				end
@@ -1223,6 +1223,11 @@ local function normalizeColorInput(value)
         end
     end
     return nil
+end
+local function normalizeTransparency(value)
+    if value == nil then return 0 end
+    assert(type(value) == "number" and value == value and value >= 0 and value <= 1, "ColorPicker Transparency must be between 0 and 1!")
+    return value
 end
 local function makeHandle(widget)
     local handle = {}
@@ -1629,6 +1634,7 @@ local function makeHandle(widget)
             widget._valueImageData = {}
             widget._valueImageLoading = {}
             widget._valueImageUrls = {}
+            widget._valueImageRetry = {}
         end
     end
     function handle:AddValueImages(values)
@@ -1637,12 +1643,14 @@ local function makeHandle(widget)
             widget._valueImageData = widget._valueImageData or {}
             widget._valueImageLoading = widget._valueImageLoading or {}
             widget._valueImageUrls = widget._valueImageUrls or {}
+            widget._valueImageRetry = widget._valueImageRetry or {}
             for value, image in pairs(values or {}) do
                 local key = dropdownOptionKey(value)
                 if widget.valueImages[key] ~= image then
                     widget._valueImageData[key] = nil
                     widget._valueImageLoading[key] = nil
                     widget._valueImageUrls[key] = nil
+                    widget._valueImageRetry[key] = nil
                 end
                 widget.valueImages[key] = image
             end
@@ -2742,6 +2750,19 @@ local function resolveKeybindPopupConfig(popupConfig)
     return enabled, modes
 end
 
+local windowHelpers = {
+    IconAliases = IconAliases,
+    IconDataDark = IconDataDark,
+    TextChars = TextChars,
+    isLightTheme = isLightTheme,
+    normalizeTransparency = normalizeTransparency,
+    applyChromeOffsets = applyChromeOffsets,
+    applyTextOffsets = applyTextOffsets,
+    getMouse = getMouse,
+    syncThemeScheme = syncThemeScheme,
+    thumbnailImageUrl = thumbnailImageUrl,
+}
+
 function Onyx:CreateWindow(options)
     if self.ActiveWindow or _G.OnyxActiveWindow then
         self:Unload()
@@ -2754,7 +2775,7 @@ function Onyx:CreateWindow(options)
     if UI and UI.SetValue then
         UI.SetValue(uiStateKey, uiStateToken)
     end
-    local mouse = getMouse()
+    local mouse = windowHelpers.getMouse()
     assert(mouse, "CreateWindow: no LocalPlayer or mouse available!")
     local function resolveVec2(val, fallback)
         if val == nil then return fallback end
@@ -2960,7 +2981,7 @@ function Onyx:CreateWindow(options)
                 return game:HttpGet(url)
             end)
             if ok and not isImageData(data) then
-                local resolvedUrl = thumbnailImageUrl(data)
+                local resolvedUrl = windowHelpers.thumbnailImageUrl(data)
                 if resolvedUrl then
                     ok, data = pcall(function()
                         return game:HttpGet(resolvedUrl)
@@ -2970,22 +2991,34 @@ function Onyx:CreateWindow(options)
                     end
                 end
             end
-            if ok and isImageData(data) then
+            local imageReady = ok and isImageData(data)
+            ImageLoading[url] = nil
+            local callbacks = imageReady and entry.ok or entry.fail
+            local callbackError
+            local callbackFailed = false
+            if imageReady then
                 Onyx.ImageCache[url] = data
-                for _, cb in ipairs(entry.ok) do
-                    local okCb, err = pcall(cb, data)
-                    if not okCb then assert(false, "ImageLoading callback: " .. tostring(err) .. "!") end
-                end
-            else
-                for _, cb in ipairs(entry.fail) do
-                    pcall(cb)
+            end
+            for _, cb in ipairs(callbacks) do
+                local okCb, err
+                if imageReady then okCb, err = pcall(cb, data) else okCb, err = pcall(cb) end
+                if not okCb and not callbackFailed then
+                    callbackFailed = true
+                    callbackError = err
                 end
             end
-            ImageLoading[url] = nil
+            if callbackFailed then assert(false, "ImageLoading callback: " .. tostring(callbackError) .. "!") end
         end)
         return nil
     end
     Window._requestImage = RequestImage
+    function Window:_imageRetryReady(state, now)
+        return state == nil or (state.tries < 3 and now >= state.retryAt)
+    end
+    function Window:_nextImageRetry(state, now)
+        local tries = (state and state.tries or 0) + 1
+        return { tries = tries, retryAt = now + math.min(2 ^ (tries - 1), 8) }
+    end
     if Window.ImagesEnabled and Window.IconUrl and not Window.IconReady then
         local initIconUrl = Window.IconUrl
         local initIconReqId = (Window._iconRequestId or 0) + 1
@@ -3620,9 +3653,9 @@ function Onyx:CreateWindow(options)
         size = size or 14
         local isRemote = lowerRaw:match("^https?://") ~= nil or lowerRaw:match("^rbxassetid://%d+$") ~= nil or raw:match("^%d+$") ~= nil
         name = isRemote and raw or lowerRaw
-        if not isRemote then name = IconAliases[name] or name end
-        local dark = isLightTheme()
-        local store = dark and IconDataDark or IconData
+        if not isRemote then name = windowHelpers.IconAliases[name] or name end
+        local dark = windowHelpers.isLightTheme()
+        local store = dark and windowHelpers.IconDataDark or IconData
         local data = store[name]
         if not data and not dark and not isRemote then
             data = _G.Onyx and _G.Onyx.Assets and (_G.Onyx.Assets[name] or _G.Onyx.Assets["assets/icons/lucide/" .. name .. ".png"])
@@ -3815,7 +3848,7 @@ function Onyx:CreateWindow(options)
             end
         end
         local shiftDigits = { [48] = ")", [49] = "!", [50] = "@", [51] = "#", [52] = "$", [53] = "%", [54] = "^", [55] = "&", [56] = "*", [57] = "(" }
-        for key, char in pairs(TextChars) do
+        for key, char in pairs(windowHelpers.TextChars) do
             if self:_keyPressed(key) then
                 if shiftHeld then
                     return shiftDigits[key] or string.upper(char)
@@ -5757,12 +5790,16 @@ function Onyx:CreateWindow(options)
                     self:_drawIcon(tab._iconName, iconX, iconY, iconSize, active, z + 3)
                 elseif tab._iconData then
                     self:_image(tab._iconData, left, iconY - math.floor(iconSize / 2), iconSize, iconSize, 0, z + 3, active and 0.95 or 0.55)
-                elseif not tab._iconRequested then
+                elseif not tab._iconRequested and self:_imageRetryReady(tab._iconRetry, os.clock()) then
                     tab._iconRequested = true
                     RequestImage(tab._iconURL, function(data)
-                        if not tab.destroyed and not widget.destroyed then tab._iconData = data end
+                        if not tab.destroyed and not widget.destroyed then
+                            tab._iconData = data
+                            tab._iconRetry = nil
+                        end
                     end, function()
-                        tab._iconRequested = false
+                        tab._iconRetry = self:_nextImageRetry(tab._iconRetry, os.clock())
+                        tab._iconRequested = tab._iconRetry.tries >= 3
                         warn("Tabbox icon failed to load: " .. tostring(tab.Icon))
                     end)
                 end
@@ -6598,7 +6635,8 @@ function Onyx:CreateWindow(options)
                     local resolved = widget._valueImageUrls[optionKeyId] == imgUrl and widget._valueImageData[optionKeyId] or nil
                     if resolved then
                         self:_image(resolved, iconX - math.floor(7 * scale), iconY - math.floor(7 * scale), math.floor(14 * scale), math.floor(14 * scale), 2, info.z + 6, isDisabled and 0.6 or 0.8)
-                    elseif not widget._valueImageLoading or not widget._valueImageLoading[optionKeyId] or widget._valueImageUrls[optionKeyId] ~= imgUrl then
+                    elseif (not widget._valueImageLoading or not widget._valueImageLoading[optionKeyId] or widget._valueImageUrls[optionKeyId] ~= imgUrl)
+                        and self:_imageRetryReady(widget._valueImageRetry and widget._valueImageRetry[optionKeyId], os.clock()) then
                         widget._valueImageLoading = widget._valueImageLoading or {}
                         widget._valueImageLoading[optionKeyId] = true
                         widget._valueImageUrls[optionKeyId] = imgUrl
@@ -6607,10 +6645,13 @@ function Onyx:CreateWindow(options)
                             if not widget.destroyed and widget._valueImageUrls and widget._valueImageUrls[optionKeyId] == imgUrl then
                                 widget._valueImageData[optionKeyId] = data
                                 widget._valueImageLoading[optionKeyId] = nil
+                                if widget._valueImageRetry then widget._valueImageRetry[optionKeyId] = nil end
                             end
                         end, function()
                             if not widget.destroyed and widget._valueImageUrls and widget._valueImageUrls[optionKeyId] == imgUrl then
                                 widget._valueImageLoading[optionKeyId] = nil
+                                widget._valueImageRetry = widget._valueImageRetry or {}
+                                widget._valueImageRetry[optionKeyId] = self:_nextImageRetry(widget._valueImageRetry[optionKeyId], os.clock())
                             end
                         end)
                     end
@@ -7427,7 +7468,7 @@ function Onyx:CreateWindow(options)
         local displayName = prof.DisplayName or (lp and lp.DisplayName and lp.DisplayName ~= "" and lp.DisplayName) or (lp and lp.Name) or ""
         local handle = prof.Handle or (lp and lp.Name and ("@" .. lp.Name)) or ""
 
-        if prof.Avatar ~= false and not self._profileAvatarRequested then
+        if prof.Avatar ~= false and not self._profileAvatarRequested and self:_imageRetryReady(self._profileAvatarRetry, os.clock()) then
             local url
             if type(prof.Avatar) == "string" and prof.Avatar ~= "" then
                 url = imageUrl(prof.Avatar)
@@ -7443,10 +7484,12 @@ function Onyx:CreateWindow(options)
                 RequestImage(url, function(data)
                     if self._profileAvatarRequestId == reqId and not self.Destroyed then
                         self._profileAvatarData = data
+                        self._profileAvatarRetry = nil
                     end
                 end, function()
                     if self._profileAvatarRequestId == reqId then
-                        self._profileAvatarRequested = false
+                        self._profileAvatarRetry = self:_nextImageRetry(self._profileAvatarRetry, os.clock())
+                        self._profileAvatarRequested = self._profileAvatarRetry.tries >= 3
                     end
                 end)
             end
@@ -8468,6 +8511,7 @@ function Onyx:CreateWindow(options)
         if profileConfig == nil or profileConfig == false then
             self._profileAvatarRequestId = (self._profileAvatarRequestId or 0) + 1
             self._profileAvatarRequested = false
+            self._profileAvatarRetry = nil
             self._profileAvatarData = nil
             self.Profile = nil
             self._profilePopoverOpen = false
@@ -8477,6 +8521,7 @@ function Onyx:CreateWindow(options)
         if profileConfig.Avatar ~= prevAvatar then
             self._profileAvatarRequestId = (self._profileAvatarRequestId or 0) + 1
             self._profileAvatarRequested = false
+            self._profileAvatarRetry = nil
             self._profileAvatarData = nil
         end
         self.Profile = profileConfig
@@ -8694,10 +8739,10 @@ function Onyx:CreateWindow(options)
             explicit.FooterText = true
         end
         if base then
-            applyChromeOffsets(base, explicit)
+            windowHelpers.applyChromeOffsets(base, explicit)
         end
-        applyTextOffsets(Theme.Text, explicit)
-        syncThemeScheme()
+        windowHelpers.applyTextOffsets(Theme.Text, explicit)
+        windowHelpers.syncThemeScheme()
     end
 
     function Window:Destroy()
@@ -9693,8 +9738,12 @@ function Onyx:CreateWindow(options)
                 local _, config = infoArgs(label, info)
                 config = config or {}
                 local id = resolveWidgetId(label, config)
-                local default = normalizeColorInput(config.Default) or Color3.new(1, 1, 1)
-                local defaultTrans = config.Transparency or 0
+                local default = Color3.new(1, 1, 1)
+                if config.Default ~= nil then
+                    default = normalizeColorInput(config.Default)
+                    assert(default, "AddColorPicker: invalid Default color!")
+                end
+                local defaultTrans = windowHelpers.normalizeTransparency(config.Transparency)
                 local hue, sat, vib = rgbToHsv(default)
                 local widget = register({
                     type = "colorpicker",
@@ -9729,7 +9778,7 @@ function Onyx:CreateWindow(options)
                         default = normalizeColorInput(config.Default)
                         assert(default, "AddColorPickerPair: invalid Default color!")
                     end
-                    local defaultTrans = config.Transparency or 0
+                    local defaultTrans = windowHelpers.normalizeTransparency(config.Transparency)
                     local hue, sat, vib = rgbToHsv(default)
                     return {
                         type = "colorpicker",

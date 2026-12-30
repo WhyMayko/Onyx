@@ -2987,9 +2987,11 @@ local ok, result = pcall(function()
         local oldReqId = window._iconRequestId
         window:SetIconData("fake")
         assert(window._iconRequestId > oldReqId, "SetIconData must bump _iconRequestId!")
+        assert(window:_drawIcon("", 0, 0, 14, false, 1) == false, "_drawIcon must resolve the theme helper without an icon request!")
         local oldAvId = window._profileAvatarRequestId
+        window._profileAvatarRetry = { tries = 3, retryAt = 999 }
         window:SetProfile({ Enabled = true, Avatar = "https://example.com/a.png" })
-        assert(window._profileAvatarRequestId > oldAvId, "SetProfile must bump _profileAvatarRequestId!")
+        assert(window._profileAvatarRequestId > oldAvId and window._profileAvatarRetry == nil, "SetProfile must invalidate stale avatar requests and retries!")
         window:SetProfile(false)
         assert(window._profileAvatarRequested == false and window._profileAvatarData == nil)
 
@@ -2998,8 +3000,12 @@ local ok, result = pcall(function()
         imgDd.Widget._valueImageData = { A = "old" }
         imgDd.Widget._valueImageLoading = { A = true }
         imgDd.Widget._valueImageUrls = { A = "https://example.com/old.png" }
+        imgDd.Widget._valueImageRetry = { A = { tries = 3, retryAt = 999 } }
         imgDd:SetValueImages({ A = "https://example.com/new.png" })
-        assert(imgDd.Widget._valueImageData.A == nil and imgDd.Widget._valueImageLoading.A == nil and imgDd.Widget._valueImageUrls.A == nil, "SetValueImages must invalidate caches!")
+        assert(imgDd.Widget._valueImageData.A == nil and imgDd.Widget._valueImageLoading.A == nil and imgDd.Widget._valueImageUrls.A == nil and imgDd.Widget._valueImageRetry.A == nil, "SetValueImages must invalidate caches and retries!")
+        imgDd.Widget._valueImageRetry.A = { tries = 3, retryAt = 999 }
+        imgDd:AddValueImages({ A = "https://example.com/newer.png" })
+        assert(imgDd.Widget._valueImageRetry.A == nil, "AddValueImages must reset retry state for changed URLs!")
         imgDd:Destroy()
 
         -- 8, 9, 10. ColorPicker & ColorPickerPair Reset(), RGB table default, invalid default error, table config ID
@@ -3010,6 +3016,8 @@ local ok, result = pcall(function()
         cp:Destroy()
         local badColorDefaultOk = pcall(function() section:AddColorPicker("BadColorDefault", { Default = "not-a-color" }) end)
         assert(not badColorDefaultOk, "ColorPicker must reject invalid Default!")
+        local badColorTransparencyOk = pcall(function() section:AddColorPicker("BadColorTransparency", { Transparency = 2 }) end)
+        assert(not badColorTransparencyOk, "ColorPicker must reject Transparency outside 0..1!")
 
         local retryState = window:_nextImageRetry(nil, 100)
         assert(retryState.tries == 1 and retryState.retryAt == 101 and not window:_imageRetryReady(retryState, 100.5), "First image retry must wait one second!")
@@ -3032,6 +3040,8 @@ local ok, result = pcall(function()
         assert(math.abs(lp.Value.R - 1) < 0.01 and math.abs(lp.Widget.transparency - 0.5) < 0.01, "ColorPickerPair Reset() must restore color and transparency!")
         local badPairOk = pcall(function() section:AddColorPickerPair("BadPairL", { Default = "not-a-color" }, "BadPairR", {}) end)
         assert(not badPairOk, "ColorPickerPair must reject invalid Default!")
+        local badPairTransparencyOk = pcall(function() section:AddColorPickerPair("BadPairL", { Transparency = "0.5" }, "BadPairR", {}) end)
+        assert(not badPairTransparencyOk, "ColorPickerPair must reject non-number Transparency!")
         lp:Destroy(); rp:Destroy()
 
         -- 11. DPIScale > 250 clamped on window creation and GetScale()
