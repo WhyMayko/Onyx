@@ -2834,6 +2834,8 @@ function Onyx:CreateWindow(options)
         IconData = options.IconData,
         IconReady = options.IconData ~= nil,
         IconSize = options.IconSize or 20,
+        WordmarkUrl = imageUrl(options.Wordmark),
+        WordmarkDarkUrl = imageUrl(options.WordmarkDark),
         ImagesEnabled = options.EnableImages ~= false,
         TransparencyTextureData = Onyx.ImageCache[Onyx.TransparencyTextureUrl],
         SaturationTextureData = Onyx.ImageCache[Onyx.SaturationTextureUrl],
@@ -3049,12 +3051,20 @@ function Onyx:CreateWindow(options)
             Window.SaturationTextureData = data
         end)
     end
-    if Window.ImagesEnabled and Window.Title == "Galax Hub" and Window.IconUrl == Onyx.GalaxIconUrl then
-        RequestImage(Onyx.GalaxWordmarkUrl, function(data)
-            if not Window.Destroyed then Window.WordmarkData = data end
+    if Window.ImagesEnabled and Window.WordmarkUrl then
+        RequestImage(Window.WordmarkUrl, function(data)
+            if not Window.Destroyed then
+                Window.WordmarkData = data
+                Window.WordmarkNativeW, Window.WordmarkNativeH = parsePngDimensions(data)
+            end
         end)
-        RequestImage(Onyx.GalaxWordmarkDarkUrl, function(data)
-            if not Window.Destroyed then Window.WordmarkDarkData = data end
+    end
+    if Window.ImagesEnabled and Window.WordmarkDarkUrl then
+        RequestImage(Window.WordmarkDarkUrl, function(data)
+            if not Window.Destroyed then
+                Window.WordmarkDarkData = data
+                Window.WordmarkDarkNativeW, Window.WordmarkDarkNativeH = parsePngDimensions(data)
+            end
         end)
     end
 
@@ -7928,16 +7938,20 @@ function Onyx:CreateWindow(options)
                 chromeZ + 5
             )
         end
-        local wordmarkData = (not self.Compact and self.Title == "Galax Hub" and self.IconUrl == Onyx.GalaxIconUrl)
-            and (windowHelpers.isLightTheme() and self.WordmarkDarkData or self.WordmarkData)
+        local isLight = windowHelpers.isLightTheme()
+        local wordmarkData = not self.Compact and ((isLight and self.WordmarkDarkData) or self.WordmarkData) or nil
         if wordmarkData and wordmarkData ~= "" then
+            local nw = (isLight and self.WordmarkDarkData and self.WordmarkDarkNativeW) or self.WordmarkNativeW
+            local nh = (isLight and self.WordmarkDarkData and self.WordmarkDarkNativeH) or self.WordmarkNativeH
             local wmMaxW = sidebarW - math.floor(44 * scale)
             local wmMaxH = topH - math.floor(20 * scale)
-            local wmW = wmMaxW
-            local wmH = math.floor(wmW * 189 / 800)
-            if wmH > wmMaxH then
-                wmH = wmMaxH
-                wmW = math.floor(wmH * 800 / 189)
+            local wmW, wmH = wmMaxW, wmMaxH
+            if nw and nh and nw > 0 and nh > 0 then
+                wmH = math.floor(wmW * nh / nw)
+                if wmH > wmMaxH then
+                    wmH = wmMaxH
+                    wmW = math.floor(wmH * nw / nh)
+                end
             end
             self:_image(wordmarkData, x + math.floor((sidebarW - wmW) / 2), y + math.floor((topH - wmH) / 2), wmW, wmH, 0, chromeZ + 4, 0.9)
         else
