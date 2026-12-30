@@ -7919,9 +7919,15 @@ function Onyx:CreateWindow(options)
                     local _, th = TextManager:MeasureBounds(titleStr, 14, nil, scale)
                     self:_text(fitTextToWidth(titleStr, titleMaxW, 14, Theme.Font), titleX, py + math.floor((headerH - th) * 0.5), Theme.Text, 14, Drawing.Fonts.SystemBold, false, false, popZ + 3)
 
-                    self:_square(closeX, closeY, closeSize, closeSize, overClose and Theme.Surface2 or Theme.Surface, true, 1, 3, popZ + 2)
-                    self:_square(closeX, closeY, closeSize, closeSize, Theme.Outline, false, 1, 3, popZ + 3)
-                    self:_textCenter("x", closeX, closeY, closeSize, closeSize, overClose and Theme.Text or Theme.Muted, 12, popZ + 4)
+                    local closeCenterX = closeX + math.floor(closeSize * 0.5)
+                    local closeCenterY = closeY + math.floor(closeSize * 0.5)
+                    local iconSize = math.floor(14 * scale)
+                    if not self:_drawIcon("x", closeCenterX, closeCenterY, iconSize, overClose, popZ + 4, overClose and 1 or 0.55) then
+                        local half = math.floor(4 * scale)
+                        local col = overClose and Theme.Text or Theme.Muted
+                        self:_line(closeCenterX - half, closeCenterY - half, closeCenterX + half, closeCenterY + half, col, 1, popZ + 4)
+                        self:_line(closeCenterX - half, closeCenterY + half, closeCenterX + half, closeCenterY - half, col, 1, popZ + 4)
+                    end
 
                     local clipTop = py + headerH + 2
                     local clipBottom = py + popH - 2

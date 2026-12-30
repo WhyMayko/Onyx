@@ -194,6 +194,7 @@ function EssentialsManager:BuildSection(tab)
 			Default = s.MenuKeybind or 0x70,
 			Mode = "Toggle",
 			Popup = false,
+			NoUI = true,
 			Text = "Menu keybind",
 		})
 
