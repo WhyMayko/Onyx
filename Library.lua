@@ -1572,13 +1572,23 @@ local function makeHandle(widget)
             if isArray then additions = normalizeDropdownValues(values) end
             if widget.optionLabels then
                 local labelSource = widget._optionLabelSource or widget.optionLabels
+                local function setLabelEntry(key, val)
+                    local norm = dropdownOptionKey(key)
+                    for existingKey in pairs(labelSource) do
+                        if dropdownOptionKey(existingKey) == norm then
+                            labelSource[existingKey] = val
+                            return
+                        end
+                    end
+                    labelSource[key] = val
+                end
                 if isArray then
                     for _, value in ipairs(additions) do
-                        labelSource[value] = value
+                        setLabelEntry(value, value)
                     end
                 else
                     for key, value in pairs(additions) do
-                        labelSource[key] = value
+                        setLabelEntry(key, value)
                     end
                 end
                 setDropdownOptions(widget, labelSource)
@@ -1639,29 +1649,33 @@ local function makeHandle(widget)
     end
     function handle:RemoveOption(value)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
+            local targetKey = dropdownOptionKey(value)
             for i = #widget.options, 1, -1 do
-                if widget.options[i] == value then
+                if dropdownOptionKey(widget.options[i]) == targetKey then
                     local endedDrag = widget._dragSelect ~= nil
                     widget._dragSelect = nil
                     if widget.optionSource then
                         local source, sourceIndex = widget.optionSource, 0
-                        for key, candidate in pairs(source) do if candidate == value and key > sourceIndex then sourceIndex = key end end
+                        for key, candidate in pairs(source) do if dropdownOptionKey(candidate) == targetKey and key > sourceIndex then sourceIndex = key end end
                         source[sourceIndex] = nil
                         setDropdownOptions(widget, source)
                     else
                         table.remove(widget.options, i)
-                        if widget.optionLabels then widget.optionLabels[dropdownOptionKey(value)] = nil; widget.optionLabels[value] = nil end
-                        if widget._optionLabelSource then widget._optionLabelSource[value] = nil end
+                        if widget.optionLabels then widget.optionLabels[targetKey] = nil; widget.optionLabels[value] = nil end
+                        if widget._optionLabelSource then
+                            for existingKey in pairs(widget._optionLabelSource) do
+                                if dropdownOptionKey(existingKey) == targetKey then widget._optionLabelSource[existingKey] = nil end
+                            end
+                        end
                     end
                     invalidateSearch(widget)
                     local changed = false
                     if widget.type == "multidropdown" then
-                        local key = dropdownOptionKey(value)
-                        if widget.selected[key] and not hasOption(widget.options, value) then
-                            widget.selected[key] = nil
+                        if widget.selected[targetKey] and not hasOption(widget.options, value) then
+                            widget.selected[targetKey] = nil
                             changed = true
                         end
-                    elseif widget.value == value and not hasOption(widget.options, value) then
+                    elseif dropdownOptionKey(widget.value) == targetKey and not hasOption(widget.options, value) then
                         widget.value = nil
                         for _, candidate in ipairs(widget.options) do
                             if not isDropdownDivider(candidate) and not isDropdownOptionDisabled(widget, candidate) then widget.value = candidate; break end
@@ -2300,10 +2314,10 @@ local function applyTextOffsets(base, skip)
     end
 end
 
-function Onyx:AddDraggableLabel(text)
+function Onyx:AddDraggableLabel(...)
     local win = self.ActiveWindow
     assert(win, "AddDraggableLabel requires an active window!")
-    return win:AddDraggableLabel(text)
+    return win:AddDraggableLabel(...)
 end
 
 function Onyx:AddDraggableButton(...)
@@ -3587,7 +3601,55 @@ function Onyx:CreateWindow(options)
                 store[name] = data
             end
         end
-        if not data and name:match("^[%w%-]+$") then
+        if not data and not name:match("^[%w%-]+$") then
+            local raw = tostring(name)
+            local assetId = raw:match("^rbxassetid://(%d+)$")
+            local url = assetId and robloxThumbnailUrl(assetId) or (raw:match("^https?://") and raw or nil)
+            if url then
+                local cached = Onyx.ImageCache[url]
+                if cached then
+                    store[name] = cached
+                    data = cached
+                else
+                    local reqKey = "u:" .. url
+                    local state = self._iconRequests[reqKey]
+                    local nowT = os.clock()
+                    local canRequest = (state == nil) or (type(state) == "table" and not state.pending and state.tries < 3 and nowT >= state.retryAt)
+                    if canRequest then
+                        local tries = (type(state) == "table" and state.tries or 0) + 1
+                        self._iconRequests[reqKey] = { pending = true, tries = tries, retryAt = 0 }
+                        RequestImage(url, function(downloaded)
+                            store[name] = downloaded
+                            self._iconRequests[reqKey] = nil
+                        end, function()
+                            self._iconRequests[reqKey] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
+                        end)
+                    end
+                end
+            end
+        elseif not data and name:match("^%d+$") then
+            local url = robloxThumbnailUrl(name)
+            local cached = Onyx.ImageCache[url]
+            if cached then
+                store[name] = cached
+                data = cached
+            else
+                local reqKey = "id:" .. name
+                local state = self._iconRequests[reqKey]
+                local nowT = os.clock()
+                local canRequest = (state == nil) or (type(state) == "table" and not state.pending and state.tries < 3 and nowT >= state.retryAt)
+                if canRequest then
+                    local tries = (type(state) == "table" and state.tries or 0) + 1
+                    self._iconRequests[reqKey] = { pending = true, tries = tries, retryAt = 0 }
+                    RequestImage(url, function(downloaded)
+                        store[name] = downloaded
+                        self._iconRequests[reqKey] = nil
+                    end, function()
+                        self._iconRequests[reqKey] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
+                    end)
+                end
+            end
+        elseif not data and name:match("^[%w%-]+$") then
             local baseUrl = dark and Onyx.LucideDarkIconUrl or Onyx.LucideIconUrl
             local url = baseUrl .. name .. ".png"
             local reqKey = (dark and "d:" or "l:") .. name
@@ -7067,22 +7129,23 @@ function Onyx:CreateWindow(options)
     function Window:_renderDraggableLabels()
         local labels = self.DraggableLabels
         if not labels or #labels == 0 then return nil end
-        local scale = self:GetScale()
+        local baseScale = self:GetScale()
         for _, label in ipairs(labels) do
+            local scale = label.excludeScaling and 1 or baseScale
             local text = label.text or ""
             local hasIcon = label.icon and label.icon ~= "" and label.icon ~= false
             if (text ~= "" or hasIcon) and label.visible ~= false and not label.destroyed then
                 local px, py = label.px or 100, label.py or 100
                 local iconSize = hasIcon and math.floor(14 * scale) or 0
                 local iconGap = (hasIcon and text ~= "") and math.floor(6 * scale) or 0
-                local textW = text ~= "" and estimateTextWidth(tostring(text), 14, Theme.Font) or 0
+                local textW = text ~= "" and TextManager:Measure(tostring(text), 14, Theme.Font, scale) or 0
                 local tw = iconSize + iconGap + textW + math.floor(20 * scale)
                 local th = math.floor(28 * scale)
                 local bgX = math.floor(px - tw / 2)
                 local bgY = math.floor(py - th / 2)
 
                 if label.dragging then
-                    if self.Mouse1Held then
+                    if self.Mouse1Held and not label.excludeDragging then
                         px = mouse.X - label.doffX
                         py = mouse.Y - label.doffY
                         label.px, label.py = px, py
@@ -7090,7 +7153,7 @@ function Onyx:CreateWindow(options)
                         label.dragging = false
                         self:_releaseInteraction(label)
                     end
-                elseif self:_click(bgX, bgY, tw, th, label) then
+                elseif not label.excludeDragging and self:_click(bgX, bgY, tw, th, label) then
                     label.dragging = true
                     label.doffX = mouse.X - px
                     label.doffY = mouse.Y - py
@@ -7111,17 +7174,17 @@ function Onyx:CreateWindow(options)
                 if hasIcon then
                     if label.iconPosition == "Right" then
                         if text ~= "" then
-                            self:_text(tostring(text), startX, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2)
+                            self:_text(tostring(text), startX, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2, scale)
                         end
                         self:_drawIcon(label.icon, startX + textW + iconGap + math.floor(iconSize * 0.5), bgY + math.floor(th * 0.5), iconSize, true, dlZ + 2)
                     else
                         self:_drawIcon(label.icon, startX + math.floor(iconSize * 0.5), bgY + math.floor(th * 0.5), iconSize, true, dlZ + 2)
                         if text ~= "" then
-                            self:_text(tostring(text), startX + iconSize + iconGap, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2)
+                            self:_text(tostring(text), startX + iconSize + iconGap, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2, scale)
                         end
                     end
                 else
-                    self:_text(tostring(text), startX, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2)
+                    self:_text(tostring(text), startX, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2, scale)
                 end
             end
         end
