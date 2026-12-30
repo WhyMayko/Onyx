@@ -7931,15 +7931,15 @@ function Onyx:CreateWindow(options)
         local wordmarkData = (not self.Compact and self.Title == "Galax Hub" and self.IconUrl == Onyx.GalaxIconUrl)
             and (windowHelpers.isLightTheme() and self.WordmarkDarkData or self.WordmarkData)
         if wordmarkData and wordmarkData ~= "" then
-            local wmMaxW = sidebarW - math.floor(24 * scale)
-            local wmMaxH = topH - math.floor(14 * scale)
+            local wmMaxW = sidebarW - math.floor(44 * scale)
+            local wmMaxH = topH - math.floor(20 * scale)
             local wmW = wmMaxW
             local wmH = math.floor(wmW * 189 / 800)
             if wmH > wmMaxH then
                 wmH = wmMaxH
                 wmW = math.floor(wmH * 800 / 189)
             end
-            self:_image(wordmarkData, x + math.floor((sidebarW - wmW) / 2), y + math.floor((topH - wmH) / 2), wmW, wmH, 0, chromeZ + 4, 1)
+            self:_image(wordmarkData, x + math.floor((sidebarW - wmW) / 2), y + math.floor((topH - wmH) / 2), wmW, wmH, 0, chromeZ + 4, 0.9)
         else
         local chromeTitleSize = 20
         local scaledChromeTitleSize = math.floor(chromeTitleSize * scale + 0.5)
