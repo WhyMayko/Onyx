@@ -5,10 +5,11 @@ Loader.Repo = "https://raw.githubusercontent.com/WhyMayko/Onyx/main/"
 _G.Onyx = _G.Onyx or {}
 
 local function loadModule(path)
-    local source = game:HttpGet(Loader.Repo .. path)
-    assert(type(source) == "string" and source ~= "", "Loader.lua failed to download " .. path .. "!")
+    local okGet, source = pcall(game.HttpGet, game, Loader.Repo .. path)
+    assert(okGet and type(source) == "string" and source ~= "", "Loader.lua failed to download " .. path .. "!")
 
-    local chunk = assert(loadstring(source), "Loader.lua failed to compile " .. path .. "!")
+    local chunk, compileErr = loadstring(source)
+    assert(type(chunk) == "function", "Loader.lua failed to compile " .. path .. ": " .. tostring(compileErr) .. "!")
     local module = chunk()
 
     if type(module) ~= "table" then

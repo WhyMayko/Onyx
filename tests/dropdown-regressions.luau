@@ -39,7 +39,7 @@ multi:Reset()
 assert(next(multi.Value) == nil and calls == 3)
 print("PASS multiple selections and callback counts")
 
-widget = dropdown("A", false, function() error("Disabled callback was called!") end)
+widget = dropdown("A", false, function() assert(false, "Disabled callback was called!") end)
 widget.disabled = true
 local disabled = makeHandle(widget)
 disabled:Refresh({ "B" })

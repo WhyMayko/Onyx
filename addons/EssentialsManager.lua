@@ -13,6 +13,31 @@ local EssentialsManager = {
 	},
 }
 
+local validNotifySides = {
+	Left = true,
+	Right = true,
+	TopLeft = true,
+	TopRight = true,
+	BottomLeft = true,
+	BottomRight = true,
+}
+
+local function isValidSetting(key, value)
+	if key == "KeybindMenuOpen" or key == "StartMinimized" or key == "InputBlock" then
+		return type(value) == "boolean"
+	elseif key == "NotificationSide" then
+		return type(value) == "string" and validNotifySides[value] == true
+	elseif key == "DPIScale" then
+		if type(value) ~= "string" then return false end
+		local pct = tonumber(value:match("^(%d+)%%$"))
+		return pct ~= nil and pct >= 50 and pct <= 250
+	elseif key == "MenuKeybind" then
+		return (type(value) == "number" and value > 0 and value == value)
+			or (type(value) == "string" and value ~= "" and value ~= "None")
+	end
+	return false
+end
+
 local function ensureFolder(path)
 	local current = ""
 	for part in tostring(path):gmatch("[^/\\]+") do
@@ -32,19 +57,27 @@ function EssentialsManager:SetLibrary(library)
 end
 
 function EssentialsManager:SetFolder(folder)
-	self.Folder = tostring(folder or "Onyx/Settings")
+	assert(type(folder) == "string", "EssentialsManager folder must be a string!")
+	folder = folder:gsub("\\", "/"):gsub("/+$", "")
+	assert(folder ~= "", "EssentialsManager folder is required!")
+	self.Folder = folder
 	ensureFolder(self.Folder)
 end
 
 function EssentialsManager:Save()
 	ensureFolder(self.Folder)
 	local filePath = getFilePath()
-	local ok, json = pcall(function()
-		return HttpService:JSONEncode(self.Settings)
-	end)
-	if ok and json then
-		pcall(writefile, filePath, json)
+	local ok, json = pcall(HttpService.JSONEncode, HttpService, self.Settings)
+	if not ok or type(json) ~= "string" then
+		warn("EssentialsManager: failed to encode settings: " .. tostring(json) .. "!")
+		return false, tostring(json)
 	end
+	local okWrite, errWrite = pcall(writefile, filePath, json)
+	if not okWrite then
+		warn("EssentialsManager: failed to write settings: " .. tostring(errWrite) .. "!")
+		return false, tostring(errWrite)
+	end
+	return true
 end
 
 function EssentialsManager:AutoSave()
@@ -57,19 +90,30 @@ function EssentialsManager:Load()
 		return false
 	end
 	local ok, content = pcall(readfile, filePath)
-	if not ok or not content or content == "" then
+	if not ok or type(content) ~= "string" then
+		warn("EssentialsManager: failed to read " .. filePath .. "!")
 		return false
 	end
-	local okDec, decoded = pcall(function()
-		return HttpService:JSONDecode(content)
-	end)
-	if okDec and type(decoded) == "table" then
-		for k, v in pairs(decoded) do
-			self.Settings[k] = v
-		end
-		return true
+	if content:match("^%s*$") then
+		warn("EssentialsManager: " .. filePath .. " is empty, using defaults!")
+		return false
 	end
-	return false
+	local okDec, decoded = pcall(HttpService.JSONDecode, HttpService, content)
+	if not okDec or type(decoded) ~= "table" then
+		warn("EssentialsManager: corrupt " .. filePath .. ", using defaults!")
+		if self.Library and self.Library.Notify then
+			self.Library:Notify("Essentials.json is corrupt, using defaults!", 4)
+		end
+		return false
+	end
+	for k, v in pairs(decoded) do
+		if isValidSetting(k, v) then
+			self.Settings[k] = v
+		else
+			warn("EssentialsManager: ignoring invalid setting '" .. tostring(k) .. "'!")
+		end
+	end
+	return true
 end
 
 function EssentialsManager:BuildSection(tab)
@@ -155,14 +199,14 @@ function EssentialsManager:BuildSection(tab)
 
 	if Library.Options.MenuKeybind then
 		Library.Options.MenuKeybind:OnChanged(function(Value)
-			local resolved = (Value and Value ~= 0 and Value ~= "None") and Value or 0x70
-			if resolved ~= Value and Library.Options.MenuKeybind.Widget then
-				Library.Options.MenuKeybind.Widget.value = resolved
+			if not Value or Value == 0 or Value == "None" then
+				Library.Options.MenuKeybind:SetValue(0x70)
+				return
 			end
-			s.MenuKeybind = resolved
-			Library.ToggleKeybind = resolved
+			s.MenuKeybind = Value
+			Library.ToggleKeybind = Value
 			if Library.ActiveWindow then
-				Library.ActiveWindow.MenuKey = resolved
+				Library.ActiveWindow.MenuKey = Value
 			end
 			self:AutoSave()
 		end)

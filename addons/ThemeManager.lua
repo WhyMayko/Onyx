@@ -6,8 +6,7 @@ local ThemeFields = {
 	"FontColor",
 }
 
-local ThemeColorFields = {
-	"BackgroundColor", "MainColor", "AccentColor", "OutlineColor", "FontColor",
+local ExtraColorFields = {
 	"Outline2", "Surface2", "Muted", "DimText", "PopupHover", "Bottombar", "BottombarBorder", "FooterText",
 }
 
@@ -89,7 +88,7 @@ local function themePath(name)
 		jsonPath = ThemeFolder .. "/" .. name .. ".json"
 	end
 	if jsonPath and isfile(jsonPath) then
-		if isfile(textPath) then return false, "Multiple theme files match " .. name end
+		if isfile(textPath) then return false, "Multiple theme files match " .. name .. "!" end
 		return jsonPath
 	end
 	return textPath
@@ -99,22 +98,24 @@ local function writeTable(path, data)
 	local folder = tostring(path):match("^(.*)[/\\][^/\\]+$")
 	ensureFolder(folder or SettingsFolder)
 
-	local encoded
-	local ok, _ = pcall(function()
-		local parts = {}
-		for k, v in pairs(data) do
-			table.insert(parts, string.format('\t%q: %s', tostring(k), HttpService:JSONEncode(v)))
+	local parts = {}
+	for k, v in pairs(data) do
+		local okKey, encodedKey = pcall(HttpService.JSONEncode, HttpService, tostring(k))
+		if not okKey then
+			return false, tostring(encodedKey)
 		end
-		table.sort(parts)
-		encoded = "{\n" .. table.concat(parts, ",\n") .. "\n}"
-	end)
-	if not encoded then
-		encoded = HttpService:JSONEncode(data)
+		local okVal, encodedVal = pcall(HttpService.JSONEncode, HttpService, v)
+		if not okVal then
+			return false, tostring(encodedVal)
+		end
+		parts[#parts + 1] = "\t" .. encodedKey .. ": " .. encodedVal
 	end
+	table.sort(parts)
+	local encoded = #parts > 0 and ("{\n" .. table.concat(parts, ",\n") .. "\n}") or "{}"
 
 	local okWrite, errWrite = pcall(writefile, path, encoded)
 	if not okWrite then
-		return false, errWrite
+		return false, tostring(errWrite)
 	end
 	return true
 end
@@ -124,12 +125,12 @@ local function readTable(path)
 		return nil
 	end
 
-	local source = readfile(path)
-	if type(source) ~= "string" then
+	local okRead, source = pcall(readfile, path)
+	if not okRead or type(source) ~= "string" then
 		assert(false, "ThemeManager readTable: file read failed for " .. path .. "!")
 	end
 
-	local ok, data = pcall(function() return HttpService:JSONDecode(source) end)
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, source)
 	if not ok then
 		assert(false, "ThemeManager readTable: failed to decode JSON from " .. path .. "!")
 	end
@@ -145,8 +146,8 @@ local function readNamedTheme(name)
 	local path, err = themePath(name)
 	if not path then return false, err end
 	local data = readTable(path)
-	if data and data.name and data.name ~= name then
-		return false, "Theme filename conflicts with " .. tostring(data.name)
+	if path:match("%.txt$") and data and data.name and data.name ~= name then
+		return false, "Theme filename conflicts with " .. tostring(data.name) .. "!"
 	end
 	return data
 end
@@ -154,11 +155,11 @@ end
 local function readLegacyDefaultName()
 	local path = ThemeFolder .. "/default.txt"
 	if not isfile(path) then return nil end
-	local source = readfile(path)
-	assert(type(source) == "string", "ThemeManager: failed to read " .. path .. "!")
+	local okRead, source = pcall(readfile, path)
+	assert(okRead and type(source) == "string", "ThemeManager: failed to read " .. path .. "!")
 	if source:match("^%s*[%{%[]") then return nil end
 	local name = source:match("^%s*(.-)%s*$")
-	assert(name ~= "", "ThemeManager: original default theme is empty!")
+	if name == "" then return nil end
 	return name
 end
 
@@ -206,11 +207,13 @@ end
 
 local function validateTheme(data)
 	if data.BackgroundImage ~= nil and type(data.BackgroundImage) ~= "string" and type(data.BackgroundImage) ~= "number" then
-		return false, "Invalid theme background image"
+		return false, "Invalid theme background image!"
 	end
-	for _, field in ipairs(ThemeColorFields) do
-		if data[field] ~= nil and not hexToColor3(data[field]) then
-			return false, "Invalid theme color: " .. field
+	for _, list in ipairs({ ThemeFields, ExtraColorFields }) do
+		for _, field in ipairs(list) do
+			if data[field] ~= nil and not hexToColor3(data[field]) then
+				return false, "Invalid theme color: " .. field .. "!"
+			end
 		end
 	end
 	return true
@@ -246,7 +249,8 @@ function ThemeManager:SetLibrary(library)
 end
 
 function ThemeManager:SetFolder(folder)
-	folder = tostring(folder or ""):gsub("\\", "/"):gsub("/+$", "")
+	assert(type(folder) == "string", "ThemeManager folder must be a string!")
+	folder = folder:gsub("\\", "/"):gsub("/+$", "")
 	assert(folder ~= "", "ThemeManager folder is required!")
 	SettingsFolder = folder
 	ThemeFolder = SettingsFolder .. "/Themes"
@@ -286,10 +290,12 @@ function ThemeManager:UpdateContrastWarning()
 		label:SetColor(nil)
 		label:SetText(string.format("Contrast check: good (%.1f:1)", report.Ratio))
 	else
-		label:SetColor(self.Library and self.Library.Scheme and self.Library.Scheme.RedColor or Color3.fromRGB(255, 50, 50))
+		local lib = self.Library
+		local red = (lib and lib.Scheme) and lib.Scheme.RedColor or Color3.fromRGB(255, 50, 50)
+		label:SetColor(red)
 		label:SetText(string.format("Low contrast (%.1f:1) between %s. Aim for at least 4.5:1.", report.Ratio, report.PairName))
 		if not self.ContrastWasPoor then
-			self.Library:Notify({ Title = "Low contrast theme", Description = string.format("Text may be hard to read (%.1f:1).", report.Ratio), Time = 10 })
+			lib:Notify({ Title = "Low contrast theme", Description = string.format("Text may be hard to read (%.1f:1).", report.Ratio), Time = 10 })
 		end
 	end
 	self.ContrastWasPoor = not report.Passes
@@ -304,7 +310,7 @@ function ThemeManager:ThemeUpdate()
 	local theme = {}
 
 	for _, field in ipairs(ThemeFields) do
-		local option = Library.Options and Library.Options[field]
+		local option = Library.Options[field]
 		if option and option.Get then
 			theme[field] = option:Get()
 		end
@@ -317,7 +323,7 @@ function ThemeManager:ThemeUpdate()
 end
 
 function ThemeManager:ApplyTheme(name, themeType)
-	if type(name) ~= "string" or name == "" then return false, "Theme name is required" end
+	if type(name) ~= "string" or name == "" then return false, "Theme name is required!" end
 	local data, loaded
 
 	if themeType == "web" then
@@ -333,7 +339,7 @@ function ThemeManager:ApplyTheme(name, themeType)
 		if not data and themeType ~= "local" and themeType ~= "custom" then data = self.BuiltInThemes[name] end
 	end
 
-	if not data then return false, "Theme not found" end
+	if not data then return false, "Theme not found!" end
 	local ok, err = self:ApplyThemeData(data)
 	if ok and loaded then self.CustomThemes[name] = data end
 	return ok, err
@@ -341,53 +347,54 @@ end
 
 function ThemeManager:ApplyThemeData(data)
 	local Library = self.Library
-	if not Library then return false, "library not set" end
-	if type(data) ~= "table" then return false, "Invalid theme data" end
+	if not Library then return false, "Library is not set!" end
+	if type(data) ~= "table" then return false, "Invalid theme data!" end
 	local valid, err = validateTheme(data)
 	if not valid then return false, err end
 
 	self._applyingTheme = true
-	if Library.ActiveWindow then
-		Library.ActiveWindow:SetTheme(data)
-	end
+	local okApply, applyErr = pcall(function()
+		if Library.ActiveWindow then
+			Library.ActiveWindow:SetTheme(data)
+		end
 
-	for _, field in ipairs(ThemeFields) do
-		local option = Library.Options and Library.Options[field]
-		local color = hexToColor3(data[field])
-		if option and option.SetValueRGB and color then
-			option:SetValueRGB(color)
+		for _, field in ipairs(ThemeFields) do
+			local option = Library.Options[field]
+			local color = hexToColor3(data[field])
+			if option and option.SetValueRGB and color then
+				option:SetValueRGB(color)
+			end
 		end
-	end
 
-	local win = Library.ActiveWindow
-	if win then
-		if data.BackgroundImage ~= nil then
-			win:SetBackgroundImage(data.BackgroundImage)
-			local bgOption = Library.Options and Library.Options.BackgroundImage
-			if bgOption and bgOption.SetValue then bgOption:SetValue(tostring(data.BackgroundImage)) end
+		local win = Library.ActiveWindow
+		if win then
+			if data.BackgroundImage ~= nil then
+				win:SetBackgroundImage(data.BackgroundImage)
+				local bgOption = Library.Options.BackgroundImage
+				if bgOption and bgOption.SetValue then bgOption:SetValue(tostring(data.BackgroundImage)) end
+			end
+			local transparency = tonumber(data.Transparency)
+			if transparency then
+				win:SetTransparency(math.max(0.1, math.min(1, transparency)))
+			end
+			if tonumber(data.CornerRadius) then
+				win:SetCornerRadius(data.CornerRadius)
+			end
+			if data.WindowIcon ~= nil then
+				win:SetIconUrl(data.WindowIcon)
+			end
+			if type(data.WindowTitle) == "string" and data.WindowTitle ~= "" then
+				win.Title = data.WindowTitle
+			end
+			if type(data.WindowFooter) == "string" then
+				win.Footer = data.WindowFooter
+			end
 		end
-		local transparency = tonumber(data.Transparency)
-		if transparency then
-			win:SetTransparency(math.max(0.1, math.min(1, transparency)))
-		end
-		if tonumber(data.CornerRadius) then
-			win:SetCornerRadius(data.CornerRadius)
-		end
-		if data.WindowIcon ~= nil then
-			win:SetIconUrl(data.WindowIcon)
-		end
-		if type(data.WindowTitle) == "string" and data.WindowTitle ~= "" then
-			win.Title = data.WindowTitle
-		end
-		if type(data.WindowFooter) == "string" then
-			win.Footer = data.WindowFooter
-		end
-		local transparencyOption = Library.Options and Library.Options.ThemeManager_Transparency
-		if transparencyOption and transparencyOption.SetValue then
-			transparencyOption:SetValue(math.floor(win:GetTransparency() * 100 + 0.5))
-		end
-	end
+	end)
 	self._applyingTheme = false
+	if not okApply then
+		assert(false, tostring(applyErr))
+	end
 	self:UpdateContrastWarning()
 	return true
 end
@@ -396,11 +403,11 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 	local Library = self.Library
 
 	if not Library and type(overrideData) ~= "table" then
-		return false, "library not set"
+		return false, "Library is not set!"
 	end
 
-	if not name or name:gsub(" ", "") == "" then
-		return false, "no name"
+	if type(name) ~= "string" or name:match("^%s*$") then
+		return false, "Theme name cannot be empty!"
 	end
 
 	local theme
@@ -417,7 +424,7 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 		theme.WindowFooter = existingTheme.WindowFooter
 
 		for _, field in ipairs(ThemeFields) do
-			local option = Library.Options and Library.Options[field]
+			local option = Library.Options[field]
 			if option and option.Get then
 				theme[field] = colorToHex(option:Get()) or theme[field]
 			end
@@ -442,19 +449,19 @@ function ThemeManager:SaveCustomTheme(name, overrideData)
 end
 
 function ThemeManager:Delete(name)
-	if type(name) ~= "string" or name == "" then return false, "Theme name is required" end
+	if type(name) ~= "string" or name == "" then return false, "Theme name is required!" end
 	local path, pathError = themePath(name)
 	if not path then return false, pathError end
 	if isfile(path) then
 		local existing, err = readNamedTheme(name)
 		if existing == false then return false, err end
-		local ok, err = pcall(delfile, path)
-		if not ok then return false, err end
+		local ok, delErr = pcall(delfile, path)
+		if not ok then return false, tostring(delErr) end
 	end
 	self.CustomThemes[name] = nil
 	if self.DefaultTheme.Type == "local" and self.DefaultTheme.Name == name then
 		local ok, err = self:SaveDefault("Default", "web")
-		if not ok then return false, "Theme deleted, but default could not be updated: " .. tostring(err) end
+		if not ok then return false, "Theme deleted, but default could not be updated: " .. tostring(err) .. "!" end
 	end
 	return true
 end
@@ -468,18 +475,20 @@ function ThemeManager:ReloadCustomThemes()
 		local baseName = pathText:match("([^/\\]+)$") or pathText
 		local jsonName = baseName:match("^(.*)%.json$")
 		if baseName:match("%.txt$") or jsonName then
-			local ok, data = pcall(readTable, pathText)
-			if not ok then
-				local legacyDefault = baseName:lower() == "default.txt" and not tostring(readfile(pathText)):match("^%s*[%{%[]")
-				assert(legacyDefault, "ThemeManager: failed to read " .. pathText .. ": " .. tostring(data) .. "!")
-			elseif not data then
+			if baseName:lower() == "default.txt" then
+				local okRead, raw = pcall(readfile, pathText)
+				if okRead and type(raw) == "string" and not raw:match("^%s*[%{%[]") then
+					continue
+				end
+			end
+			local data = readTable(pathText)
+			if not data then
 				assert(false, "ThemeManager: theme file disappeared: " .. pathText .. "!")
 			end
-			if ok and data and jsonName then
-				assert(not data.name or data.name == jsonName, "ThemeManager: theme name does not match " .. baseName .. "!")
+			if jsonName then
 				data.name = jsonName
 			end
-			if ok and data and data.name then
+			if data.name then
 				local resolved, err = themePath(data.name)
 				assert(resolved, "ThemeManager: " .. tostring(err) .. "!")
 				fresh[data.name] = data
@@ -552,12 +561,12 @@ function ThemeManager:SaveDefault(name, themeType)
 	local resolvedName = name or "Default"
 
 	if resolvedType == "web" and not self.BuiltInThemes[resolvedName] then
-		return false, "web theme not found"
+		return false, "Web theme not found!"
 	end
 	if resolvedType == "local" and not self.CustomThemes[resolvedName] then
 		self:ReloadCustomThemes()
 		if not self.CustomThemes[resolvedName] then
-			return false, "local theme not found"
+			return false, "Local theme not found!"
 		end
 	end
 
@@ -644,11 +653,21 @@ function ThemeManager:CreateThemeManager(groupbox)
 		end
 	end
 
-	groupbox:AddLabel("Background color"):AddColorPicker("BackgroundColor", { Default = Color3.fromRGB(17, 17, 17) })
-	groupbox:AddLabel("Main color"):AddColorPicker("MainColor", { Default = Color3.fromRGB(25, 25, 25) })
-	groupbox:AddLabel("Accent color"):AddColorPicker("AccentColor", { Default = Color3.fromRGB(125, 85, 255) })
-	groupbox:AddLabel("Outline color"):AddColorPicker("OutlineColor", { Default = Color3.fromRGB(40, 40, 40) })
-	groupbox:AddLabel("Font color"):AddColorPicker("FontColor", { Default = Color3.fromRGB(255, 255, 255) })
+	local scheme = Library.Scheme
+	local defaultTheme = self.BuiltInThemes.Default
+	local function schemeColor(field, fallbackHex)
+		local color = scheme and scheme[field]
+		if typeof(color) == "Color3" then
+			return color
+		end
+		return hexToColor3(defaultTheme[field] or fallbackHex)
+	end
+
+	groupbox:AddLabel("Background color"):AddColorPicker("BackgroundColor", { Default = schemeColor("BackgroundColor", "#0f0f0f") })
+	groupbox:AddLabel("Main color"):AddColorPicker("MainColor", { Default = schemeColor("MainColor", "#191919") })
+	groupbox:AddLabel("Accent color"):AddColorPicker("AccentColor", { Default = schemeColor("AccentColor", "#7d55ff") })
+	groupbox:AddLabel("Outline color"):AddColorPicker("OutlineColor", { Default = schemeColor("OutlineColor", "#282828") })
+	groupbox:AddLabel("Font color"):AddColorPicker("FontColor", { Default = schemeColor("FontColor", "#ffffff") })
 	self.ContrastLabel = groupbox:AddLabel({ Text = "Contrast check: n/a", DoesWrap = true })
 
 	groupbox:AddInput("BackgroundImage", {
@@ -674,26 +693,27 @@ function ThemeManager:CreateThemeManager(groupbox)
 
 	groupbox:AddDivider()
 
+	local function formatBuiltInTheme(value)
+		if value ~= nil and value ~= "Default" and self.DefaultTheme and self.DefaultTheme.Type == "web" and value == self.DefaultTheme.Name then
+			return tostring(value) .. " (default)"
+		end
+		return value
+	end
+
 	groupbox:AddDropdown("ThemeManager_ThemeList", {
 		Text = "Theme list",
 		Values = themeNames,
 		Default = themeNames[1],
-		FormatDisplayValue = function(value)
-			if value ~= nil and value ~= "Default" and self.DefaultTheme and self.DefaultTheme.Type == "web" and value == self.DefaultTheme.Name then
-				return tostring(value) .. " (default)"
-			end
-			return value
-		end,
-		FormatListValue = function(value)
-			if value ~= nil and value ~= "Default" and self.DefaultTheme and self.DefaultTheme.Type == "web" and value == self.DefaultTheme.Name then
-				return tostring(value) .. " (default)"
-			end
-			return value
-		end,
+		FormatDisplayValue = formatBuiltInTheme,
+		FormatListValue = formatBuiltInTheme,
 	})
 
 	groupbox:AddButton("Set as default", function()
 		local themeName = Library.Options.ThemeManager_ThemeList.Value
+		if not themeName then
+			Library:Notify("No theme selected!", 4)
+			return
+		end
 		local ok, err = self:SaveDefault(themeName, "web")
 		if not ok then
 			Library:Notify("Failed to set default theme: " .. tostring(err), 4)
@@ -731,8 +751,8 @@ function ThemeManager:CreateThemeManager(groupbox)
 	groupbox:AddButton("Create theme", function()
 		local name = Library.Options.ThemeManager_CustomThemeName.Value
 
-		if not name or name:gsub(" ", "") == "" then
-			Library:Notify("Invalid theme name (empty)", 4)
+		if type(name) ~= "string" or name:match("^%s*$") then
+			Library:Notify("Invalid theme name (empty)!", 4)
 			return
 		end
 
@@ -756,22 +776,19 @@ function ThemeManager:CreateThemeManager(groupbox)
 
 	groupbox:AddDivider()
 
+	local function formatCustomTheme(value)
+		if value ~= nil and self.DefaultTheme and self.DefaultTheme.Type == "local" and value == self.DefaultTheme.Name then
+			return tostring(value) .. " (default)"
+		end
+		return value
+	end
+
 	groupbox:AddDropdown("ThemeManager_CustomThemeList", {
 		Text = "Custom themes",
 		Values = self:ReloadCustomThemes(),
 		AllowNull = true,
-		FormatDisplayValue = function(value)
-			if value ~= nil and self.DefaultTheme and self.DefaultTheme.Type == "local" and value == self.DefaultTheme.Name then
-				return tostring(value) .. " (default)"
-			end
-			return value
-		end,
-		FormatListValue = function(value)
-			if value ~= nil and self.DefaultTheme and self.DefaultTheme.Type == "local" and value == self.DefaultTheme.Name then
-				return tostring(value) .. " (default)"
-			end
-			return value
-		end,
+		FormatDisplayValue = formatCustomTheme,
+		FormatListValue = formatCustomTheme,
 	})
 
 	groupbox:AddButton("Load theme", function()
@@ -781,6 +798,11 @@ function ThemeManager:CreateThemeManager(groupbox)
 			if not ok then
 				Library:Notify("Failed to load theme: " .. tostring(err), 4)
 				return
+			end
+			if Library.Options.ThemeManager_ThemeList then
+				self._applyingTheme = true
+				Library.Options.ThemeManager_ThemeList:SetValue(nil)
+				self._applyingTheme = false
 			end
 			Library:Notify(string.format("Loaded theme %q", name), 4)
 		end
@@ -923,8 +945,8 @@ function ThemeManager:ApplyToGroupbox(groupbox)
 end
 
 function ThemeManager:Add(name, data)
-	if not name or name == "" then
-		return false, "Theme name is required"
+	if type(name) ~= "string" or name == "" then
+		return false, "Theme name is required!"
 	end
 	if type(data) == "table" then
 		return self:SaveCustomTheme(name, data)
@@ -944,8 +966,8 @@ function ThemeManager:Add(name, data)
 	end
 	local url = CommunityRepo .. "themes/" .. tostring(name) .. ".txt"
 	local ok, source = pcall(game.HttpGet, game, url)
-	if ok and source and source ~= "" then
-		local okDec, decoded = pcall(function() return HttpService:JSONDecode(source) end)
+	if ok and type(source) == "string" and source ~= "" then
+		local okDec, decoded = pcall(HttpService.JSONDecode, HttpService, source)
 		if okDec and type(decoded) == "table" then
 			decoded.name = decoded.name or name
 			local saved, err = self:SaveCustomTheme(name, decoded)
@@ -953,7 +975,7 @@ function ThemeManager:Add(name, data)
 			return self:ApplyTheme(name, "local")
 		end
 	end
-	return false, "Theme not found"
+	return false, "Theme not found!"
 end
 
 function ThemeManager:BuildFolderTree()
@@ -981,14 +1003,16 @@ end
 function ThemeManager:SetDefaultTheme(theme)
 	local defaultTheme
 	if type(theme) == "table" and theme.Type == nil and theme.Name == nil then
-		if not self.Library then return false, "library not set" end
+		if not self.Library then return false, "Library is not set!" end
 		local valid, err = validateTheme(theme)
 		if not valid then return false, err end
 		local previous = self.BuiltInThemes.Default
 		local updated = {}
 		for key, value in pairs(previous) do updated[key] = value end
-		for _, field in ipairs(ThemeColorFields) do
-			if theme[field] ~= nil then updated[field] = colorToHex(hexToColor3(theme[field])) end
+		for _, list in ipairs({ ThemeFields, ExtraColorFields }) do
+			for _, field in ipairs(list) do
+				if theme[field] ~= nil then updated[field] = colorToHex(hexToColor3(theme[field])) end
+			end
 		end
 		if theme.BackgroundImage ~= nil then updated.BackgroundImage = theme.BackgroundImage end
 		self.BuiltInThemes.Default = updated
@@ -996,12 +1020,12 @@ function ThemeManager:SetDefaultTheme(theme)
 		if not applied then self.BuiltInThemes.Default = previous; return false, reason end
 		return true
 	elseif type(theme) == "table" then
-		if type(theme.Type) ~= "string" or type(theme.Name) ~= "string" then return false, "Invalid default theme" end
+		if type(theme.Type) ~= "string" or type(theme.Name) ~= "string" then return false, "Invalid default theme!" end
 		defaultTheme = theme
 	elseif type(theme) == "string" then
 		defaultTheme = { Type = self.CustomThemes[theme] and "local" or "web", Name = theme }
 	else
-		return false, "Invalid default theme"
+		return false, "Invalid default theme!"
 	end
 	local ok, err = writeTable(DefaultThemeFile, defaultTheme)
 	if not ok then return false, err end
@@ -1013,7 +1037,7 @@ function ThemeManager:DeleteDefaultTheme()
 	if readLegacyDefaultName() then return self:SaveDefault("Default", "web") end
 	if type(delfile) == "function" and isfile(DefaultThemeFile) then
 		local ok, err = pcall(delfile, DefaultThemeFile)
-		if not ok then return false, err end
+		if not ok then return false, tostring(err) end
 	end
 	self.DefaultTheme = { Type = "web", Name = "Default" }
 	return true
@@ -1023,13 +1047,13 @@ function ThemeManager:SaveJSON(name)
 	local theme
 	if name ~= nil then
 		theme = self.CustomThemes[name] or self.BuiltInThemes[name]
-		if not theme then return "", false, "Theme not found" end
+		if not theme then return "", false, "Theme not found!" end
 	else
 		local library = self.Library
-		if not library or not library.ActiveWindow then return "", false, "Window not set" end
+		if not library or not library.ActiveWindow then return "", false, "Window is not set!" end
 		theme = currentThemeSnapshot(library)
 		for _, field in ipairs(ThemeFields) do
-			local option = library.Options and library.Options[field]
+			local option = library.Options[field]
 			if option and option.Get then theme[field] = colorToHex(option:Get()) or theme[field] end
 		end
 	end
@@ -1039,37 +1063,43 @@ function ThemeManager:SaveJSON(name)
 end
 
 function ThemeManager:LoadJSON(jsonStr)
-	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
-	if not ok or type(data) ~= "table" then return false, "invalid json" end
-	if not self.Library then return false, "library not set" end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, jsonStr)
+	if not ok or type(data) ~= "table" then return false, "Invalid JSON!" end
+	if not self.Library then return false, "Library is not set!" end
 	local valid, err = validateTheme(data)
 	if not valid then return false, err end
+	local okApply, applyErr = self:ApplyThemeData(data)
+	if not okApply then return false, applyErr end
 	local name = data.name or "Imported"
 	self.CustomThemes[name] = data
-	return self:ApplyTheme(name, "local")
+	return true
 end
 
 _G.Onyx = _G.Onyx or {}
 _G.Onyx["addons/ThemeManager.lua"] = ThemeManager
 _G.Onyx.ThemeManager = ThemeManager
 
+if type(getgenv) == "function" then
+	getgenv().ObsidianThemeManager = ThemeManager
+end
+
 _G.community = _G.community or {}
 
 _G.community.loadTheme = function(name)
-	if not name or name == "" then
-		warn("community.loadTheme: name is required")
+	if type(name) ~= "string" or name == "" then
+		warn("community.loadTheme: name is required!")
 		return
 	end
 	task.spawn(function()
 		local url = CommunityRepo .. "themes/" .. tostring(name) .. ".txt"
 		local ok, source = pcall(game.HttpGet, game, url)
-		if not ok or not source or source == "" then
-			warn("community.loadTheme: failed to download '" .. name .. "'")
+		if not ok or type(source) ~= "string" or source == "" then
+			warn("community.loadTheme: failed to download '" .. name .. "'!")
 			return
 		end
-		local okDec, data = pcall(function() return HttpService:JSONDecode(source) end)
+		local okDec, data = pcall(HttpService.JSONDecode, HttpService, source)
 		if not okDec or type(data) ~= "table" then
-			warn("community.loadTheme: invalid theme data")
+			warn("community.loadTheme: invalid theme data!")
 			return
 		end
 		local valid, reason = validateTheme(data)
@@ -1082,8 +1112,8 @@ _G.community.loadTheme = function(name)
 			warn("community.loadTheme: failed to save file: " .. tostring(err))
 			return
 		end
-		local applied, err = ThemeManager:ApplyTheme(name, "local")
-		if not applied then warn("community.loadTheme: " .. tostring(err)) end
+		local applied, applyErr = ThemeManager:ApplyTheme(name, "local")
+		if not applied then warn("community.loadTheme: " .. tostring(applyErr)) end
 	end)
 end
 

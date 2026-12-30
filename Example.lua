@@ -33,24 +33,22 @@ local function BuildShowcase(customLib)
         Visuals = Window:AddTab("Visuals", "eye"),
     }
 
-    -- Main Tab (Controls, Addons, DependencyBox, Tabbox, Dropdowns, Inputs)
     local MainLeft = Tabs.Main:AddLeftGroupbox("Controls", "layout-grid")
     local MainRight = Tabs.Main:AddRightGroupbox("Dropdowns & Inputs", "list")
 
     MainLeft:AddToggle("MyToggle", {
         Text = "Auto Aim",
-        Default = true,
-        Tooltip = "Toggle aim assist",
+        Default = false,
     })
         :AddKeyPicker("AimKey", {
-            Default = "Q",
+            Default = nil,
             Mode = "Hold",
             SyncToggleState = false,
-            Text = "Aim Key",
+            Text = "Key",
         })
         :AddColorPicker("AimColor", {
             Default = Color3.fromRGB(125, 85, 255),
-            Title = "FOV Color",
+            Title = "FOV",
             Transparency = 0,
         })
 
@@ -103,7 +101,7 @@ local function BuildShowcase(customLib)
     MainRight:AddDropdown("ModeDropdown", {
         Values = { "Closest", "Lowest HP", "Crosshair" },
         Default = 1,
-        Text = "Target Mode",
+        Text = "Target",
         Searchable = true,
     })
 
@@ -111,12 +109,12 @@ local function BuildShowcase(customLib)
         Values = { "Box", "Tracer", "Name", "Distance" },
         Default = 1,
         Multi = true,
-        Text = "ESP Layers",
+        Text = "Layers",
     })
 
     MainRight:AddInput("TagInput", {
         Default = "Onyx",
-        Text = "Custom Label",
+        Text = "Tag",
         Placeholder = "Type here...",
         Finished = true,
     })
@@ -124,30 +122,28 @@ local function BuildShowcase(customLib)
     local RightTabbox = Tabs.Main:AddRightTabbox()
     local Tb1 = RightTabbox:AddTab("General")
     local Tb2 = RightTabbox:AddTab("Advanced")
-    Tb1:AddToggle("TbToggle1", { Text = "Fast Mode", Default = true })
+    Tb1:AddToggle("TbToggle1", { Text = "Fast Mode", Default = false })
     Tb2:AddSlider("TbSlider1", { Text = "Smooth", Default = 5, Min = 1, Max = 20, Rounding = 0 })
 
-    -- Combat SubTabs
     local SubAim = Tabs.Combat:AddSubTab("Aimbot", "target")
     local SubTrig = Tabs.Combat:AddSubTab("Trigger", "zap")
-    SubAim:AddLeftGroupbox("Targeting", "crosshair"):AddToggle("SubAimToggle", { Text = "Lock Target", Default = false })
+    SubAim:AddLeftGroupbox("Targeting", "crosshair"):AddToggle("SubAimToggle", { Text = "Lock", Default = false })
     SubTrig:AddLeftGroupbox("Triggerbot", "zap"):AddSlider("TriggerDelay", { Text = "Delay", Default = 40, Min = 0, Max = 250, Rounding = 0, Suffix = "ms" })
 
-    -- Visuals Tab (demonstrates standalone, label-attached, and paired color pickers)
     local VisLeft = Tabs.Visuals:AddLeftGroupbox("Attached Pickers", "palette")
-    VisLeft:AddLabel("Box Color"):AddColorPicker("BoxColor", {
+    VisLeft:AddLabel("Box"):AddColorPicker("BoxColor", {
         Default = Color3.fromRGB(255, 255, 255),
-        Title = "Box Color",
+        Title = "Box",
         Transparency = 0,
     })
-    VisLeft:AddLabel("Outline Color"):AddColorPicker("OutlineColor", {
+    VisLeft:AddLabel("Outline"):AddColorPicker("OutlineColor", {
         Default = Color3.fromRGB(125, 85, 255),
-        Title = "Outline Color",
+        Title = "Outline",
     })
-    VisLeft:AddLabel("Panic Key"):AddKeyPicker("PanicKey", {
-        Default = "End",
+    VisLeft:AddLabel("Panic"):AddKeyPicker("PanicKey", {
+        Default = nil,
         Mode = "Toggle",
-        Text = "Panic Key",
+        Text = "Panic",
     })
     VisLeft:AddColorPickerPair(
         "PairLeft", { Text = "Ally", Default = Color3.fromRGB(70, 220, 120) },

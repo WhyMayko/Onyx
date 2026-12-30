@@ -35,21 +35,24 @@ local function writeTable(path, data)
 	local folder = tostring(path):match("^(.*)[/\\][^/\\]+$")
 	ensureFolder(folder or SettingsFolder)
 
-	local encoded
-	local ok, _ = pcall(function()
-		local parts = {}
-		for k, v in pairs(data) do
-			table.insert(parts, string.format('\t%q: %s', tostring(k), HttpService:JSONEncode(v)))
+	local parts = {}
+	for k, v in pairs(data) do
+		local okKey, encodedKey = pcall(HttpService.JSONEncode, HttpService, tostring(k))
+		if not okKey then
+			return false, tostring(encodedKey)
 		end
-		table.sort(parts)
-		encoded = "{\n" .. table.concat(parts, ",\n") .. "\n}"
-	end)
-	if not encoded then
-		encoded = HttpService:JSONEncode(data)
+		local okVal, encodedVal = pcall(HttpService.JSONEncode, HttpService, v)
+		if not okVal then
+			return false, tostring(encodedVal)
+		end
+		parts[#parts + 1] = "\t" .. encodedKey .. ": " .. encodedVal
 	end
+	table.sort(parts)
+	local encoded = #parts > 0 and ("{\n" .. table.concat(parts, ",\n") .. "\n}") or "{}"
+
 	local okWrite, errWrite = pcall(writefile, path, encoded)
 	if not okWrite then
-		return false, errWrite
+		return false, tostring(errWrite)
 	end
 	return true
 end
@@ -61,14 +64,14 @@ local function readTable(path)
 
 	local okRead, source = pcall(readfile, path)
 	if not okRead or type(source) ~= "string" then
-		return nil
+		return nil, "Failed to read config file " .. tostring(path) .. "!"
 	end
 
-	local ok, data = pcall(function() return HttpService:JSONDecode(source) end)
-	if ok and type(data) == "table" then
-		return data
+	local okDec, data = pcall(HttpService.JSONDecode, HttpService, source)
+	if not okDec or type(data) ~= "table" then
+		return nil, "Failed to decode JSON from " .. tostring(path) .. "!"
 	end
-	return nil
+	return data
 end
 
 function SaveManager:SetLibrary(library)
@@ -77,21 +80,26 @@ function SaveManager:SetLibrary(library)
 end
 
 function SaveManager:SetFolder(folder)
-	folder = tostring(folder or ""):gsub("\\", "/"):gsub("/+$", "")
+	assert(type(folder) == "string", "SaveManager folder must be a string!")
+	folder = folder:gsub("\\", "/"):gsub("/+$", "")
 	assert(folder ~= "", "SaveManager folder is required!")
 	SettingsFolder = folder
 	self.Folder = folder
 	local root = SubFolder and (SettingsFolder .. "/" .. SubFolder) or SettingsFolder
 	ConfigFolder = root .. "/Configs"
 	DefaultConfigFile = root .. "/DefaultConfig.txt"
+	self:BuildFolderTree()
 end
 
 function SaveManager:SetSubFolder(folder)
 	folder = tostring(folder or ""):gsub("\\", "/"):gsub("^/+", ""):gsub("/+$", "")
+	assert(not folder:find("%.%."), "SaveManager SubFolder cannot contain '..'!")
+	self.SubFolder = folder
 	SubFolder = folder ~= "" and folder or nil
 	local root = SubFolder and (SettingsFolder .. "/" .. SubFolder) or SettingsFolder
 	ConfigFolder = root .. "/Configs"
 	DefaultConfigFile = root .. "/DefaultConfig.txt"
+	self:BuildFolderTree()
 end
 
 function SaveManager:SetLoadingOrder(enabled, order)
@@ -100,15 +108,17 @@ function SaveManager:SetLoadingOrder(enabled, order)
 end
 
 function SaveManager:SetIgnoreIndexes(indexes)
-	for _, index in ipairs(indexes or {}) do
+	assert(type(indexes) == "table", "Indexes must be a table!")
+	for _, index in ipairs(indexes) do
 		self._ignore[index] = true
 	end
 end
 
 function SaveManager:SetAllowedIndexes(indexes)
+	assert(type(indexes) == "table", "Indexes must be a table!")
 	self._allowed = {}
 
-	for _, index in ipairs(indexes or {}) do
+	for _, index in ipairs(indexes) do
 		self._allowed[index] = true
 	end
 end
@@ -151,6 +161,7 @@ function SaveManager:IgnoreThemeSettings()
 		"CornerRadius",
 		"DPIDropdown",
 		"NotificationSide",
+		"StartMinimized",
 		"KeybindMenuOpen",
 		"InputBlock",
 		"MenuKeybind",
@@ -175,27 +186,34 @@ local _configurableTypes = {
 local function collectData(self)
 	local Library = self.Library
 	local data = {}
-	if Library then
-		for index, option in pairs(Library.Options or {}) do
-			if self:IsAllowedIndex(index) and option.Get and _configurableTypes[option.Type] then
-				if option.Type == "KeyPicker" or option.Type == "Keybind" then
-					local toggled
-					if option.Mode == "Toggle" then toggled = option:GetState() end
-					data[index] = { Key = option:Get(), Mode = option.Mode, Modifiers = option.Modifiers,
-						Toggled = toggled }
-				elseif option.Type == "ColorPicker" then
-					local color, trans = option:Get()
-					data[index] = { color.R, color.G, color.B, trans or 0 }
-				else
-					data[index] = { option:Get() }
+	if not Library then
+		return data
+	end
+	for index, option in pairs(Library.Options) do
+		if self:IsAllowedIndex(index) and option.Get and _configurableTypes[option.Type] then
+			if option.Type == "KeyPicker" or option.Type == "Keybind" then
+				local toggled
+				if option.Mode == "Toggle" then
+					toggled = option:GetState()
 				end
+				data[index] = {
+					Key = option:Get(),
+					Mode = option.Mode,
+					Modifiers = option.Modifiers,
+					Toggled = toggled,
+				}
+			elseif option.Type == "ColorPicker" then
+				local color, trans = option:Get()
+				data[index] = { color.R, color.G, color.B, trans or 0 }
+			else
+				data[index] = { option:Get() }
 			end
 		end
+	end
 
-		for index, toggle in pairs(Library.Toggles or {}) do
-			if self:IsAllowedIndex(index) and toggle.Get and _configurableTypes[toggle.Type] then
-				data[index] = { toggle:Get() }
-			end
+	for index, toggle in pairs(Library.Toggles) do
+		if self:IsAllowedIndex(index) and toggle.Get and _configurableTypes[toggle.Type] then
+			data[index] = { toggle:Get() }
 		end
 	end
 	return data
@@ -203,16 +221,29 @@ end
 
 function SaveManager:Save(name, overrideData)
 	if not self.Library and type(overrideData) ~= "table" then
-		return false, "library not set"
+		return false, "Library is not set!"
 	end
 
-	if not name or name == "" then
-		return false, "no name"
+	if type(name) ~= "string" or name:match("^%s*$") then
+		return false, "Config name cannot be empty!"
+	end
+	if name:lower() == "autoload" then
+		return false, "Config name 'autoload' is reserved!"
+	end
+
+	local target = fileName(name)
+	for existingName in pairs(self._data) do
+		if existingName ~= name and fileName(existingName) == target then
+			return false, "Config filename conflicts with " .. tostring(existingName) .. "!"
+		end
+	end
+	if target ~= name .. ".txt" and self._data[name] == nil and isfile(ConfigFolder .. "/" .. target) then
+		return false, "Config filename conflicts with an existing file!"
 	end
 
 	local data = type(overrideData) == "table" and overrideData or collectData(self)
 
-	local ok, err = writeTable(ConfigFolder .. "/" .. fileName(name), data)
+	local ok, err = writeTable(ConfigFolder .. "/" .. target, data)
 	if not ok then
 		return false, err
 	end
@@ -241,51 +272,51 @@ local function normalizeData(self, data)
 		end
 		local index, kind, value = entry.idx, entry.type, entry.value
 		if kind == "Groupbox" or kind == "Tabbox" then
-			if type(entry.tabIdx) ~= "string" or entry.tabIdx == "" then return nil, "Invalid Obsidian layout tab: " .. index end
+			if type(entry.tabIdx) ~= "string" or entry.tabIdx == "" then return nil, "Invalid Obsidian layout tab: " .. index .. "!" end
 			local layoutKey = kind .. "\0" .. entry.tabIdx .. "\0" .. index
-			if seenLayouts[layoutKey] then return nil, "Duplicate Obsidian layout: " .. index end
+			if seenLayouts[layoutKey] then return nil, "Duplicate Obsidian layout: " .. index .. "!" end
 			seenLayouts[layoutKey] = true
 			if self:IsAllowedIndex(index) then layouts[#layouts + 1] = entry end
 			continue
 		end
-		if converted[index] ~= nil then return nil, "Duplicate Obsidian config index: " .. index end
+		if converted[index] ~= nil then return nil, "Duplicate Obsidian config index: " .. index .. "!" end
 		if kind == "Toggle" then
-			if type(value) ~= "boolean" then return nil, "Invalid Obsidian toggle: " .. index end
+			if type(value) ~= "boolean" then return nil, "Invalid Obsidian toggle: " .. index .. "!" end
 			converted[index] = { value }
 		elseif kind == "Slider" then
 			local number = tonumber(value)
-			if not number or number ~= number or number == math.huge or number == -math.huge then return nil, "Invalid Obsidian slider: " .. index end
+			if not number or number ~= number or number == math.huge or number == -math.huge then return nil, "Invalid Obsidian slider: " .. index .. "!" end
 			converted[index] = { number }
 		elseif kind == "Dropdown" then
 			local valueType = type(value)
 			if value ~= nil and valueType ~= "string" and valueType ~= "number" and valueType ~= "boolean" and valueType ~= "table" then
-				return nil, "Invalid Obsidian dropdown: " .. index
+				return nil, "Invalid Obsidian dropdown: " .. index .. "!"
 			end
 			converted[index] = { value }
 		elseif kind == "Input" then
-			if type(entry.text) ~= "string" then return nil, "Invalid Obsidian input: " .. index end
+			if type(entry.text) ~= "string" then return nil, "Invalid Obsidian input: " .. index .. "!" end
 			converted[index] = { entry.text }
 		elseif kind == "ColorPicker" then
-			if type(value) ~= "string" or not value:match("^#?%x%x%x%x%x%x$") then return nil, "Invalid Obsidian color: " .. index end
+			if type(value) ~= "string" or not value:match("^#?%x%x%x%x%x%x$") then return nil, "Invalid Obsidian color: " .. index .. "!" end
 			local alpha = entry.transparency
-			if alpha ~= nil and (type(alpha) ~= "number" or alpha < 0 or alpha > 1) then return nil, "Invalid Obsidian transparency: " .. index end
+			if alpha ~= nil and (type(alpha) ~= "number" or alpha < 0 or alpha > 1) then return nil, "Invalid Obsidian transparency: " .. index .. "!" end
 			local color = Color3.fromHex(value)
 			converted[index] = { color.R, color.G, color.B, alpha or 0 }
 		elseif kind == "KeyPicker" then
 			if type(entry.mode) ~= "string" or (entry.key ~= nil and type(entry.key) ~= "string" and type(entry.key) ~= "number")
 				or (entry.modifiers ~= nil and type(entry.modifiers) ~= "table")
-				or (entry.toggled ~= nil and type(entry.toggled) ~= "boolean") then return nil, "Invalid Obsidian keybind: " .. index end
+				or (entry.toggled ~= nil and type(entry.toggled) ~= "boolean") then return nil, "Invalid Obsidian keybind: " .. index .. "!" end
 			converted[index] = { Key = entry.key, Mode = entry.mode, Modifiers = entry.modifiers, Toggled = entry.toggled }
 		else
-			return nil, "Unsupported Obsidian config item: " .. tostring(kind)
+			return nil, "Unsupported Obsidian config item: " .. tostring(kind) .. "!"
 		end
-		local option, toggle = (self.Library.Options or {})[index], (self.Library.Toggles or {})[index]
-		if option and toggle then return nil, "Ambiguous Obsidian config index: " .. index end
+		local option, toggle = self.Library.Options[index], self.Library.Toggles[index]
+		if option and toggle then return nil, "Ambiguous Obsidian config index: " .. index .. "!" end
 		local target
 		if kind == "Toggle" then target = toggle else target = option end
-		if self:IsAllowedIndex(index) and not target then return nil, "Obsidian config target not found: " .. index end
+		if self:IsAllowedIndex(index) and not target then return nil, "Obsidian config target not found: " .. index .. "!" end
 		if target and target.Type ~= kind and not (kind == "KeyPicker" and target.Type == "Keybind") then
-			return nil, "Obsidian config type mismatch: " .. index
+			return nil, "Obsidian config type mismatch: " .. index .. "!"
 		end
 	end
 	return converted, nil, layouts, data.keybindMenu
@@ -293,24 +324,24 @@ end
 
 local function validateData(data)
 	for index, values in pairs(data) do
-		if type(values) ~= "table" then return false, "invalid config entry: " .. tostring(index) end
+		if type(values) ~= "table" then return false, "Invalid config entry: " .. tostring(index) .. "!" end
 	end
 	return true
 end
 
 local function resolvePosition(pos, label)
 	if pos == nil then return nil end
-	if type(pos) ~= "table" or type(pos.X) ~= "table" or type(pos.Y) ~= "table" then return nil, "Invalid Obsidian position: " .. label end
+	if type(pos) ~= "table" or type(pos.X) ~= "table" or type(pos.Y) ~= "table" then return nil, "Invalid Obsidian position: " .. label .. "!" end
 	local function finite(value)
 		return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 	end
 	local xScale, xOffset, yScale, yOffset = pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset
-	if not finite(xScale) or not finite(xOffset) or not finite(yScale) or not finite(yOffset) then return nil, "Invalid Obsidian position: " .. label end
+	if not finite(xScale) or not finite(xOffset) or not finite(yScale) or not finite(yOffset) then return nil, "Invalid Obsidian position: " .. label .. "!" end
 	local viewport
 	if xScale ~= 0 or yScale ~= 0 then
 		local camera = workspace.CurrentCamera
 		viewport = camera and camera.ViewportSize
-		if not viewport then return nil, "Viewport unavailable for Obsidian position: " .. label end
+		if not viewport then return nil, "Viewport unavailable for Obsidian position: " .. label .. "!" end
 	end
 	return { X = xOffset + (viewport and xScale * viewport.X or 0), Y = yOffset + (viewport and yScale * viewport.Y or 0) }
 end
@@ -318,18 +349,18 @@ end
 local function resolveLayouts(self, layouts)
 	local actions = {}
 	for _, entry in ipairs(layouts or {}) do
-		local tab = (self.Library.Tabs or {})[entry.tabIdx]
+		local tab = self.Library.Tabs[entry.tabIdx]
 		local registry = tab and (entry.type == "Groupbox" and tab.Groupboxes or tab.Tabboxes)
 		local target = registry and registry[entry.idx]
-		if not target or target.Destroyed then return nil, "Obsidian layout target not found: " .. entry.type .. " " .. entry.idx end
+		if not target or target.Destroyed then return nil, "Obsidian layout target not found: " .. entry.type .. " " .. entry.idx .. "!" end
 		if type(target.SetPoppedOut) ~= "function" or (entry.type == "Groupbox" and type(target.SetCollapsed) ~= "function") then
-			return nil, "Unsupported Obsidian layout target: " .. entry.idx
+			return nil, "Unsupported Obsidian layout target: " .. entry.idx .. "!"
 		end
 		if (entry.collapsed ~= nil and type(entry.collapsed) ~= "boolean") or (entry.poppedOut ~= nil and type(entry.poppedOut) ~= "boolean") then
-			return nil, "Invalid Obsidian layout state: " .. entry.idx
+			return nil, "Invalid Obsidian layout state: " .. entry.idx .. "!"
 		end
-		if entry.poppedOut == true and target.PopOutEnabled == false then return nil, "Obsidian popout is disabled: " .. entry.idx end
-		if entry.collapsed == true and target.disableCollapsing == true then return nil, "Obsidian collapse is disabled: " .. entry.idx end
+		if entry.poppedOut == true and target.PopOutEnabled == false then return nil, "Obsidian popout is disabled: " .. entry.idx .. "!" end
+		if entry.collapsed == true and target.disableCollapsing == true then return nil, "Obsidian collapse is disabled: " .. entry.idx .. "!" end
 		local position, positionError = resolvePosition(entry.popoutPos, entry.idx)
 		if positionError then return nil, positionError end
 		actions[#actions + 1] = { target = target, kind = entry.type, collapsed = entry.collapsed == true,
@@ -341,21 +372,21 @@ end
 local function resolveKeybindMenu(self, menu)
 	if menu == nil then return nil end
 	if type(menu) ~= "table" then return nil, "Invalid Obsidian keybind menu!" end
-	local window = self.Library.ActiveWindow or self.Library.Window
+	local window = self.Library.ActiveWindow
 	if not window or window.Destroyed or type(window.SetKeybindMenuVisible) ~= "function"
 		or type(window.SetKeybindMenuPosition) ~= "function" then return nil, "Obsidian keybind menu window is unavailable!" end
 	if (menu.visible ~= nil and type(menu.visible) ~= "boolean") or (menu.collapsed ~= nil and type(menu.collapsed) ~= "boolean")
 		or (menu.settingsOpen ~= nil and type(menu.settingsOpen) ~= "boolean") then return nil, "Invalid Obsidian keybind menu state!" end
-	if menu.collapsed == true or menu.settingsOpen == true or menu.settingsPosition ~= nil then
+	if menu.collapsed == true or menu.settingsOpen == true then
 		return nil, "Obsidian keybind menu collapse or settings state is not supported!"
 	end
 	if menu.hidden ~= nil and type(menu.hidden) ~= "table" then return nil, "Invalid Obsidian hidden keybinds!" end
 	local hidden = menu.hidden or {}
 	for index, value in pairs(hidden) do
 		if type(index) ~= "string" or type(value) ~= "boolean" then return nil, "Invalid Obsidian hidden keybinds!" end
-		local option = (self.Library.Options or {})[index]
+		local option = self.Library.Options[index]
 		if not option or (option.Type ~= "KeyPicker" and option.Type ~= "Keybind") or type(option.SetMenuVisibility) ~= "function" then
-			return nil, "Obsidian hidden keybind not found: " .. index
+			return nil, "Obsidian hidden keybind not found: " .. index .. "!"
 		end
 	end
 	local position, positionError = resolvePosition(menu.position, "keybind menu")
@@ -365,13 +396,13 @@ end
 
 local function applyData(self, data, actions, menu)
 	local Library = self.Library
-	if not Library then return false, "library not set" end
+	if not Library then return false, "Library is not set!" end
 	local valid, reason = validateData(data)
 	if not valid then return false, reason end
 
 	local function applyEntry(index, values)
 		if not self:IsAllowedIndex(index) then return end
-		local object = (Library.Options or {})[index] or (Library.Toggles or {})[index]
+		local object = Library.Options[index] or Library.Toggles[index]
 		if not object then return end
 
 		if object.Type == "ColorPicker" and object.SetValueRGB then
@@ -385,7 +416,7 @@ local function applyData(self, data, actions, menu)
 					local parent = keybind.parent
 					if keybind.syncToggleState and parent and (parent.type == "toggle" or parent.type == "checkbox")
 						and not parent.disabled and parent.value ~= keybind._state then
-						local parentHandle = assert((Library.Toggles or {})[parent.id], "Synchronized keybind parent is unavailable!")
+						local parentHandle = assert(Library.Toggles[parent.id], "Synchronized keybind parent is unavailable!")
 						parentHandle:SetValue(keybind._state)
 					end
 				end
@@ -398,19 +429,19 @@ local function applyData(self, data, actions, menu)
 	if self.UseLoadingOrder and type(self.LoadingOrder) == "table" then
 		local applied = {}
 		for _, orderItem in ipairs(self.LoadingOrder) do
-			if data[orderItem] ~= nil and not applied[orderItem] then
-				applyEntry(orderItem, data[orderItem])
-				applied[orderItem] = true
-			else
+			if _configurableTypes[orderItem] then
 				for index, values in pairs(data) do
 					if not applied[index] then
-						local obj = (Library.Options or {})[index] or (Library.Toggles or {})[index]
+						local obj = Library.Options[index] or Library.Toggles[index]
 						if obj and obj.Type == orderItem then
 							applyEntry(index, values)
 							applied[index] = true
 						end
 					end
 				end
+			elseif data[orderItem] ~= nil and not applied[orderItem] then
+				applyEntry(orderItem, data[orderItem])
+				applied[orderItem] = true
 			end
 		end
 		for index, values in pairs(data) do
@@ -432,7 +463,7 @@ local function applyData(self, data, actions, menu)
 		if menu.window.Destroyed then return false, "Obsidian keybind menu window was destroyed!" end
 		menu.window:SetKeybindMenuVisible(menu.visible)
 		if menu.position then menu.window:SetKeybindMenuPosition(menu.position.X, menu.position.Y) end
-		for index, option in pairs(Library.Options or {}) do
+		for index, option in pairs(Library.Options) do
 			if (option.Type == "KeyPicker" or option.Type == "Keybind") and not option.NoUI and option.SetMenuVisibility then
 				option:SetMenuVisibility(menu.hidden[index] ~= true)
 			end
@@ -443,10 +474,17 @@ local function applyData(self, data, actions, menu)
 end
 
 function SaveManager:Load(name)
-	if not self.Library then return false, "library not set" end
-	if not name or name == "" then return false, "no name" end
-	local data = readTable(ConfigFolder .. "/" .. fileName(name)) or self._data[name]
-	if not data then return false, "not found" end
+	if not self.Library then return false, "Library is not set!" end
+	if type(name) ~= "string" or name:match("^%s*$") then return false, "Config name cannot be empty!" end
+	local path = ConfigFolder .. "/" .. fileName(name)
+	local data, readErr
+	if isfile(path) then
+		data, readErr = readTable(path)
+		if not data then return false, readErr end
+	else
+		data = self._data[name]
+	end
+	if not data then return false, "Config not found!" end
 	local normalized, normalizeError, layouts, menu = normalizeData(self, data)
 	if not normalized then return false, normalizeError end
 	local valid, reason = validateData(normalized)
@@ -460,17 +498,24 @@ function SaveManager:Load(name)
 end
 
 function SaveManager:Delete(name)
-	if not name or name == "" then
-		return false, "no name"
+	if type(name) ~= "string" or name:match("^%s*$") then
+		return false, "Config name cannot be empty!"
 	end
 
-	self._data[name] = nil
 	local path = ConfigFolder .. "/" .. fileName(name)
-	if isfile(path) then
-		delfile(path)
+	if not isfile(path) then
+		return false, "Config file does not exist!"
 	end
+	local okDel, errDel = pcall(delfile, path)
+	if not okDel then
+		return false, tostring(errDel)
+	end
+	self._data[name] = nil
 	if self._autoload == name then
-		self:DeleteAutoLoadConfig()
+		local cleared, clearErr = self:DeleteAutoLoadConfig()
+		if not cleared then
+			return false, clearErr
+		end
 	end
 	return true
 end
@@ -483,10 +528,12 @@ function SaveManager:RefreshConfigList()
 		local pathText = tostring(path)
 		local baseName = pathText:match("([^/\\]+)$") or pathText
 		if baseName:sub(1, 2) ~= "__" and baseName:match("%.txt$") then
-			local ok, data = pcall(readTable, pathText)
+			local data, err = readTable(pathText)
 			local name = baseName:gsub("%.txt$", "")
-			if ok and data then
+			if data then
 				fresh[name] = data
+			elseif err then
+				warn("SaveManager: " .. tostring(err))
 			end
 		end
 	end
@@ -503,55 +550,75 @@ function SaveManager:RefreshConfigList()
 end
 
 function SaveManager:SaveAutoloadConfig(name)
-	if not name or name == "" then
-		return false, "no name"
+	if type(name) ~= "string" or name:match("^%s*$") then
+		return false, "Config name cannot be empty!"
 	end
-	self:RefreshConfigList()
-	if not self._data[name] and not readTable(ConfigFolder .. "/" .. fileName(name)) then
-		return false, "config not found"
+	local path = ConfigFolder .. "/" .. fileName(name)
+	if not isfile(path) and not self._data[name] then
+		return false, "Config not found!"
 	end
 
-	self._autoload = name or ""
+	self._autoload = name
 	return writeTable(DefaultConfigFile, { Name = self._autoload })
 end
 
 function SaveManager:DeleteAutoLoadConfig()
 	self._autoload = ""
-
-	writeTable(DefaultConfigFile, {})
-
+	local ok, err = writeTable(DefaultConfigFile, {})
+	if not ok then
+		return false, err
+	end
 	return true
 end
 
 function SaveManager:GetAutoloadConfig()
-	local saved = readTable(DefaultConfigFile)
-	if saved and saved.Name ~= nil then
-		self._autoload = saved.Name
+	if isfile(DefaultConfigFile) then
+		local saved, readErr = readTable(DefaultConfigFile)
+		if not saved and readErr then
+			return "none", false, readErr
+		end
+		if saved and saved.Name ~= nil then
+			self._autoload = tostring(saved.Name)
+		end
 	end
 
 	if self._autoload ~= "" then
 		local path = ConfigFolder .. "/" .. fileName(self._autoload)
 		if not isfile(path) then
-			self:DeleteAutoLoadConfig()
+			local cleared, clearErr = self:DeleteAutoLoadConfig()
+			if not cleared then
+				return "none", false, clearErr
+			end
+			return "none", true
 		end
+		return self._autoload, true
 	end
 
-	if self._autoload == "" then
-		return "none"
-	end
-
-	return self._autoload
+	return "none", true
 end
 
 function SaveManager:LoadAutoloadConfig()
-	self:GetAutoloadConfig()
+	local name, ok, err = self:GetAutoloadConfig()
+	if not ok then
+		if self.Library then
+			self.Library:Notify("Failed to read autoload config: " .. tostring(err), 4)
+		end
+		return false, err
+	end
 
-	if self._autoload ~= "" then
-		local ok = self:Load(self._autoload)
-		if not ok then
-			self:DeleteAutoLoadConfig()
+	if name ~= "none" and name ~= "" then
+		local loaded, loadErr = self:Load(name)
+		if not loaded then
+			if self.Library then
+				self.Library:Notify("Failed to load autoload config '" .. name .. "': " .. tostring(loadErr), 4)
+			end
+			return false, loadErr
+		end
+		if self.Library then
+			self.Library:Notify(string.format("Auto loaded config %q", name), 4)
 		end
 	end
+	return true
 end
 
 function SaveManager:BuildConfigSection(tab, iconName)
@@ -568,10 +635,10 @@ function SaveManager:BuildConfigSection(tab, iconName)
 	})
 
 	groupbox:AddButton("Create config", function()
-		local name = Options and Options.SaveManager_ConfigName and Options.SaveManager_ConfigName.Value
+		local name = Options.SaveManager_ConfigName and Options.SaveManager_ConfigName.Value
 
-		if not name or name:gsub(" ", "") == "" then
-			Library:Notify("Invalid config name", 4)
+		if type(name) ~= "string" or name:match("^%s*$") then
+			Library:Notify("Invalid config name!", 4)
 			return
 		end
 
@@ -588,22 +655,19 @@ function SaveManager:BuildConfigSection(tab, iconName)
 
 	groupbox:AddDivider()
 
+	local function formatConfigName(value)
+		if value ~= nil and value ~= "" and value == self._autoload then
+			return string.format("%s (autoload)", tostring(value))
+		end
+		return value
+	end
+
 	groupbox:AddDropdown("SaveManager_ConfigList", {
 		Text = "Config list",
 		Values = self:RefreshConfigList(),
 		AllowNull = true,
-		FormatDisplayValue = function(Value)
-			if Value ~= nil and Value ~= "" and Value == self._autoload then
-				return string.format("%s (autoload)", tostring(Value))
-			end
-			return Value
-		end,
-		FormatListValue = function(Value)
-			if Value ~= nil and Value ~= "" and Value == self._autoload then
-				return string.format("%s (autoload)", tostring(Value))
-			end
-			return Value
-		end,
+		FormatDisplayValue = formatConfigName,
+		FormatListValue = formatConfigName,
 	})
 
 	groupbox:AddButton("Load config", function()
@@ -676,7 +740,11 @@ function SaveManager:BuildConfigSection(tab, iconName)
 	end)
 
 	groupbox:AddButton("Reset autoload", function()
-		self:DeleteAutoLoadConfig()
+		local ok, err = self:DeleteAutoLoadConfig()
+		if not ok then
+			Library:Notify("Failed: " .. tostring(err), 4)
+			return
+		end
 		Library:Notify("Autoload reset", 4)
 		if self.AutoloadConfigLabel then
 			self.AutoloadConfigLabel:SetText("Current autoload config: none")
@@ -691,8 +759,8 @@ function SaveManager:BuildConfigSection(tab, iconName)
 
 	groupbox:AddButton("Import config", function()
 		local raw = Options.SaveManager_JSON and Options.SaveManager_JSON.Value or ""
-		if raw:gsub("%s+", "") == "" then
-			Library:Notify("Configuration JSON cannot be empty", 4)
+		if raw:match("^%s*$") then
+			Library:Notify("Configuration JSON cannot be empty!", 4)
 			return
 		end
 		local ok, err = self:LoadJSON(raw)
@@ -728,9 +796,13 @@ function SaveManager:BuildConfigSection(tab, iconName)
 	return groupbox
 end
 
-function SaveManager:BuildFolderTree()
+function SaveManager:BuildFolderTree(skipWhenCreated)
+	if skipWhenCreated and isfolder(SettingsFolder) and isfolder(ConfigFolder) then
+		return false
+	end
 	ensureFolder(SettingsFolder)
 	ensureFolder(ConfigFolder)
+	return isfolder(SettingsFolder) and isfolder(ConfigFolder)
 end
 
 function SaveManager:CheckFolderTree()
@@ -740,33 +812,35 @@ function SaveManager:CheckFolderTree()
 end
 
 function SaveManager:CheckSubFolder(create)
-	if not SubFolder or SubFolder == "" then return true end
-	local path = SettingsFolder .. "/" .. SubFolder
-	if not isfolder(path) then
-		if create then ensureFolder(path) else return false end
+	if self.SubFolder == "" then return false end
+	if not isfolder(ConfigFolder) then
+		if create then
+			ensureFolder(ConfigFolder)
+		else
+			return false
+		end
 	end
-	return true
+	return isfolder(ConfigFolder)
 end
 
 function SaveManager:GetPaths()
 	return { SettingsFolder, ConfigFolder }
 end
 
-function SaveManager:SaveJSON(name)
-	local data = name and (self._data[name] or readTable(ConfigFolder .. "/" .. fileName(name))) or nil
-	if not data then
-		if not self.Library then return nil, false, "library not set" end
-		data = collectData(self)
-	end
+function SaveManager:SaveJSON()
+	if not self.Library then return "", false, "Library is not set!" end
+	local data = collectData(self)
 	if next(data) == nil then return "{}", true end
-	return HttpService:JSONEncode(data), true
+	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, data)
+	if not ok then return "", false, tostring(encoded) end
+	return encoded, true
 end
 
 function SaveManager:LoadJSON(name, jsonStr)
 	if jsonStr == nil then jsonStr, name = name, nil end
-	local ok, data = pcall(function() return HttpService:JSONDecode(jsonStr) end)
-	if not ok or type(data) ~= "table" then return false, "invalid json" end
-	if not self.Library then return false, "library not set" end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, jsonStr)
+	if not ok or type(data) ~= "table" then return false, "Invalid JSON!" end
+	if not self.Library then return false, "Library is not set!" end
 	local normalized, normalizeError, layouts, menu = normalizeData(self, data)
 	if not normalized then return false, normalizeError end
 	local valid, reason = validateData(normalized)
@@ -784,8 +858,8 @@ function SaveManager:LoadJSON(name, jsonStr)
 end
 
 function SaveManager:Add(name, data)
-	if not name or name == "" then
-		return false, "Config name is required"
+	if type(name) ~= "string" or name == "" then
+		return false, "Config name is required!"
 	end
 	if type(data) == "table" then
 		return self:Save(name, data)
@@ -795,10 +869,10 @@ function SaveManager:Add(name, data)
 	end
 	local url = CommunityRepo .. "configs/" .. tostring(name) .. ".txt"
 	local ok, source = pcall(game.HttpGet, game, url)
-	if ok and source and source ~= "" then
+	if ok and type(source) == "string" and source ~= "" then
 		return self:LoadJSON(name, source)
 	end
-	return false, "Config not found"
+	return false, "Config not found!"
 end
 
 _G.Onyx = _G.Onyx or {}
@@ -808,15 +882,15 @@ _G.Onyx.SaveManager = SaveManager
 _G.community = _G.community or {}
 
 _G.community.loadConfig = function(name)
-	if not name or name == "" then
-		warn("community.loadConfig: name is required")
+	if type(name) ~= "string" or name == "" then
+		warn("community.loadConfig: name is required!")
 		return
 	end
 	task.spawn(function()
 		local url = CommunityRepo .. "configs/" .. tostring(name) .. ".txt"
 		local ok, source = pcall(game.HttpGet, game, url)
-		if not ok or not source or source == "" then
-			warn("community.loadConfig: failed to download '" .. name .. "'")
+		if not ok or type(source) ~= "string" or source == "" then
+			warn("community.loadConfig: failed to download '" .. name .. "'!")
 			return
 		end
 		local loaded, reason = SaveManager:LoadJSON(name, source)

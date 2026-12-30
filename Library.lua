@@ -11,6 +11,7 @@ end
 
 Onyx.Version = "1.0.0"
 Onyx.ImageCache = Onyx.ImageCache or {}
+Onyx.ImageManager = { Cache = Onyx.ImageCache }
 
 Onyx.TransparencyTextureUrl =
     "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/TransparencyTexture.png"
@@ -32,6 +33,17 @@ Onyx.Toggles = {}
 Onyx.Labels = {}
 Onyx.Buttons = {}
 Onyx.Tabs = {}
+Onyx.Dialogues = {}
+Onyx.Signals = {}
+Onyx.UnloadCallbacks = {}
+Onyx.DraggableElements = {}
+Onyx.ActiveTab = nil
+Onyx.PreviousTab = nil
+Onyx.LastSearchTab = nil
+Onyx.ActiveDialog = nil
+Onyx.ActiveLoading = nil
+Onyx.LocalPlayer = Players and Players.LocalPlayer or nil
+Onyx.IsRobloxFocused = (type(isrbxactive) == "function" and isrbxactive() == true) or true
 Onyx.SearchText = ""
 Onyx.Searching = false
 Onyx.GlobalSearch = false
@@ -42,21 +54,31 @@ Onyx.Toggled = false
 Onyx.Window = nil
 Onyx.ToggleKeybind = 0x70
 Onyx.ForceCheckbox = false
-Onyx.UnloadCallbacks = {}
-local UI_STATE_KEY = "onyx_ui_state"
+Onyx.OriginalMinSize = Vector2.new(480, 360)
+Onyx.MinSize = Vector2.new(480, 360)
+Onyx.MaxSize = Vector2.new(1200, 900)
+Onyx.IsLightTheme = false
+Onyx.NotifyOnError = false
+Onyx.ShowCustomCursor = false
+Onyx.CantDragForced = false
+Onyx.PopOutSnapDistance = 16
+Onyx.PopOutDragThreshold = 10
+Onyx.PopOutHoldTime = 0.25
+local uiStateKey = "onyx_ui_state"
 
 Onyx.NotifySide = "Right"
 Onyx.CornerRadius = 4
 Onyx.DPIScale = 100
 Onyx.ShowToggleFrameInKeybinds = true
 Onyx.Font = Drawing.Fonts.SystemBold
+Onyx.FontSize = 14
 
-local BLACK = Color3.new(0, 0, 0)
-local WHITE = Color3.new(1, 1, 1)
-local HUE_SEGMENTS = 48
-local HUE_COLORS = {}
-for i = 0, HUE_SEGMENTS - 1 do
-    HUE_COLORS[i] = Color3.fromHSV(i / HUE_SEGMENTS, 1, 1)
+local blackColor = Color3.new(0, 0, 0)
+local whiteColor = Color3.new(1, 1, 1)
+local hueSegments = 48
+local hueColors = {}
+for i = 0, hueSegments - 1 do
+    hueColors[i] = Color3.fromHSV(i / hueSegments, 1, 1)
 end
 
 local Theme
@@ -71,7 +93,22 @@ local Layers = {
 }
 
 local TextManager = { TextChars = {} }
-local keyNames = { [1] = "M1", [2] = "M2", [3] = "Cancel", [4] = "M3", [5] = "M4", [6] = "M5", [8] = "Back", [9] = "Tab", [13] = "Enter", [16] = "Shift", [17] = "Ctrl", [18] = "Alt", [27] = "Esc", [32] = "Space", [33] = "PageUp", [34] = "PageDown", [35] = "End", [36] = "Home", [37] = "Left", [38] = "Up", [39] = "Right", [40] = "Down", [45] = "Insert", [46] = "Delete" }
+local keyNames = {
+    [1] = "M1", [2] = "M2", [3] = "Cancel", [4] = "M3", [5] = "M4", [6] = "M5",
+    [8] = "Back", [9] = "Tab", [13] = "Enter", [16] = "Shift", [17] = "Ctrl", [18] = "Alt",
+    [19] = "Pause", [20] = "CapsLock", [27] = "Esc", [32] = "Space",
+    [33] = "PageUp", [34] = "PageDown", [35] = "End", [36] = "Home",
+    [37] = "Left", [38] = "Up", [39] = "Right", [40] = "Down",
+    [44] = "PrintScreen", [45] = "Insert", [46] = "Delete",
+    [91] = "LWin", [92] = "RWin",
+    [96] = "Num0", [97] = "Num1", [98] = "Num2", [99] = "Num3", [100] = "Num4",
+    [101] = "Num5", [102] = "Num6", [103] = "Num7", [104] = "Num8", [105] = "Num9",
+    [106] = "Num*", [107] = "Num+", [108] = "NumSep", [109] = "Num-", [110] = "Num.", [111] = "Num/",
+    [144] = "NumLock", [145] = "ScrollLock",
+    [160] = "LShift", [161] = "RShift", [162] = "LCtrl", [163] = "RCtrl", [164] = "LAlt", [165] = "RAlt",
+    [186] = ";", [187] = "=", [188] = ",", [189] = "-", [190] = ".", [191] = "/", [192] = "`",
+    [219] = "[", [220] = "\\", [221] = "]", [222] = "'",
+}
 for key = 48, 57 do TextManager.TextChars[key] = string.char(key); keyNames[key] = string.char(key) end
 for key = 65, 90 do TextManager.TextChars[key] = string.char(key + 32); keyNames[key] = string.char(key) end
 -- Calibrated proportional character widths for Drawing.Fonts.SystemBold
@@ -100,52 +137,89 @@ local charWidths = {
     ["m"] = 0.764, ["M"] = 0.764, ["@"] = 0.764,
     ["W"] = 0.840,
 }
+-- Pure-Lua UTF-8 byte-sequence decoder (Matcha omits the utf8 global)
+local function nextUtf8Char(str, idx)
+    local len = #str
+    if idx > len then return nil, idx end
+    local b = string.byte(str, idx)
+    local step = 1
+    if b >= 0xF0 and b < 0xF5 then
+        step = 4
+    elseif b >= 0xE0 and b < 0xF0 then
+        step = 3
+    elseif b >= 0xC2 and b < 0xE0 then
+        step = 2
+    end
+    local nextIdx = idx + step
+    if nextIdx - 1 > len then
+        nextIdx = idx + 1
+    end
+    return string.sub(str, idx, nextIdx - 1), nextIdx
+end
 local function resolvedTextSize(size, scale)
     return math.max(1, scale and math.floor((size or Onyx.FontSize or 14) * scale + 0.5) or math.floor(size or Onyx.FontSize or 14))
 end
-function TextManager:MeasureBounds(text, size, _, scale)
+local function glyphWidthFactor(ch, font)
+    if Drawing and Drawing.Fonts and font == Drawing.Fonts.Monospace then
+        return 0.5
+    end
+    return (charWidths[ch] or 0.458) * fontWidthScale
+end
+function TextManager:MeasureBounds(text, size, font, scale)
     local content = tostring(text or "")
     local s = resolvedTextSize(size, scale)
     if content == "" then return 0, s end
-    local w = 0
-    for i = 1, #content do
-        w = w + s * (charWidths[content:sub(i, i)] or 0.458) * fontWidthScale
+    local maxW, lineW, lineCount = 0, 0, 1
+    local idx = 1
+    while idx <= #content do
+        local ch, nextIdx = nextUtf8Char(content, idx)
+        idx = nextIdx
+        if ch == "\n" then
+            if lineW > maxW then maxW = lineW end
+            lineW = 0
+            lineCount = lineCount + 1
+        elseif ch ~= "\r" then
+            lineW = lineW + s * glyphWidthFactor(ch, font)
+        end
     end
-    return math.floor(w + 0.5), s
+    if lineW > maxW then maxW = lineW end
+    return math.floor(maxW + 0.5), s * lineCount
 end
-function TextManager:Measure(text, size, _, scale)
-    return self:MeasureBounds(text, size, nil, scale)
+function TextManager:Measure(text, size, font, scale)
+    local w = self:MeasureBounds(text, size, font, scale)
+    return w
 end
 function TextManager:AlignCenter(boxX, boxY, boxW, boxH, text, size, scale)
-    local w, h = self:MeasureBounds(text, size, nil, scale)
+    local w, h = self:MeasureBounds(text, size, Theme and Theme.Font, scale)
     return boxX + math.floor((boxW - w) * 0.5), boxY + math.floor((boxH - h) * 0.5)
 end
 function TextManager:AlignRight(boxX, boxW, text, size, pad, scale)
-    local w = self:MeasureBounds(text, size, nil, scale)
+    local w = self:MeasureBounds(text, size, Theme and Theme.Font, scale)
     return boxX + boxW - (pad or 0) - w
 end
-function TextManager:Fit(text, maxWidth, size, _, scale)
+function TextManager:Fit(text, maxWidth, size, font, scale)
     text = tostring(text or "")
     if text == "" or not maxWidth or maxWidth <= 0 then return "" end
     local s = resolvedTextSize(size, scale)
-    local fullW = self:MeasureBounds(text, size, nil, scale)
+    local fullW = self:MeasureBounds(text, size, font, scale)
     if fullW <= maxWidth then
         return text
     end
-    local ellipsisW = s * (0.223 * 3) * fontWidthScale
+    local ellipsisW = s * glyphWidthFactor(".", font) * 3
     if maxWidth <= ellipsisW then
         return ""
     end
     local targetW = maxWidth - ellipsisW
-    local acc = 0
-    local cut = 0
-    for i = 1, #text do
-        local cw = s * (charWidths[text:sub(i, i)] or 0.458) * fontWidthScale
+    local acc, cut, idx = 0, 0, 1
+    while idx <= #text do
+        local ch, nextIdx = nextUtf8Char(text, idx)
+        local cw = (ch == "\n" or ch == "\r") and 0 or (s * glyphWidthFactor(ch, font))
         if acc + cw > targetW then
             break
         end
         acc = acc + cw
-        cut = i
+        cut = nextIdx - 1
+        idx = nextIdx
     end
     if cut <= 0 then
         return ""
@@ -171,15 +245,29 @@ function TextManager:RenderInput(window, value, placeholder, x, y, width, option
     local showPlaceholder = empty and options.ShowPlaceholderWhenFocused ~= false
     local text = showPlaceholder and tostring(placeholder or "") or (empty and "" or tostring(value))
     local size = options.Size or Onyx.FontSize or 14
+    local font = options.Font or (window.Theme and window.Theme.Font) or Onyx.Font or Drawing.Fonts.SystemBold
     local scale = window:GetScale()
-    local fitted = self:Fit(text, width, size, nil, scale)
+    local fitted = self:Fit(text, width, size, font, scale)
     local color = options.Disabled and options.DisabledColor or (showPlaceholder and options.PlaceholderColor or options.Color)
-    local textWidth = self:Measure(fitted, size, nil, scale)
+    local textWidth = self:Measure(fitted, size, font, scale)
     local align = tostring(options.Align or options.align or "Left"):lower()
-    local tx = align == "right" and x + width - textWidth - math.floor(2 * scale) or (align == "center" or align == "centre") and x + (width - textWidth) / 2 or x
-    window:_text(fitted, tx, y, color, size, Drawing.Fonts.SystemBold, false, options.Outline ~= false, options.ZIndex or 1)
+    local edgePad = math.floor(2 * scale)
+    local tx = align == "right" and (x + width - textWidth - edgePad) or ((align == "center" or align == "centre") and (x + math.floor((width - textWidth) * 0.5)) or x)
+    window:_text(fitted, tx, y, color, size, font, false, options.Outline ~= false, options.ZIndex or 1)
     if options.Focused and not options.Disabled and math.floor(tick() * 2) % 2 == 0 then
-        local caretX = tx + math.min(width, empty and 2 or textWidth + 2)
+        local caretPad = math.max(1, math.floor(2 * scale + 0.5))
+        local caretX
+        if empty then
+            if align == "right" then
+                caretX = x + width - caretPad
+            elseif align == "center" or align == "centre" then
+                caretX = x + math.floor(width * 0.5)
+            else
+                caretX = tx + caretPad
+            end
+        else
+            caretX = tx + math.min(width, textWidth + caretPad)
+        end
         local caretH = math.floor(size * scale + 0.5)
         window:_line(caretX, y + 1, caretX, y + caretH + 1, color, 1, (options.ZIndex or 1) + 1)
     end
@@ -187,8 +275,61 @@ function TextManager:RenderInput(window, value, placeholder, x, y, width, option
 end
 
 
-local wrapTextLines
+local function safeCall(callback, ...)
+    if type(callback) ~= "function" then
+        return
+    end
+    local ok, result = pcall(callback, ...)
+    if ok then
+        return result
+    end
+    assert(false, "safeCall: " .. tostring(result) .. "!")
+end
+
+local wrapTextLines, widestLineWidth
 local DialogManager = {}
+
+local function normalizeDialogButton(key, button, index)
+	return {
+		Id = button.Id or button.Index or (key ~= nil and tostring(key) or button.Title or button.Text or tostring(index)),
+		Text = button.Title or button.Text or button.Id or (type(key) == "string" and key or "OK"),
+		Callback = button.Callback or button.Func,
+		Variant = button.Variant,
+		Primary = button.Primary == true,
+		Risky = button.Risky == true,
+		Disabled = button.Disabled == true,
+		Close = button.Close,
+		Order = tonumber(button.Order) or index,
+	}
+end
+
+local function normalizeDialogButtons(rawButtons)
+	local normalized = {}
+	if type(rawButtons) == "table" then
+		if #rawButtons > 0 then
+			for index, button in ipairs(rawButtons) do
+				if type(button) == "table" then
+					normalized[#normalized + 1] = normalizeDialogButton(nil, button, index)
+				end
+			end
+		else
+			local idx = 0
+			for key, button in pairs(rawButtons) do
+				if type(button) == "table" then
+					idx = idx + 1
+					normalized[#normalized + 1] = normalizeDialogButton(key, button, idx)
+				end
+			end
+		end
+	end
+	if #normalized == 0 then
+		normalized = { { Id = "OK", Text = "OK", Callback = function() end, Primary = true, Order = 1 } }
+	end
+	table.sort(normalized, function(left, right)
+		return (left.Order or 0) < (right.Order or 0)
+	end)
+	return normalized
+end
 
 function DialogManager:SetLibrary(library)
 	self.Library = library
@@ -204,48 +345,7 @@ function DialogManager:Dialog(options)
 	end
 
 	local rawButtons = options.FooterButtons or options.Buttons or options.buttons or {}
-	local normalizedButtons = {}
-	if #rawButtons > 0 then
-		for index, button in ipairs(rawButtons) do
-			if type(button) == "table" then
-				normalizedButtons[#normalizedButtons + 1] = {
-					Id = button.Id or button.Index or button.Title or button.Text or tostring(index),
-					Text = button.Title or button.Text or button.Id or "OK",
-					Callback = button.Callback or button.Func,
-					Variant = button.Variant,
-					Primary = button.Primary == true,
-					Risky = button.Risky == true,
-					Disabled = button.Disabled == true,
-					Close = button.Close ~= false,
-					Order = tonumber(button.Order) or index,
-				}
-			end
-		end
-	else
-		local idx = 0
-		for key, button in pairs(rawButtons) do
-			if type(button) == "table" then
-				idx = idx + 1
-				normalizedButtons[#normalizedButtons + 1] = {
-					Id = button.Id or button.Index or tostring(key),
-					Text = button.Title or button.Text or tostring(key),
-					Callback = button.Callback or button.Func,
-					Variant = button.Variant,
-					Primary = button.Primary == true,
-					Risky = button.Risky == true,
-					Disabled = button.Disabled == true,
-					Close = button.Close ~= false,
-					Order = tonumber(button.Order) or idx,
-				}
-			end
-		end
-	end
-	if #normalizedButtons == 0 then
-		normalizedButtons = { { Id = "OK", Text = "OK", Callback = function() end, Primary = true, Order = 1 } }
-	end
-	table.sort(normalizedButtons, function(left, right)
-		return (left.Order or 0) < (right.Order or 0)
-	end)
+	local normalizedButtons = normalizeDialogButtons(rawButtons)
 
 	local closable = options.Closable ~= false
 	if options.OutsideClickDismiss ~= nil then
@@ -259,6 +359,7 @@ function DialogManager:Dialog(options)
 		_dirtySort = false,
 		width = options.Width or options.width or 320,
 		closable = closable,
+		autoDismiss = options.AutoDismiss ~= false,
 		closed = false,
 		onClose = options.OnClose or options.onClose,
 		z = 200,
@@ -266,6 +367,13 @@ function DialogManager:Dialog(options)
 
 	win.Dialogs = win.Dialogs or {}
 	win.Dialogs[#win.Dialogs + 1] = dialog
+	Library.Dialogues = Library.Dialogues or {}
+	if dialog.id ~= nil then
+		Library.Dialogues[dialog.id] = dialog
+	else
+		Library.Dialogues[#Library.Dialogues + 1] = dialog
+	end
+	Library.ActiveDialog = dialog
 	if win._activateModal then
 		win:_activateModal(dialog)
 	end
@@ -273,6 +381,9 @@ function DialogManager:Dialog(options)
 	function dialog:Destroy()
 		self.closed = true
 		if win.InputFocus == self then win.InputFocus = nil end
+		if Library and Library.ActiveDialog == self then
+			Library.ActiveDialog = win:_topDialog()
+		end
 	end
 
 	function dialog:SetTitle(text)
@@ -289,17 +400,8 @@ function DialogManager:Dialog(options)
 
 	function dialog:AddFooterButton(id, info)
 		info = type(info) == "table" and info or { Text = tostring(info or id) }
-		local button = {
-			Id = tostring(id),
-			Text = info.Title or info.Text or tostring(id),
-			Callback = info.Callback or info.Func,
-			Variant = info.Variant,
-			Primary = info.Primary == true,
-			Risky = info.Risky == true,
-			Disabled = info.Disabled == true,
-			Close = info.Close ~= false,
-			Order = tonumber(info.Order) or (#self.buttons + 1),
-		}
+		local button = normalizeDialogButton(id, info, #self.buttons + 1)
+		button.Id = tostring(id)
 		self.buttons[#self.buttons + 1] = button
 		self._dirtySort = true
 		return button
@@ -347,6 +449,7 @@ end
 
 function DialogManager:RenderDialogs(window)
 	if not window.Dialogs or #window.Dialogs == 0 then
+		if self.Library then self.Library.ActiveDialog = nil end
 		return nil
 	end
 
@@ -354,21 +457,38 @@ function DialogManager:RenderDialogs(window)
 	if not TM then
 		assert(false, "DialogManager: TextManager not set (call SetLibrary first)!")
 	end
+	local Library = self.Library
 	local scale = window:GetScale()
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
 	for i = #window.Dialogs, 1, -1 do
 		local dialog = window.Dialogs[i]
 		if dialog.closed then
-			if dialog.onClose then
-				local ok, err = pcall(dialog.onClose)
-				if not ok then assert(false, "DialogManager onClose: " .. tostring(err) .. "!") end
-			end
 			table.remove(window.Dialogs, i)
+			if Library and Library.Dialogues then
+				if dialog.id ~= nil and Library.Dialogues[dialog.id] == dialog then
+					Library.Dialogues[dialog.id] = nil
+				else
+					for j = #Library.Dialogues, 1, -1 do
+						if Library.Dialogues[j] == dialog then
+							table.remove(Library.Dialogues, j)
+						end
+					end
+				end
+			end
+			if Library then
+				Library.ActiveDialog = window:_topDialog()
+			end
+			if dialog.onClose then
+				safeCall(dialog.onClose)
+			end
 		end
 	end
 
 	local topDialog = window.Dialogs[#window.Dialogs]
+	if Library then
+		Library.ActiveDialog = topDialog
+	end
 	if not topDialog then
 		window.ModalOwner = nil
 		if window.InputFocus and window.InputFocus.closed then window.InputFocus = nil end
@@ -388,12 +508,14 @@ function DialogManager:RenderDialogs(window)
 		local dw = math.floor(dialog.width * scale)
 		local pad = math.floor(12 * scale)
 		local lineH = math.floor(16 * scale)
-		local msgLines = wrapTextLines(dialog.message or "", math.max(40, dw - pad * 2), 14, 12, window.Theme.Font)
+		local textFont = window.Theme.Font or Onyx.Font or Drawing.Fonts.SystemBold
+		local msgLines = wrapTextLines(dialog.message or "", math.max(40, dw - pad * 2), 14, 16, textFont)
 		local contentH = math.floor(34 * scale) + (#msgLines * lineH) + math.floor(46 * scale)
-		local dh = math.max(math.floor(120 * scale), contentH + pad * 2)
+		local maxDh = math.max(math.floor(120 * scale), vp.Y - 32)
+		local dh = math.min(maxDh, math.max(math.floor(120 * scale), contentH + pad * 2))
 		local dx = math.floor((vp.X - dw) / 2)
 		local dy = math.floor((vp.Y - dh) / 2)
-		local backdropColor = BLACK
+		local backdropColor = blackColor
 		local panelColor = window.Theme.Background
 		local panelOutline = window.Theme.Outline
 
@@ -403,20 +525,22 @@ function DialogManager:RenderDialogs(window)
 
 		local titleY = dy + pad
 		window:_text(
-			TM:Fit(dialog.title, dw - pad * 2, 18, window.Theme.Font, scale),
+			TM:Fit(dialog.title, dw - pad * 2, 18, textFont, scale),
 			dx + pad, titleY,
 			window.Theme.Text, 18,
-			Drawing.Fonts.SystemBold, false, false, z + 3
+			textFont, false, false, z + 3
 		)
 
 		window:_line(dx + pad, titleY + math.floor(22 * scale), dx + dw - pad, titleY + math.floor(22 * scale), window.Theme.Outline, 1, z + 3)
 
+		local btnY = dy + dh - math.floor(36 * scale)
 		local msgY = titleY + math.floor(30 * scale)
 		for lineIdx, lineText in ipairs(msgLines) do
-			window:_text(lineText, dx + pad, msgY + (lineIdx - 1) * lineH, window.Theme.Muted, 14, Drawing.Fonts.SystemBold, false, false, z + 3)
+			local lineY = msgY + (lineIdx - 1) * lineH
+			if lineY + lineH > btnY - math.floor(4 * scale) then break end
+			window:_text(lineText, dx + pad, lineY, window.Theme.Muted, 14, textFont, false, false, z + 3)
 		end
 
-		local btnY = dy + dh - math.floor(36 * scale)
 		local btnGap = math.floor(8 * scale)
 		local btnH = math.floor(28 * scale)
 		local btnWidths = {}
@@ -424,7 +548,7 @@ function DialogManager:RenderDialogs(window)
 
 		for i, btn in ipairs(dialog.buttons) do
 			local btnLabel = btn.Title or btn.Text or "OK"
-			local bw = math.max(math.floor(60 * scale), math.floor(TM:Measure(btnLabel, 14, window.Theme.Font, scale) + math.floor(24 * scale)))
+			local bw = math.max(math.floor(60 * scale), math.floor(TM:Measure(btnLabel, 14, textFont, scale) + math.floor(24 * scale)))
 			btnWidths[i] = bw
 			totalBtnW = totalBtnW + bw + (i > 1 and btnGap or 0)
 		end
@@ -450,23 +574,20 @@ function DialogManager:RenderDialogs(window)
 			end
 			local outlineColor = btn.Disabled and window.Theme.SoftOutline or (primary and window.Theme.Text or (destructive and Color3.fromRGB(220, 38, 38) or (ghost and window.Theme.Background or (hovered and window.Theme.Outline2 or window.Theme.Outline))))
 			local textColor = btn.Disabled and window.Theme.DimText or (primary and window.Theme.Background or window.Theme.Text)
-			local animatedButton = btnColor
-			local animatedOutline = outlineColor
 
-			window:_square(bx, btnY, bw, btnH, animatedButton, true, 1, 5, z + 4)
-			window:_square(bx, btnY, bw, btnH, animatedOutline, false, 1, 5, z + 5)
+			window:_square(bx, btnY, bw, btnH, btnColor, true, 1, 5, z + 4)
+			window:_square(bx, btnY, bw, btnH, outlineColor, false, 1, 5, z + 5)
 			window:_textCenter(
-				TM:Fit(btnLabel, bw - math.floor(12 * scale), 14, window.Theme.Font, scale),
+				TM:Fit(btnLabel, bw - math.floor(12 * scale), 14, textFont, scale),
 				bx, btnY, bw, btnH,
 				textColor, 14, z + 6
 			)
 
 			if dialog == topDialog and not btn.Disabled and hovered and window:_click(bx, btnY, bw, btnH, dialog) then
 				if btn.Callback then
-					local ok, err = pcall(btn.Callback, dialog)
-					if not ok then assert(false, "DialogManager btn.Callback: " .. tostring(err) .. "!") end
+					safeCall(btn.Callback, dialog)
 				end
-				if btn.Close ~= false then
+				if btn.Close == true or (btn.Close ~= false and dialog.autoDismiss ~= false) then
 					dialog:Destroy()
 				end
 				window.Mouse1Clicked = false
@@ -479,13 +600,24 @@ end
 local NotificationManager = {}
 
 local slideTime = 0.3
+local validNotifySides = {
+	Left = "Left",
+	Right = "Right",
+	TopLeft = "TopLeft",
+	TopRight = "TopRight",
+	BottomLeft = "BottomLeft",
+	BottomRight = "BottomRight",
+}
+local function normalizeNotifySide(side)
+	return validNotifySides[tostring(side or "Right")] or "Right"
+end
 
 function NotificationManager:SetLibrary(library)
 	self.Library = library
 	self.TextManager = library and library.TextManager
 end
 
-function NotificationManager:Notify(message, title, duration)
+function NotificationManager:Notify(message, title, duration, extra)
 	local Library = self.Library
 	local win = Library and Library.ActiveWindow
 	if not win then
@@ -496,6 +628,8 @@ function NotificationManager:Notify(message, title, duration)
 	local onClickCb = nil
 	local titleColor = nil
 	local descColor = nil
+	local soundId = nil
+	local volume = nil
 	if type(message) == "table" then
 		local info = message
 		title = info.Title or info.title or title
@@ -504,19 +638,24 @@ function NotificationManager:Notify(message, title, duration)
 		onClickCb = info.Callback
 		titleColor = info.TitleColor
 		descColor = info.DescriptionColor
+		soundId = info.SoundId
+		volume = info.Volume
 		message = info.Description or info.Text or info.Message or info.description or ""
-	end
-	if type(title) == "number" and duration == nil then
+	elseif type(title) == "number" then
+		soundId = duration
+		volume = extra
 		duration = title
 		title = nil
 	end
 
-	local life = duration or 5
+	local life = tonumber(duration) or 5
 	local notif = {
-		message = message or "",
+		message = tostring(message or ""),
 		title = title,
 		titleColor = titleColor,
 		descColor = descColor,
+		soundId = soundId,
+		volume = volume,
 		persist = persist,
 		created = tick(),
 		duration = life,
@@ -532,7 +671,7 @@ function NotificationManager:Notify(message, title, duration)
 		notif.closed = true
 		if not notif._dismissed and type(notif._onDismiss) == "function" then
 			notif._dismissed = true
-			pcall(notif._onDismiss)
+			safeCall(notif._onDismiss)
 		end
 	end
 	notif.Destroy = notif.destroy
@@ -590,24 +729,25 @@ function NotificationManager:RenderNotifications(window)
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
 	local margin = math.floor(10 * scale)
-	local startY = margin
 	local stackY = 0
 	local notifW = math.floor(280 * scale)
-	local side = window.NotifySide or "Right"
+	local side = normalizeNotifySide(window.NotifySide)
+	local isLeft = side == "Left" or side == "TopLeft" or side == "BottomLeft"
+	local isBottom = side == "BottomLeft" or side == "BottomRight"
+	local textFont = window.Theme.Font or Onyx.Font or Drawing.Fonts.SystemBold
 
 	for i = #window.Notifications, 1, -1 do
 		local notif = window.Notifications[i]
 		if notif.closed or now >= notif.expires + slideTime then
 			if not notif._dismissed and type(notif._onDismiss) == "function" then
 				notif._dismissed = true
-				local ok, err = pcall(notif._onDismiss)
-				if not ok then assert(false, "NotificationManager _onDismiss: " .. tostring(err) .. "!") end
+				safeCall(notif._onDismiss)
 			end
 			table.remove(window.Notifications, i)
 		end
 	end
 
-	for i, notif in ipairs(window.Notifications) do
+	for _, notif in ipairs(window.Notifications) do
 		local textSize = 14
 		local scaledTextSize = math.floor(textSize * scale + 0.5)
 		local pad = math.floor(10 * scale)
@@ -615,51 +755,90 @@ function NotificationManager:RenderNotifications(window)
 		local fullText = notif.title and notif.title ~= "" and (notif.title .. "\n" .. notif.message)
 			or notif.message
 		local msgWidth = notifW - pad * 2
-		local cacheKey = tostring(scale) .. "\0" .. tostring(notifW) .. "\0" .. fullText
+		local cacheKey = tostring(scale) .. "\0" .. tostring(notifW) .. "\0" .. tostring(textFont) .. "\0" .. fullText
 		local lines = notif._lines
 		local widestW = notif._widestW
 		if notif._cacheKey ~= cacheKey or not lines then
 			lines = {}
 			local maxLines = 6
+			local truncated = false
 
 			local function pushLine(line)
-				if #lines >= maxLines then return end
+				if #lines >= maxLines then
+					truncated = true
+					return false
+				end
 				lines[#lines + 1] = line
+				return true
+			end
+
+			local function pushWordChunks(word)
+				local idx = 1
+				local chunkStart = 1
+				local chunkW = 0
+				while idx <= #word do
+					local ch, nextIdx = nextUtf8Char(word, idx)
+					local cw = scaledTextSize * glyphWidthFactor(ch, textFont)
+					if chunkW + cw > msgWidth and idx > chunkStart then
+						if not pushLine(word:sub(chunkStart, idx - 1)) then
+							return ""
+						end
+						chunkStart = idx
+						chunkW = cw
+					else
+						chunkW = chunkW + cw
+					end
+					idx = nextIdx
+				end
+				return word:sub(chunkStart)
 			end
 
 			for rawLine in (fullText .. "\n"):gmatch("(.-)\n") do
+				if truncated then break end
 				if rawLine == "" then
 					pushLine("")
 				else
 					local current = ""
 					for word in rawLine:gmatch("%S+") do
 						local nextLine = current == "" and word or (current .. " " .. word)
-						if TM:Measure(nextLine, scaledTextSize, window.Theme.Font) <= msgWidth then
+						if TM:Measure(nextLine, scaledTextSize, textFont) <= msgWidth then
 							current = nextLine
 						else
 							if current ~= "" then
-								pushLine(current)
-							end
-							current = word
-							while current ~= "" and #lines < maxLines and TM:Measure(current, scaledTextSize, window.Theme.Font) > msgWidth do
-								local split = 1
-								while split < #current and TM:Measure(current:sub(1, split + 1), scaledTextSize, window.Theme.Font) <= msgWidth do
-									split = split + 1
+								if not pushLine(current) then
+									current = ""
+									break
 								end
-								pushLine(current:sub(1, split))
-								current = current:sub(split + 1)
+							end
+							if TM:Measure(word, scaledTextSize, textFont) > msgWidth then
+								current = pushWordChunks(word)
+								if truncated then break end
+							else
+								current = word
 							end
 						end
 					end
-					if current ~= "" and #lines < maxLines then
+					if current ~= "" then
 						pushLine(current)
 					end
 				end
 			end
 
+			if truncated and #lines == maxLines then
+				local lastLine = lines[maxLines]
+				local ellFitted = TM:Fit(lastLine .. "...", msgWidth, scaledTextSize, textFont)
+				if ellFitted == "" then
+					lines[maxLines] = "..."
+				elseif ellFitted == lastLine .. "..." then
+					lines[maxLines] = ellFitted
+				else
+					lines[maxLines] = TM:Fit(lastLine .. " ", msgWidth, scaledTextSize, textFont)
+				end
+			end
+
 			widestW = 0
 			for _, line in ipairs(lines) do
-				local lw = TM:Measure(line, scaledTextSize, window.Theme.Font)
+				local lw = TM:Measure(line, scaledTextSize, textFont)
 				if lw > widestW then
 					widestW = lw
 				end
@@ -671,14 +850,14 @@ function NotificationManager:RenderNotifications(window)
 		local currentNotifW = math.max(math.floor(60 * scale), math.min(notifW, math.floor(widestW + pad * 2 + math.floor(10 * scale))))
 		local notifH = pad * 2 + (#lines * lineH) + math.floor(7 * scale)
 
-		local finalX = side == "Left" and margin or (vp.X - currentNotifW - margin)
-		local hiddenX = side == "Left" and (-currentNotifW - math.floor(8 * scale)) or (vp.X + math.floor(8 * scale))
+		local finalX = isLeft and margin or (vp.X - currentNotifW - margin)
+		local hiddenX = isLeft and (-currentNotifW - math.floor(8 * scale)) or (vp.X + math.floor(8 * scale))
 		local enter = clamp((now - notif.created) / slideTime, 0, 1)
 		local leave = (not notif.persist and now > notif.expires) and (1 - clamp((now - notif.expires) / slideTime, 0, 1)) or 1
 		local slide = math.min(enter, leave)
 		slide = 1 - ((1 - slide) * (1 - slide))
 		local x = hiddenX + (finalX - hiddenX) * slide
-		local y = startY + stackY
+		local y = isBottom and (vp.Y - margin - stackY - notifH) or (margin + stackY)
 		local safeDuration = math.max(notif.duration, 0.001)
 		local barFill = notif.progress ~= nil and clamp(notif.progress, 0, 1) or (notif.persist and 1 or clamp((notif.expires - now) / safeDuration, 0, 1))
 
@@ -687,9 +866,7 @@ function NotificationManager:RenderNotifications(window)
 		local over = window:_hover(x, y, currentNotifW, notifH, notif)
 		if over and window.Mouse1Clicked then
 			if notif._onClick then
-				local ok, err = pcall(notif._onClick)
-				if not ok then assert(false, "NotificationManager _onClick: " .. tostring(err) .. "!") end
-				notif._onDismiss = nil
+				safeCall(notif._onClick)
 			end
 			window.Mouse1Clicked = false
 		end
@@ -704,7 +881,7 @@ function NotificationManager:RenderNotifications(window)
 				y + pad + (lineIndex - 1) * lineH,
 				lineIndex == 1 and (notif.titleColor or window.Theme.Text) or (notif.descColor or window.Theme.Muted),
 				textSize,
-				Drawing.Fonts.SystemBold,
+				textFont,
 				false,
 				false,
 				Layers.Notification + 3
@@ -772,17 +949,6 @@ Onyx.TextManager = TextManager
 Onyx.DialogManager = DialogManager
 Onyx.NotificationManager = NotificationManager
 
-local function safeCall(callback, ...)
-    if type(callback) ~= "function" then
-        return
-    end
-    local ok, result = pcall(callback, ...)
-    if ok then
-        return result
-    end
-    assert(false, "safeCall: " .. tostring(result) .. "!")
-end
-
 local function rgbToHsv(color)
     local r, g, b
     local colorType = type(color)
@@ -839,21 +1005,13 @@ local function formatNumber(value, decimals)
     end
     decimals = tonumber(decimals) or 0
     local num = roundNumber(tonumber(value) or 0, decimals)
+    if num == 0 then
+        num = 0
+    end
     if decimals <= 0 then
-        return tostring(math.floor(num + 0.5))
+        return string.format("%.0f", num)
     end
-    local str = tostring(num)
-    local dot = string.find(str, "%.")
-    if not dot then
-        return str .. "." .. string.rep("0", decimals)
-    end
-    local decLen = #str - dot
-    if decLen < decimals then
-        return str .. string.rep("0", decimals - decLen)
-    elseif decLen > decimals then
-        return string.sub(str, 1, dot + decimals)
-    end
-    return str
+    return string.format("%." .. tostring(decimals) .. "f", num)
 end
 local function _scaled(x, s) return math.floor(x * s + 0.5) end
 local function _isToggle(w) return w.type == "toggle" or w.type == "checkbox" end
@@ -1616,13 +1774,13 @@ local function makeHandle(widget)
     return handle
 end
 
-local function estimateTextWidth(text, size, _)
-    local scale = Onyx.ActiveWindow and Onyx.ActiveWindow:GetScale() or 1.0
-    return TextManager:Measure(text, size or Onyx.FontSize or 14, nil, scale)
+local function estimateTextWidth(text, size, font)
+    local scale = Onyx.ActiveWindow and Onyx.ActiveWindow:GetScale() or clamp((Onyx.DPIScale or 100) / 100, 0.5, 2.5)
+    return TextManager:Measure(text, size or Onyx.FontSize or 14, font or (Theme and Theme.Font) or Onyx.Font, scale)
 end
-local function fitTextToWidth(text, maxWidth, size, _)
-    local scale = Onyx.ActiveWindow and Onyx.ActiveWindow:GetScale() or 1.0
-    return TextManager:Fit(text, maxWidth, size or Onyx.FontSize or 14, nil, scale)
+local function fitTextToWidth(text, maxWidth, size, font)
+    local scale = Onyx.ActiveWindow and Onyx.ActiveWindow:GetScale() or clamp((Onyx.DPIScale or 100) / 100, 0.5, 2.5)
+    return TextManager:Fit(text, maxWidth, size or Onyx.FontSize or 14, font or (Theme and Theme.Font) or Onyx.Font, scale)
 end
 
 function Onyx:SetWatermark(text)
@@ -1642,18 +1800,63 @@ function Onyx:SetKeybindMenuVisible(state)
         self.ActiveWindow:SetKeybindMenuVisible(state)
     end
 end
-function Onyx:SetFont(_)
-    self.Font = Drawing.Fonts.SystemBold
-    Theme.Font = Drawing.Fonts.SystemBold
+local validFontNames = { "UI", "System", "SystemBold", "Minecraft", "Monospace", "Pixel", "Fortnite", "ProximaSoftBold" }
+local function resolveFont(font)
+    local fonts = Drawing and Drawing.Fonts
+    if not fonts then return Onyx.Font end
+    if type(font) == "string" then
+        for _, name in ipairs(validFontNames) do
+            if name:lower() == font:lower() and fonts[name] ~= nil then
+                return fonts[name]
+            end
+        end
+    elseif font ~= nil then
+        for _, name in ipairs(validFontNames) do
+            if fonts[name] == font then
+                return font
+            end
+        end
+    end
+    return fonts.SystemBold or Onyx.Font
 end
-function Onyx:GetTextBounds(text, _, size)
-    local w, h = TextManager:MeasureBounds(text, size or self.FontSize or 14, nil, 1)
-    return w, h
+local function syncThemeScheme()
+    Onyx.IsLightTheme = isLightTheme()
+    if Onyx.Scheme then
+        Onyx.Scheme.BackgroundColor = Theme.Background
+        Onyx.Scheme.MainColor = Theme.Main
+        Onyx.Scheme.AccentColor = Theme.Accent
+        Onyx.Scheme.OutlineColor = Theme.Outline
+        Onyx.Scheme.FontColor = Theme.Text
+        Onyx.Scheme.RedColor = Theme.Red
+        Onyx.Scheme.DestructiveColor = Theme.Destructive
+        Onyx.Scheme.DarkColor = Theme.Dark
+        Onyx.Scheme.WhiteColor = whiteColor
+        Onyx.Scheme.Font = Theme.Font
+    end
+end
+function Onyx:SetFont(font)
+    local resolved = resolveFont(font)
+    self.Font = resolved
+    if Theme then Theme.Font = resolved end
+    syncThemeScheme()
+    local win = self.ActiveWindow
+    if win and win._onFontChanged then
+        win:_onFontChanged(resolved)
+    end
+end
+function Onyx:GetTextBounds(text, font, size, width)
+    local scale = clamp((self.DPIScale or 100) / 100, 0.5, 2.5)
+    local resolved = font ~= nil and resolveFont(font) or (Theme and Theme.Font) or self.Font
+    local textSize = size or self.FontSize or 14
+    if width and width > 0 then
+        local lines = wrapTextLines(text, width, textSize, 100, resolved)
+        return widestLineWidth(lines, textSize, resolved), #lines * resolvedTextSize(textSize, scale)
+    end
+    return TextManager:MeasureBounds(text, textSize, resolved, scale)
 end
 function Onyx:GetBetterColor(color, add)
     add = tonumber(add) or 0
-    local isLight = (color.R + color.G + color.B) > 1.5
-    local delta = isLight and (-add * 4) or (add * 2)
+    local delta = self.IsLightTheme and (-add * 4) or (add * 2)
     return Color3.fromRGB(
         clamp(math.floor(color.R * 255 + delta + 0.5), 0, 255),
         clamp(math.floor(color.G * 255 + delta + 0.5), 0, 255),
@@ -1662,17 +1865,37 @@ function Onyx:GetBetterColor(color, add)
 end
 function Onyx:GetLighterColor(color)
     local h, s, v = Color3.toHSV(color)
-    return Color3.fromHSV(h, s, clamp(v * 1.25 + 0.05, 0, 1))
+    return Color3.fromHSV(h, clamp(s - 0.1, 0, 1), clamp(v + 0.1, 0, 1))
 end
 function Onyx:GetDarkerColor(color)
     local h, s, v = Color3.toHSV(color)
-    return Color3.fromHSV(h, s, clamp(v * 0.75, 0, 1))
+    return Color3.fromHSV(h, s, clamp(v * 0.5, 0, 1))
 end
-function Onyx:UpdateDependencyBoxes()
+function Onyx:UpdateDependencyBoxes(immediate)
     local window = self.ActiveWindow
     if window then
         window:_refreshDependencyInteractions()
+        if immediate == true then
+            window._lastSearchText = nil
+        end
         if window.SearchText ~= "" then self:UpdateSearch(window.SearchText) end
+    end
+end
+function Onyx:UpdateAddons()
+    local window = self.ActiveWindow
+    if not window then return end
+    if window._refreshDependencyInteractions then
+        window:_refreshDependencyInteractions()
+    end
+    if window._syncToggleKeypickerAddons then
+        for _, toggle in pairs(self.Toggles) do
+            if toggle and toggle.Widget then
+                window:_syncToggleKeypickerAddons(toggle.Widget)
+            end
+        end
+    end
+    if window.SearchText and window.SearchText ~= "" then
+        self:UpdateSearch(window.SearchText)
     end
 end
 function Onyx:UpdateSearch(searchText)
@@ -1687,7 +1910,7 @@ function Onyx:UpdateSearch(searchText)
     end
 end
 function Onyx:SetNotifySide(side)
-    self.NotifySide = tostring(side) == "Left" and "Left" or "Right"
+    self.NotifySide = normalizeNotifySide(side)
     if self.ActiveWindow then
         self.ActiveWindow.NotifySide = self.NotifySide
     end
@@ -1704,8 +1927,12 @@ function Onyx:SafeCallback(func, ...)
     if type(func) ~= "function" then return end
     local results = table.pack(pcall(func, ...))
     if not results[1] then
-        if self.NotifyOnError and self.Notify then
-            self:Notify(tostring(results[2]), 4)
+        local msg = tostring(results[2])
+        if type(warn) == "function" then
+            warn("[Onyx] Callback error: " .. msg)
+        end
+        if self.NotifyOnError and self.Notify and self.ActiveWindow then
+            self:Notify(msg, "Callback Error", 4)
         end
         return nil
     end
@@ -1725,9 +1952,12 @@ function Onyx:Validate(tbl, template)
     return tbl
 end
 function Onyx:GetKeyString(keyCode)
-    return TextManager and TextManager:KeyName(keyCode) or tostring(keyCode or "None")
+    return TextManager:KeyName(keyCode)
 end
 function Onyx:SetBackgroundImage(image)
+    if self.Scheme then
+        self.Scheme.BackgroundImage = (type(image) == "string" or type(image) == "number") and image or ""
+    end
     if self.ActiveWindow and self.ActiveWindow.SetBackgroundImage then
         self.ActiveWindow:SetBackgroundImage(image)
     end
@@ -1766,10 +1996,174 @@ Onyx.Scheme = {
     RedColor = Theme.Red,
     DestructiveColor = Theme.Destructive,
     DarkColor = Theme.Dark,
-    WhiteColor = Theme.Text,
+    WhiteColor = whiteColor,
     Font = Theme.Font,
     BackgroundImage = "",
 }
+Onyx.IsLightTheme = isLightTheme()
+
+local themeColor, getMouse
+Onyx.Cursor = {
+    CrossColor = whiteColor,
+    Icon = nil,
+    IconData = nil,
+    IconColor = whiteColor,
+    IconSize = 16,
+    CrossSize = 8,
+}
+function Onyx.Cursor:ResetCross()
+    self.CrossColor = Theme.Text or whiteColor
+end
+function Onyx.Cursor:ResetIcon()
+    self.Icon = nil
+    self.IconData = nil
+end
+function Onyx.Cursor:ResetCursor()
+    self:ResetCross()
+    self:ResetIcon()
+    self.IconColor = whiteColor
+    self.IconSize = 16
+end
+function Onyx.Cursor:ChangeCrossColor(color)
+    if color ~= nil then self.CrossColor = themeColor(color) end
+end
+function Onyx.Cursor:ChangeIcon(icon)
+    self.Icon = icon
+    self.IconData = nil
+end
+function Onyx.Cursor:ChangeIconColor(color)
+    if color ~= nil then self.IconColor = themeColor(color) end
+end
+function Onyx.Cursor:ChangeIconSize(size)
+    local n = tonumber(size)
+    if n and n > 0 then self.IconSize = n end
+end
+function Onyx.Cursor:Render(window)
+    if not Onyx.ShowCustomCursor or not window or not window.Open then return end
+    local curMouse = getMouse()
+    if not curMouse then return end
+    local scale = window:GetScale()
+    local mx, my = curMouse.X, curMouse.Y
+    local z = Layers.Dialog + 80
+    if self.Icon and self.Icon ~= "" then
+        local sz = math.max(8, math.floor((self.IconSize or 16) * scale))
+        if window:_drawIcon(self.Icon, mx + math.floor(sz * 0.5), my + math.floor(sz * 0.5), sz, true, z, 1) then
+            return
+        end
+    end
+    local arm = math.max(4, math.floor((self.CrossSize or 8) * scale))
+    local col = self.CrossColor or Theme.Text
+    window:_line(mx - arm, my, mx + arm, my, col, 1.5, z)
+    window:_line(mx, my - arm, mx, my + arm, col, 1.5, z)
+end
+
+local function renderLoadingOverlay(window)
+    local loading = Onyx.ActiveLoading
+    if not loading or loading.closed or not window then return end
+    local scale = window:GetScale()
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
+    local lw = math.floor(340 * scale)
+    local pad = math.floor(14 * scale)
+    local lineH = math.floor(16 * scale)
+    local textFont = window.Theme.Font or Onyx.Font or Drawing.Fonts.SystemBold
+    local z = Layers.Dialog + 40
+    local bodyText = loading.errorMode and loading.errorMessage or loading.description
+    local bodyLines = bodyText ~= "" and wrapTextLines(bodyText, lw - pad * 2, 13, 8, textFont) or {}
+    local lh = math.floor(loading.errorMode and (96 * scale + #bodyLines * lineH) or (88 * scale + #bodyLines * lineH))
+    local lx = math.floor((vp.X - lw) * 0.5)
+    local ly = math.floor((vp.Y - lh) * 0.5)
+    window:_square(0, 0, vp.X, vp.Y, blackColor, true, 0.55, 0, z)
+    window:_square(lx, ly, lw, lh, Theme.Background, true, 1, 8, z + 1)
+    window:_square(lx, ly, lw, lh, Theme.Outline, false, 1, 8, z + 2)
+    window:_text(TextManager:Fit(loading.title, lw - pad * 2, 17, textFont, scale), lx + pad, ly + pad, Theme.Text, 17, textFont, false, false, z + 3)
+    local msgY = ly + pad + math.floor(24 * scale)
+    if loading.errorMode then
+        window:_text("Error", lx + pad, msgY, Theme.Red, 14, textFont, false, false, z + 3)
+        for i, line in ipairs(bodyLines) do
+            window:_text(line, lx + pad, msgY + math.floor(20 * scale) + (i - 1) * lineH, Theme.Muted, 13, textFont, false, false, z + 3)
+        end
+        local btns = loading.errorButtons or {}
+        if #btns == 0 then
+            btns = { { Id = "Close", Text = "Close", Primary = true, Callback = function() loading:Destroy() end } }
+        end
+        local btnH = math.floor(26 * scale)
+        local btnY = ly + lh - pad - btnH
+        local bx = lx + pad
+        for _, btn in ipairs(btns) do
+            local bw = math.max(math.floor(64 * scale), TextManager:Measure(btn.Text, 13, textFont, scale) + math.floor(20 * scale))
+            local over = window:_over(bx, btnY, bw, btnH)
+            window:_square(bx, btnY, bw, btnH, over and Theme.Surface2 or Theme.Surface, true, 1, 4, z + 4)
+            window:_square(bx, btnY, bw, btnH, Theme.Outline, false, 1, 4, z + 5)
+            window:_textCenter(btn.Text, bx, btnY, bw, btnH, Theme.Text, 13, z + 6)
+            if window.Mouse1Clicked and over then
+                window.Mouse1Clicked = false
+                if btn.Callback then safeCall(btn.Callback, loading) end
+                if btn.Close ~= false then loading:Destroy() end
+                break
+            end
+            bx = bx + bw + math.floor(8 * scale)
+        end
+    else
+        window:_text(TextManager:Fit(loading.message, lw - pad * 2, 14, textFont, scale), lx + pad, msgY, Theme.Muted, 14, textFont, false, false, z + 3)
+        for i, line in ipairs(bodyLines) do
+            window:_text(line, lx + pad, msgY + math.floor(20 * scale) + (i - 1) * lineH, Theme.DimText, 13, textFont, false, false, z + 3)
+        end
+        local barY = ly + lh - pad - math.floor(10 * scale)
+        local barW = lw - pad * 2
+        local barH = math.max(4, math.floor(6 * scale))
+        local ratio = clamp(loading.currentStep / math.max(1, loading.totalSteps), 0, 1)
+        window:_square(lx + pad, barY, barW, barH, Theme.Main, true, 1, 3, z + 3)
+        if ratio > 0 then
+            window:_square(lx + pad, barY, math.max(4, math.floor(barW * ratio + 0.5)), barH, window.Accent or Theme.Accent, true, 1, 3, z + 4)
+        end
+    end
+end
+
+function Onyx:CreateLoading(info)
+    info = type(info) == "table" and info or {}
+    if self.ActiveLoading and not self.ActiveLoading.closed then
+        self.ActiveLoading:Destroy()
+    end
+    local loading = {
+        title = tostring(info.Title or "Loading"),
+        message = tostring(info.Message or "Loading..."),
+        description = tostring(info.Description or ""),
+        currentStep = tonumber(info.CurrentStep) or 0,
+        totalSteps = math.max(1, tonumber(info.TotalSteps) or 1),
+        errorMode = false,
+        errorMessage = tostring(info.ErrorMessage or ""),
+        errorButtons = info.ErrorButtons and normalizeDialogButtons(info.ErrorButtons) or {},
+        onContinue = info.OnContinue or info.Callback,
+        closed = false,
+    }
+    function loading:SetMessage(msg) self.message = tostring(msg or "") end
+    function loading:SetDescription(desc) self.description = tostring(desc or "") end
+    function loading:SetCurrentStep(step) self.currentStep = math.max(0, tonumber(step) or 0) end
+    function loading:SetTotalSteps(total) self.totalSteps = math.max(1, tonumber(total) or 1) end
+    function loading:SetErrorMessage(msg) self.errorMessage = tostring(msg or "") end
+    function loading:SetErrorButtons(buttons) self.errorButtons = normalizeDialogButtons(buttons) end
+    function loading:ShowErrorPage(msg, buttons)
+        self.errorMode = true
+        if msg ~= nil then self.errorMessage = tostring(msg) end
+        if buttons ~= nil then self.errorButtons = normalizeDialogButtons(buttons) end
+    end
+    function loading:Continue()
+        self.errorMode = false
+        if self.onContinue then safeCall(self.onContinue, self) end
+        self:Destroy()
+    end
+    function loading:Destroy()
+        self.closed = true
+        if Onyx.ActiveLoading == self then Onyx.ActiveLoading = nil end
+        if Onyx.ActiveWindow and Onyx.ActiveWindow.LoadingOverlay == self then
+            Onyx.ActiveWindow.LoadingOverlay = nil
+        end
+    end
+    self.ActiveLoading = loading
+    if self.ActiveWindow then self.ActiveWindow.LoadingOverlay = loading end
+    return loading
+end
 
 local ChromeOffsets = {}
 local TextOffsets = {}
@@ -1932,11 +2326,59 @@ local KeyAliasMap = {
     RIGHT = 39,
     DOWN = 40,
     PRINTSCREEN = 44,
+    PRTSC = 44,
     INSERT = 45,
     INS = 45,
     DELETE = 46,
     DEL = 46,
+    LWIN = 91,
+    LEFTWIN = 91,
+    RWIN = 92,
+    RIGHTWIN = 92,
+    NUM0 = 96, NUMPAD0 = 96,
+    NUM1 = 97, NUMPAD1 = 97,
+    NUM2 = 98, NUMPAD2 = 98,
+    NUM3 = 99, NUMPAD3 = 99,
+    NUM4 = 100, NUMPAD4 = 100,
+    NUM5 = 101, NUMPAD5 = 101,
+    NUM6 = 102, NUMPAD6 = 102,
+    NUM7 = 103, NUMPAD7 = 103,
+    NUM8 = 104, NUMPAD8 = 104,
+    NUM9 = 105, NUMPAD9 = 105,
+    ["NUM*"] = 106, MULTIPLY = 106,
+    ["NUM+"] = 107, ADD = 107,
+    NUMSEP = 108, SEPARATOR = 108,
+    ["NUM-"] = 109, SUBTRACT = 109,
+    ["NUM."] = 110, DECIMAL = 110,
+    ["NUM/"] = 111, DIVIDE = 111,
+    NUMLOCK = 144,
+    SCROLLLOCK = 145,
+    SEMICOLON = 186, [";"] = 186,
+    EQUALS = 187, EQUAL = 187, ["="] = 187,
+    COMMA = 188, [","] = 188,
+    MINUS = 189, ["-"] = 189,
+    PERIOD = 190, ["."] = 190,
+    SLASH = 191, ["/"] = 191,
+    BACKQUOTE = 192, GRAVE = 192, TILDE = 192, ["`"] = 192,
+    LEFTBRACKET = 219, ["["] = 219,
+    BACKSLASH = 220, ["\\"] = 220,
+    RIGHTBRACKET = 221, ["]"] = 221,
+    QUOTE = 222, APOSTROPHE = 222, ["'"] = 222,
 }
+KeyAliasMap.LSHIFT = 0xA0
+KeyAliasMap.LEFTSHIFT = 0xA0
+KeyAliasMap.RSHIFT = 0xA1
+KeyAliasMap.RIGHTSHIFT = 0xA1
+KeyAliasMap.LCTRL = 0xA2
+KeyAliasMap.LEFTCONTROL = 0xA2
+KeyAliasMap.LCONTROL = 0xA2
+KeyAliasMap.RCTRL = 0xA3
+KeyAliasMap.RIGHTCONTROL = 0xA3
+KeyAliasMap.RCONTROL = 0xA3
+KeyAliasMap.LALT = 0xA4
+KeyAliasMap.LEFTALT = 0xA4
+KeyAliasMap.RALT = 0xA5
+KeyAliasMap.RIGHTALT = 0xA5
 local function keyCodeFromName(key)
     if key == nil or key == false or key == "" or key == "None" then
         return nil
@@ -1999,7 +2441,7 @@ wrapTextLines = function(text, maxWidth, size, maxLines, font)
     text = tostring(text or "")
     if text == "" then return { "" } end
     maxLines = maxLines or 8
-    local scale = Onyx.ActiveWindow and Onyx.ActiveWindow:GetScale() or 1.0
+    local scale = Onyx.ActiveWindow and Onyx.ActiveWindow:GetScale() or clamp((Onyx.DPIScale or 100) / 100, 0.5, 2.5)
     local wrapKey = tostring(font or "") .. "\0" .. tostring(size or 14) .. "\0" .. tostring(scale) .. "\0" .. tostring(math.floor(maxWidth)) .. "\0" .. tostring(maxLines) .. "\0" .. text
     local cached = wrapCache[wrapKey]
     if cached ~= nil then
@@ -2065,7 +2507,7 @@ wrapTextLines = function(text, maxWidth, size, maxLines, font)
     wrapCacheCount = wrapCacheCount + 1
     return lines
 end
-local function widestLineWidth(lines, size, font)
+widestLineWidth = function(lines, size, font)
     local width = 0
     for _, line in ipairs(lines) do
         width = math.max(width, estimateTextWidth(line, size, font))
@@ -2073,7 +2515,7 @@ local function widestLineWidth(lines, size, font)
     return width
 end
 
-local function themeColor(value)
+themeColor = function(value)
     if type(value) == "table" and value.R ~= nil then
         return value
     end
@@ -2151,7 +2593,7 @@ local function thumbnailImageUrl(data)
     return url
 end
 
-local function getMouse()
+getMouse = function()
     if not Players or not Players.LocalPlayer then
         return nil
     end
@@ -2220,7 +2662,7 @@ function Onyx:CreateWindow(options)
     self.GlobalSearch = options.GlobalSearch == true
     local uiStateToken = "running:" .. tostring(os.clock()) .. ":" .. tostring(math.random(1000, 9999))
     if UI and UI.SetValue then
-        UI.SetValue(UI_STATE_KEY, uiStateToken)
+        UI.SetValue(uiStateKey, uiStateToken)
     end
     local mouse = getMouse()
     assert(mouse, "CreateWindow: no LocalPlayer or mouse available!")
@@ -2600,9 +3042,9 @@ function Onyx:CreateWindow(options)
     function Window:_drawDropShadow(x, y, w, h, corner, z)
         local baseZ = z or 1
         local shadowZ = baseZ >= Layers.Window and math.max(Layers.Window, baseZ - 1) or math.max(0, baseZ - 1)
-        self:_square(x - 3, y - 3, w + 6, h + 6, BLACK, false, 0.08, (corner or 0) + 2, shadowZ)
-        self:_square(x - 2, y - 2, w + 4, h + 4, BLACK, false, 0.15, (corner or 0) + 1, shadowZ)
-        self:_square(x - 1, y - 1, w + 2, h + 2, BLACK, false, 0.25, corner or 0, shadowZ)
+        self:_square(x - 3, y - 3, w + 6, h + 6, blackColor, false, 0.08, (corner or 0) + 2, shadowZ)
+        self:_square(x - 2, y - 2, w + 4, h + 4, blackColor, false, 0.15, (corner or 0) + 1, shadowZ)
+        self:_square(x - 1, y - 1, w + 2, h + 2, blackColor, false, 0.25, corner or 0, shadowZ)
     end
     function Window:_text(text, x, y, color, size, font, center, outline, z)
         local content = tostring(text or "")
@@ -2614,13 +3056,14 @@ function Onyx:CreateWindow(options)
         local object = self:_get("Text")
         if not object then return nil end
         local meta = drawingMeta[object]
+        local resolved = font or Theme.Font or Drawing.Fonts.SystemBold
         setDrawingValue(object, meta, "Center", false)
         setDrawingValue(object, meta, "Text", content)
         setDrawingValue(object, meta, "Size", textSize)
-        setDrawingValue(object, meta, "Font", Drawing.Fonts.SystemBold)
+        setDrawingValue(object, meta, "Font", resolved)
         local textX = x
         if center == true or center == "native" then
-            local measuredW = TextManager:MeasureBounds(content, size, nil, scale)
+            local measuredW = TextManager:MeasureBounds(content, size, resolved, scale)
             textX = x - math.floor(measuredW * 0.5)
         end
         setDrawingPosition(object, meta, math.floor(textX + 0.5), math.floor(y + 0.5))
@@ -2635,12 +3078,12 @@ function Onyx:CreateWindow(options)
     function Window:_textCenter(text, boxX, boxY, boxW, boxH, color, size, z)
         local scale = self:GetScale()
         local tx, ty = TextManager:AlignCenter(boxX, boxY, boxW, boxH, text, size, scale)
-        return self:_text(text, tx, ty, color, size, Drawing.Fonts.SystemBold, false, false, z)
+        return self:_text(text, tx, ty, color, size, Theme.Font, false, false, z)
     end
     function Window:_textRight(text, boxX, boxW, y, pad, color, size, z)
         local scale = self:GetScale()
         local tx = TextManager:AlignRight(boxX, boxW, text, size, pad, scale)
-        return self:_text(text, tx, y, color, size, Drawing.Fonts.SystemBold, false, false, z)
+        return self:_text(text, tx, y, color, size, Theme.Font, false, false, z)
     end
 
     function Window:_line(x1, y1, x2, y2, color, thickness, z)
@@ -2701,7 +3144,7 @@ function Onyx:CreateWindow(options)
         setDrawingValue(object, meta, "Data", data)
         setDrawingPosition(object, meta, x, y)
         setDrawingSize(object, meta, w, h)
-        setDrawingValue(object, meta, "Color", WHITE)
+        setDrawingValue(object, meta, "Color", whiteColor)
         setDrawingValue(object, meta, "Rounding", rounding or 0)
         setDrawingValue(object, meta, "Transparency", self:_uiTransparency(transparency))
         setDrawingValue(object, meta, "ZIndex", self:_zIndex(z, 6))
@@ -4448,7 +4891,7 @@ function Onyx:CreateWindow(options)
         local thumbR = math.floor(switchH / 2) - math.floor(2 * scale)
         local targetTrack = widget.value and self.Accent or Theme.Surface
         local targetBorder = widget.value and self.Accent or Theme.Outline
-        local targetThumb = WHITE
+        local targetThumb = whiteColor
         local thumbMinX = switchX + thumbR + math.floor(3 * scale)
         local thumbMaxX = switchX + switchW - thumbR - math.floor(3 * scale)
         local thumbProgress =
@@ -6088,14 +6531,14 @@ function Onyx:CreateWindow(options)
         if not widget.sat or not widget.vib then
             widget.sat, widget.vib = 0, 0
         end
-        self:_circle(mapX + widget.sat * mapSize, mapY + (1 - widget.vib) * mapSize, math.floor(5 * scale), BLACK, false, 1, z + 6)
-        self:_circle(mapX + widget.sat * mapSize, mapY + (1 - widget.vib) * mapSize, math.floor(4 * scale), WHITE, true, 1, z + 7)
+        self:_circle(mapX + widget.sat * mapSize, mapY + (1 - widget.vib) * mapSize, math.floor(5 * scale), blackColor, false, 1, z + 6)
+        self:_circle(mapX + widget.sat * mapSize, mapY + (1 - widget.vib) * mapSize, math.floor(4 * scale), whiteColor, true, 1, z + 7)
         self:_square(hueX, svY, barW, svSize, Theme.Background, true, 1, 3, z + 2)
-        for i = 0, HUE_SEGMENTS - 1 do
-            local y0 = hueInnerY + math.floor(i * barInnerH / HUE_SEGMENTS)
-            local y1 = hueInnerY + math.floor((i + 1) * barInnerH / HUE_SEGMENTS)
+        for i = 0, hueSegments - 1 do
+            local y0 = hueInnerY + math.floor(i * barInnerH / hueSegments)
+            local y1 = hueInnerY + math.floor((i + 1) * barInnerH / hueSegments)
             local segH = math.max(1, y1 - y0)
-            self:_square(hueInnerX, y0, barInnerW, segH, HUE_COLORS[i], true, 1, 0, z + 3)
+            self:_square(hueInnerX, y0, barInnerW, segH, hueColors[i], true, 1, 0, z + 3)
         end
         self:_square(hueX, svY, barW, svSize, Theme.Background, false, 1, 3, z + 4)
         self:_square(hueX - 1, svY - 1, barW + 2, svSize + 2, Theme.Outline, false, 1, 3, z + 5)
@@ -6795,7 +7238,7 @@ function Onyx:CreateWindow(options)
             if tagStr then
                 local tagH = math.floor(18 * scale)
                 local tagCol = (type(tagCfg) == "table" and tagCfg.Color) or Theme.Accent
-                local tagTxtCol = (type(tagCfg) == "table" and tagCfg.TextColor) or WHITE
+                local tagTxtCol = (type(tagCfg) == "table" and tagCfg.TextColor) or whiteColor
                 local tagX = popX + popW - tagW - pPad
                 local tagY = popY + pPad
                 self:_square(tagX, tagY, tagW, tagH, tagCol, true, 1, 4, pz + 2)
@@ -6927,6 +7370,7 @@ function Onyx:CreateWindow(options)
             NotificationManager:RenderNotifications(self)
             self:_renderTooltip()
             Onyx.DialogManager:RenderDialogs(self)
+            renderLoadingOverlay(self)
             self:_hideUnused()
             return nil
         end
@@ -7343,6 +7787,8 @@ function Onyx:CreateWindow(options)
         NotificationManager:RenderNotifications(self)
         self:_renderTooltip()
         Onyx.DialogManager:RenderDialogs(self)
+        renderLoadingOverlay(self)
+        Onyx.Cursor:Render(self)
         self:_hideUnused()
     end
 
@@ -7647,8 +8093,7 @@ function Onyx:CreateWindow(options)
         self.IconNativeW, self.IconNativeH = parsePngDimensions(data)
     end
     function Window:SetNotifySide(side)
-        side = tostring(side or "Right")
-        self.NotifySide = side == "Left" and "Left" or "Right"
+        self.NotifySide = normalizeNotifySide(side)
     end
     function Window:ChangeTitle(title)
         self.Title = tostring(title or "")
@@ -7790,6 +8235,9 @@ function Onyx:CreateWindow(options)
         else
             self.BackgroundImageSource = ""
         end
+        if Onyx.Scheme then
+            Onyx.Scheme.BackgroundImage = self.BackgroundImageSource or ""
+        end
     end
     if options.BackgroundImage ~= nil then
         Window:SetBackgroundImage(options.BackgroundImage)
@@ -7884,13 +8332,7 @@ function Onyx:CreateWindow(options)
             applyChromeOffsets(base, explicit)
         end
         applyTextOffsets(Theme.Text, explicit)
-        if Onyx.Scheme then
-            Onyx.Scheme.BackgroundColor = Theme.Background
-            Onyx.Scheme.MainColor = Theme.Main
-            Onyx.Scheme.AccentColor = Theme.Accent
-            Onyx.Scheme.OutlineColor = Theme.Outline
-            Onyx.Scheme.FontColor = Theme.Text
-        end
+        syncThemeScheme()
     end
 
     function Window:Destroy()
@@ -7951,8 +8393,8 @@ function Onyx:CreateWindow(options)
         end
 
         if UI and UI.GetValue and UI.SetValue and self._uiStateToken then
-            if UI.GetValue(UI_STATE_KEY) == self._uiStateToken then
-                UI.SetValue(UI_STATE_KEY, "")
+            if UI.GetValue(uiStateKey) == self._uiStateToken then
+                UI.SetValue(uiStateKey, "")
             end
         end
 
@@ -9256,7 +9698,7 @@ function Onyx:CreateWindow(options)
                 end
             end
             if UI and UI.GetValue then
-                local curState = UI.GetValue(UI_STATE_KEY)
+                local curState = UI.GetValue(uiStateKey)
                 if curState == "unload" or (Window._uiStateToken and curState ~= nil and curState ~= "" and curState ~= Window._uiStateToken) then
                     Onyx:Unload()
                     break
@@ -9346,15 +9788,15 @@ function Onyx:GetCornerRadius()
     return self.CornerRadius or 4
 end
 
-Onyx.Signals = {}
-Onyx.UnloadCallbacks = {}
+Onyx.Signals = Onyx.Signals or {}
+Onyx.UnloadCallbacks = Onyx.UnloadCallbacks or {}
 
 function Onyx:IsLoaded()
     if self.Unloaded or self.Destroyed then return false end
     local win = self.ActiveWindow
     if not win or win.Destroyed or not win.Running then return false end
     if UI and UI.GetValue then
-        local cur = UI.GetValue(UI_STATE_KEY)
+        local cur = UI.GetValue(uiStateKey)
         if cur == "unload" or (win._uiStateToken and cur ~= nil and cur ~= "" and cur ~= win._uiStateToken) then
             return false
         end
@@ -9441,6 +9883,12 @@ function Onyx:Unload()
         setrobloxinput(true)
     end
 
+    if self.ActiveLoading and self.ActiveLoading.Destroy then
+        self.ActiveLoading:Destroy()
+    end
+    self.ActiveLoading = nil
+    self.ActiveDialog = nil
+    if type(self.Dialogues) == "table" then table.clear(self.Dialogues) end
     if type(self.Options) == "table" then table.clear(self.Options) end
     if type(self.Toggles) == "table" then table.clear(self.Toggles) end
     if type(self.Labels) == "table" then table.clear(self.Labels) end
