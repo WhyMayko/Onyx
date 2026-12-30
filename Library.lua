@@ -1099,6 +1099,7 @@ end
 local function setDropdownOptions(widget, values)
     local options, labels, source = normalizeDropdownValues(values)
     widget.options = options
+    widget._optionLabelSource = labels
     widget.optionLabels = labels and normalizeOptionMap(labels) or nil
     widget.optionSource = source
 end
@@ -1570,12 +1571,17 @@ local function makeHandle(widget)
             local additions = values
             if isArray then additions = normalizeDropdownValues(values) end
             if widget.optionLabels then
+                local labelSource = widget._optionLabelSource or widget.optionLabels
                 if isArray then
-                    for _, value in ipairs(additions) do widget.optionLabels[value] = value end
+                    for _, value in ipairs(additions) do
+                        labelSource[value] = value
+                    end
                 else
-                    for key, value in pairs(additions) do widget.optionLabels[key] = value end
+                    for key, value in pairs(additions) do
+                        labelSource[key] = value
+                    end
                 end
-                setDropdownOptions(widget, widget.optionLabels)
+                setDropdownOptions(widget, labelSource)
             elseif widget.optionSource then
                 local source = widget.optionSource
                 if isArray then
@@ -1644,7 +1650,8 @@ local function makeHandle(widget)
                         setDropdownOptions(widget, source)
                     else
                         table.remove(widget.options, i)
-                        if widget.optionLabels then widget.optionLabels[value] = nil end
+                        if widget.optionLabels then widget.optionLabels[dropdownOptionKey(value)] = nil; widget.optionLabels[value] = nil end
+                        if widget._optionLabelSource then widget._optionLabelSource[value] = nil end
                     end
                     invalidateSearch(widget)
                     local changed = false
@@ -3131,9 +3138,9 @@ function Onyx:CreateWindow(options)
         self:_square(x - 2, y - 2, w + 4, h + 4, blackColor, false, 0.15, (corner or 0) + 1, shadowZ)
         self:_square(x - 1, y - 1, w + 2, h + 2, blackColor, false, 0.25, corner or 0, shadowZ)
     end
-    function Window:_text(text, x, y, color, size, font, center, outline, z)
+    function Window:_text(text, x, y, color, size, font, center, outline, z, scaleOverride)
         local content = tostring(text or "")
-        local scale = self:GetScale()
+        local scale = scaleOverride or self:GetScale()
         local textSize = resolvedTextSize(size, scale)
         if not self:_clipAllowsBox(y, textSize) then
             return nil
@@ -7182,18 +7189,18 @@ function Onyx:CreateWindow(options)
                 elseif hasIcon and hasText then
                     local startContentX = x + math.floor((width - contentW) / 2)
                     if button.iconPosition == "Right" then
-                        self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, dbZ + 2)
+                        self:_text(text, startContentX, textY, Theme.Text, textSize, Theme.Font, false, true, dbZ + 2, scale)
                         local iconX = startContentX + textW + iconGap + math.floor(iconSize / 2)
                         self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, dbZ + 2)
                     else
                         local iconX = startContentX + math.floor(iconSize / 2)
                         self:_drawIcon(button.icon, iconX, y + height / 2, iconSize, active, dbZ + 2)
                         local textX = startContentX + iconSize + iconGap
-                        self:_text(text, textX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, dbZ + 2)
+                        self:_text(text, textX, textY, Theme.Text, textSize, Theme.Font, false, true, dbZ + 2, scale)
                     end
                 elseif hasText then
                     local startContentX = x + math.floor((width - contentW) / 2)
-                    self:_text(text, startContentX, textY, Theme.Text, textSize, Drawing.Fonts.SystemBold, false, true, dbZ + 2)
+                    self:_text(text, startContentX, textY, Theme.Text, textSize, Theme.Font, false, true, dbZ + 2, scale)
                 end
             end
         end
@@ -8186,15 +8193,18 @@ function Onyx:CreateWindow(options)
         end
         return DialogManager:Dialog(options)
     end
-    function Window:AddDraggableLabel(text)
+    function Window:AddDraggableLabel(text, excludeScaling, excludeDragging, icon, iconPosition)
         local cfg = type(text) == "table" and text or nil
+        local posRaw = tostring((cfg and cfg.IconPosition) or iconPosition or "Left"):lower()
         local labels = self.DraggableLabels
         local entry = {
             text = tostring(cfg and (cfg.Text or cfg.Label) or text or ""),
             px = cfg and tonumber(cfg.X) or 100,
             py = cfg and tonumber(cfg.Y) or 100,
-            icon = cfg and (cfg.Icon or cfg.Image) or nil,
-            iconPosition = (cfg and cfg.IconPosition) == "Right" and "Right" or "Left",
+            excludeScaling = cfg and (cfg.ExcludeScaling == true or cfg.ExcludeDPI == true) or (excludeScaling == true),
+            excludeDragging = cfg and cfg.ExcludeDragging == true or (excludeDragging == true),
+            icon = cfg and (cfg.Icon or cfg.Image) or icon,
+            iconPosition = posRaw == "right" and "Right" or "Left",
             dragging = false,
             doffX = 0,
             doffY = 0,
@@ -8203,6 +8213,9 @@ function Onyx:CreateWindow(options)
         table.insert(labels, entry)
         function entry:SetText(value)
             self.text = tostring(value or "")
+        end
+        function entry:SetIcon(value)
+            self.icon = value
         end
         function entry:SetVisible(state)
             self.visible = state == true
@@ -8213,22 +8226,25 @@ function Onyx:CreateWindow(options)
         end
         return entry
     end
-    function Window:AddDraggableButton(text, callback, excludeDpi, icon, iconPosition)
+    function Window:AddDraggableButton(text, callback, excludeScaling, excludeDragging, icon, iconPosition)
         local cfg = type(text) == "table" and text or nil
+        local posRaw = tostring((cfg and cfg.IconPosition) or iconPosition or "Left"):lower()
         local entry = {
             text = tostring(cfg and (cfg.Text or cfg.Label) or text or ""),
             callback = cfg and (cfg.Callback or cfg.Func) or callback,
             px = cfg and tonumber(cfg.X) or 100,
             py = cfg and tonumber(cfg.Y) or 140,
             visible = not (cfg and cfg.Visible == false),
-            excludeScaling = cfg and (cfg.ExcludeScaling == true or cfg.ExcludeDPI == true or cfg.ExcludeDpi == true) or (excludeDpi == true),
-            excludeDragging = cfg and cfg.ExcludeDragging == true or false,
+            excludeScaling = cfg and (cfg.ExcludeScaling == true or cfg.ExcludeDPI == true or cfg.ExcludeDpi == true) or (excludeScaling == true),
+            excludeDragging = cfg and cfg.ExcludeDragging == true or (excludeDragging == true),
             icon = cfg and (cfg.Icon or cfg.Image) or icon,
             iconSize = cfg and tonumber(cfg.IconSize) or nil,
-            iconPosition = ((cfg and cfg.IconPosition) or iconPosition) == "Right" and "Right" or "Left",
+            iconPosition = posRaw == "right" and "Right" or "Left",
         }
         table.insert(self.DraggableButtons, entry)
         function entry:SetText(value) self.text = tostring(value or "") end
+        function entry:SetIcon(value) self.icon = value end
+        function entry:SetIconSize(value) self.iconSize = tonumber(value) end
         function entry:SetVisible(state) self.visible = state == true end
         function entry:Destroy() self.destroyed = true; self.visible = false end
         return entry
@@ -9386,7 +9402,8 @@ function Onyx:CreateWindow(options)
                     id = id,
                     label = config.Text or config.Label or (type(label) == "string" and label or "Dropdown"),
                     options = optionsList,
-                    optionLabels = optionLabels,
+                    optionLabels = optionLabels and normalizeOptionMap(optionLabels) or nil,
+                    _optionLabelSource = optionLabels,
                     optionSource = optionSource,
                     value = default,
                     _default = default,
@@ -9485,7 +9502,8 @@ function Onyx:CreateWindow(options)
                     id = id,
                     label = config.Text or config.Label or (type(label) == "string" and label or "MultiDropdown"),
                     options = optionsList,
-                    optionLabels = optionLabels,
+                    optionLabels = optionLabels and normalizeOptionMap(optionLabels) or nil,
+                    _optionLabelSource = optionLabels,
                     optionSource = optionSource,
                     selected = selected,
                     allowNull = config.AllowNull == true,
