@@ -125,9 +125,9 @@ local ok, result = pcall(function()
             Callback = function() calls = calls + 1 end,
         })
         single:SetValue("missing")
-        assert(single.Value == "A" and calls == 1)
+        assert(single.Value == "A" and calls == 0)
         single:SetValues({ "B" })
-        assert(single.Value == nil and calls == 2)
+        assert(single.Value == nil and calls == 1)
         local multi = section:AddDropdown("multi", {
             Values = { "A", "B" }, Multi = true, Default = { "A", "B" },
         })
@@ -2813,6 +2813,82 @@ local ok, result = pcall(function()
         local okLoad, loadErr = tm:ApplyTheme("DoesNotExist", "local")
         assert(okLoad == false and type(loadErr) == "string")
         tab:Destroy()
+    end)
+
+    test("independent audit fixes: constructors, hold release, color RGB table, pool and SetupSettingsTab", function()
+        -- AddKeyPicker without Default must keep value nil, never the config table
+        local kb = section:AddKeyPicker("NoDefaultKey", { Text = "No Default" })
+        assert(kb.Value == nil and type(kb.Widget.id) == "string")
+        kb:Destroy()
+
+        -- AddImage must not mutate caller config table
+        local imgCfg = { Image = "https://example.com/a.png", Height = 80 }
+        local img = section:AddImage("NoMutateImg", imgCfg)
+        assert(imgCfg.Index == nil and img.Widget.id == "NoMutateImg")
+        img:Destroy()
+
+        -- AddButton registers ID and repeated chained AddButton updates existing pair
+        local b1 = section:AddButton({ Index = "AuditBtn1", Text = "One", Func = function() end })
+        assert(library.Buttons.AuditBtn1 == b1)
+        local b2 = b1:AddButton({ Index = "AuditBtn2", Text = "Two", Func = function() end })
+        local pair = b1.Widget._parentPair
+        local b3 = b1:AddButton({ Index = "AuditBtn3", Text = "Three", Func = function() end })
+        assert(pair ~= nil and b1.Widget._parentPair == pair and pair.right == b3.Widget and b2.Widget.destroyed == true)
+        b1:Destroy(); b3:Destroy()
+
+        -- AddSlider rejects Min > Max
+        local badSliderOk = pcall(function()
+            section:AddSlider("BadRangeSlider", { Min = 50, Max = 10, Default = 20 })
+        end)
+        assert(not badSliderOk, "Slider with Min > Max must fail!")
+
+        -- ColorPicker:Set normalizes RGB table into Color3
+        local cp = section:AddColorPicker("RgbTableColor", { Default = Color3.new(0, 0, 0) })
+        cp:Set({ R = 255, G = 0, B = 128 })
+        assert(typeof(cp.Value) == "Color3" and math.abs(cp.Value.R - 1) < 0.001 and math.abs(cp.Value.B - 128 / 255) < 0.001)
+        cp:Destroy()
+
+        -- Hold keybind releases when textbox is focused or parent is disabled
+        local released = 0
+        local holdParent = section:AddToggle("HoldParent", { Text = "HP", Default = false })
+        holdParent:AddKeyPicker("HoldChild", { Text = "HC", Default = "F", Mode = "Hold", SyncToggleState = true, Callback = function(v) if v == false then released = released + 1 end end })
+        local holdWidget = library.Options.HoldChild.Widget
+        holdWidget._state = true
+        holdParent.Widget.value = true
+        local oldTextTarget = window.TextTarget
+        window.TextTarget = {}
+        window:_processHotkeys()
+        window.TextTarget = oldTextTarget
+        assert(holdWidget._state == false and holdParent.Value == false and released == 1)
+        holdParent:Destroy()
+
+        -- ColorPicker swatch hitbox precedence (click above popup must NOT count as swatch)
+        local oldPickerTarget, oldClick, oldOver = window.ColorPickerTarget, window.Mouse1Clicked, window._over
+        local cp2 = section:AddColorPicker("SwatchHitbox", { Default = Color3.new(1, 1, 1) })
+        cp2.Widget.popup = { x = 100, y = 200, w = 234, h = 240, swatchX = 320, swatchY = 100, swatchSize = 18 }
+        window.ColorPickerTarget = cp2.Widget
+        window.Mouse1Clicked = true
+        window._over = function(_, rx, ry, rw, rh)
+            -- Simulated click at (120, 185) -> above popup, NOT on swatch (320, 100)
+            return 120 >= rx and 120 <= rx + rw and 185 >= ry and 185 <= ry + rh
+        end
+        assert(window:_consumeOutsideFloatingClick() == true and window.ColorPickerTarget == nil)
+        window.ColorPickerTarget, window.Mouse1Clicked, window._over = oldPickerTarget, oldClick, oldOver
+        cp2:Destroy()
+
+        -- Font pool isolation
+        local oldPool = window.Pool.Text
+        window:_onFontChanged(Drawing.Fonts.Monospace)
+        assert(window.Pool.Text ~= oldPool)
+        window:_onFontChanged(Drawing.Fonts.SystemBold)
+        assert(window.Pool.Text == oldPool)
+
+        -- SetupSettingsTab fails when no manager addon is set
+        local oldEm, oldTm, oldSm = library.EssentialsManager, library.ThemeManager, library.SaveManager
+        library.EssentialsManager, library.ThemeManager, library.SaveManager = nil, nil, nil
+        local emptySettingsOk = pcall(function() library:SetupSettingsTab(window) end)
+        library.EssentialsManager, library.ThemeManager, library.SaveManager = oldEm, oldTm, oldSm
+        assert(not emptySettingsOk, "SetupSettingsTab must require at least one manager addon!")
     end)
 end)
 

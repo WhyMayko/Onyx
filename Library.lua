@@ -1041,17 +1041,25 @@ end
 function Onyx:DropdownDivider(title)
     return { DropdownDivider = true, Title = title }
 end
+local function dropdownOptionKey(val)
+    if typeof(val) == "Instance" then
+        return "__inst:" .. tostring(val.Address)
+    end
+    return val
+end
 local function hasOption(options, value)
+    local targetKey = dropdownOptionKey(value)
     for _, option in ipairs(options) do
-        if option == value and not isDropdownDivider(option) then return true end
+        if not isDropdownDivider(option) and dropdownOptionKey(option) == targetKey then return true end
     end
     return false
 end
 local function appendUnique(list, seen, option)
     local kind = type(option)
-    if kind == "string" or kind == "number" or kind == "boolean" then
-        if seen[option] then return end
-        seen[option] = true
+    if kind == "string" or kind == "number" or kind == "boolean" or typeof(option) == "Instance" then
+        local key = dropdownOptionKey(option)
+        if seen[key] then return end
+        seen[key] = true
     elseif hasOption(list, option) then
         return
     end
@@ -1107,15 +1115,15 @@ local function dropdownSelection(options, value)
     if type(value) == "table" then
         if #value > 0 and type(value[1]) ~= "boolean" then
             for _, item in ipairs(value) do
-                if hasOption(options, item) then selected[item] = true end
+                if hasOption(options, item) then selected[dropdownOptionKey(item)] = true end
             end
         else
             for item, active in pairs(value) do
-                if active == true and hasOption(options, item) then selected[item] = true end
+                if active == true and hasOption(options, item) then selected[dropdownOptionKey(item)] = true end
             end
         end
     elseif value ~= nil and hasOption(options, value) then
-        selected[value] = true
+        selected[dropdownOptionKey(value)] = true
     end
     return selected
 end
@@ -1130,13 +1138,15 @@ local function updateDropdownOptions(widget, values)
     setDropdownOptions(widget, values)
     invalidateSearch(widget)
     local available = {}
-    for _, value in ipairs(widget.options) do if not isDropdownDivider(value) then available[value] = true end end
+    for _, value in ipairs(widget.options) do
+        if not isDropdownDivider(value) then available[dropdownOptionKey(value)] = true end
+    end
     local changed = false
     if widget.type == "multidropdown" then
-        for value in pairs(widget.selected) do
-            if not available[value] then widget.selected[value] = nil; changed = true end
+        for key in pairs(widget.selected) do
+            if not available[key] then widget.selected[key] = nil; changed = true end
         end
-    elseif widget.value ~= nil and not available[widget.value] then
+    elseif widget.value ~= nil and not available[dropdownOptionKey(widget.value)] then
         widget.value = nil
         changed = true
     end
@@ -1179,6 +1189,25 @@ local function setDrawingLine(object, meta, x1, y1, x2, y2)
     end
 end
 
+local function normalizeColorInput(value)
+    if typeof(value) == "Color3" then return value end
+    if type(value) == "table" then
+        local r = value.R ~= nil and value.R or value.r
+        local g = value.G ~= nil and value.G or value.g
+        local b = value.B ~= nil and value.B or value.b
+        if r ~= nil and g ~= nil and b ~= nil then
+            r, g, b = tonumber(r) or 0, tonumber(g) or 0, tonumber(b) or 0
+            if math.max(r, g, b) > 1 then
+                return Color3.fromRGB(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255))
+            end
+            return Color3.new(clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1))
+        end
+        if value[1] ~= nil then
+            return Color3.fromHSV(clamp(tonumber(value[1]) or 0, 0, 1), clamp(tonumber(value[2]) or 0, 0, 1), clamp(tonumber(value[3]) or 0, 0, 1))
+        end
+    end
+    return nil
+end
 local function makeHandle(widget)
     local handle = {}
     handle.Widget = widget
@@ -1224,19 +1253,21 @@ local function makeHandle(widget)
             widget.Value = widget.value
             _fire(widget, widget.value)
         elseif widget.type == "dropdown" then
-            if value == nil or hasOption(widget.options, value) then widget.value = value end
-            _fire(widget, widget.value)
+            if value == nil then
+                if not widget.allowNull then return end
+                widget.value = nil
+                _fire(widget, nil)
+            elseif hasOption(widget.options, value) then
+                widget.value = value
+                _fire(widget, widget.value)
+            end
         elseif widget.type == "multidropdown" then
             widget.selected = dropdownSelection(widget.options, value)
             _fire(widget, widget.selected)
         elseif widget.type == "colorpicker" then
-            if value ~= nil then
-                if typeof(value) == "Color3" or (type(value) == "table" and value.R ~= nil) then
-                    handle:SetValueRGB(value, widget.transparency)
-                elseif type(value) == "table" then
-                    local color = Color3.fromHSV(value[1] or 0, value[2] or 0, value[3] or 0)
-                    handle:SetValueRGB(color, widget.transparency)
-                end
+            local color = normalizeColorInput(value)
+            if color then
+                handle:SetValueRGB(color, widget.transparency)
             end
         elseif widget.type == "textbox" or widget.type == "keybox" then
             widget.value = tostring(value or "")
@@ -1266,10 +1297,8 @@ local function makeHandle(widget)
     end
     function handle:SetValue(value, extra)
         if widget.type == "colorpicker" and value ~= nil then
-            if typeof(value) == "Color3" or (type(value) == "table" and value.R ~= nil) then
-                return handle:SetValueRGB(value, extra ~= nil and extra or widget.transparency)
-            elseif type(value) == "table" then
-                local color = Color3.fromHSV(value[1] or 0, value[2] or 0, value[3] or 0)
+            local color = normalizeColorInput(value)
+            if color then
                 return handle:SetValueRGB(color, extra ~= nil and extra or widget.transparency)
             end
         elseif widget.type == "keybind" and extra ~= nil and type(value) ~= "table" then
@@ -1279,9 +1308,11 @@ local function makeHandle(widget)
     end
     function handle:SetValueRGB(color, transparency)
         if widget.type == "colorpicker" then
-            widget.value = color
-            widget.transparency = widget.transparencyEnabled and (transparency or 0) or 0
-            widget.hue, widget.sat, widget.vib = rgbToHsv(color)
+            local resolved = normalizeColorInput(color)
+            assert(resolved, "ColorPicker color must be a Color3 or RGB table!")
+            widget.value = resolved
+            widget.transparency = widget.transparencyEnabled and clamp(tonumber(transparency) or 0, 0, 1) or 0
+            widget.hue, widget.sat, widget.vib = rgbToHsv(resolved)
             _fire(widget, widget.value, widget.transparency)
         end
     end
@@ -1602,8 +1633,9 @@ local function makeHandle(widget)
                     invalidateSearch(widget)
                     local changed = false
                     if widget.type == "multidropdown" then
-                        if widget.selected[value] and not hasOption(widget.options, value) then
-                            widget.selected[value] = nil
+                        local key = dropdownOptionKey(value)
+                        if widget.selected[key] and not hasOption(widget.options, value) then
+                            widget.selected[key] = nil
                             changed = true
                         end
                     elseif widget.value == value and not hasOption(widget.options, value) then
@@ -1624,7 +1656,7 @@ local function makeHandle(widget)
             local result, seen = {}, {}
 
             for _, v in ipairs(widget.options) do
-                if widget.selected[v] then
+                if widget.selected[dropdownOptionKey(v)] then
                     appendUnique(result, seen, v)
                 end
             end
@@ -1643,13 +1675,13 @@ local function makeHandle(widget)
             widget.value = value
             _fire(widget, widget.value)
         elseif widget.type == "multidropdown" then
-            widget.selected[value] = true
+            widget.selected[dropdownOptionKey(value)] = true
             _fire(widget, widget.selected)
         end
     end
     function handle:Deselect(value)
         if widget.type == "multidropdown" then
-            widget.selected[value] = nil
+            widget.selected[dropdownOptionKey(value)] = nil
             _fire(widget, widget.selected)
         elseif widget.type == "dropdown" and widget.allowNull then
             widget.value = nil
@@ -1709,7 +1741,7 @@ local function makeHandle(widget)
                 end
                 handle:Set(sel)
             elseif widget.type == "dropdown" then
-                if hasOption(widget.options, widget._default) then handle:Set(widget._default) else handle:Set(nil) end
+                if hasOption(widget.options, widget._default) then handle:Set(widget._default) else widget.value = nil; _fire(widget, nil) end
             elseif widget.type == "slider" then
                 handle:Set(widget._default)
             else
@@ -2964,9 +2996,15 @@ function Onyx:CreateWindow(options)
             return nil
         end
         self.Index[kind] = self.Index[kind] + 1
-        local max = self.MaxPoolSize[kind] or 9999
-        if self.Index[kind] > max then
-            self.Index[kind] = 1
+        if self.Index[kind] > #self.Pool[kind] then
+            local object = Drawing.new(kind)
+            self.Pool[kind][self.Index[kind]] = object
+            local meta = {}
+            drawingMeta[object] = meta
+            meta.mainWindow = self._renderingMainWindow == true
+            object.Visible = true
+            self.HighWater[kind] = math.max(self.HighWater[kind], self.Index[kind])
+            return object
         end
         local object = self.Pool[kind][self.Index[kind]]
         if not object then
@@ -2984,6 +3022,30 @@ function Onyx:CreateWindow(options)
         end
         self.HighWater[kind] = math.max(self.HighWater[kind], self.Index[kind])
         return object
+    end
+    function Window:_onFontChanged(font)
+        self.Pool.TextByFont = self.Pool.TextByFont or {}
+        if self._activeFontKey == nil then
+            self._activeFontKey = Theme.Font or Drawing.Fonts.SystemBold
+        end
+        if self.Pool.Text then
+            for _, object in ipairs(self.Pool.Text) do
+                if object and object.Visible then
+                    object.Visible = false
+                end
+            end
+            if not self.Pool.TextByFont[self._activeFontKey] then
+                self.Pool.TextByFont[self._activeFontKey] = self.Pool.Text
+            end
+        end
+        local key = font or Theme.Font or Drawing.Fonts.SystemBold
+        self._activeFontKey = key
+        if not self.Pool.TextByFont[key] then
+            self.Pool.TextByFont[key] = {}
+        end
+        self.Pool.Text = self.Pool.TextByFont[key]
+        self.Index.Text = 0
+        self.HighWater.Text = #self.Pool.Text
     end
 
     function Window:_clipAllowsBox(y, h)
@@ -3380,9 +3442,11 @@ function Onyx:CreateWindow(options)
         if not target then return end
         if target.clearTextOnBlur then
             target.value = ""
-        end
-        if target.finished then
-            self:_commitTextTarget(target)
+            if target.finished then
+                self:_commitTextTarget(target)
+            end
+        elseif target.finished then
+            target.value = tostring(target._lastValid or target._default or "")
         end
     end
 
@@ -3396,8 +3460,12 @@ function Onyx:CreateWindow(options)
         if dropdown and dropdownPopup then
             local popupH = dropdownPopup.h or (math.floor(4 * scale) + math.min(#dropdown.options, dropdown.maxVisible or 6) * math.floor(21 * scale))
             local insidePopup = self:_over(dropdownPopup.x, dropdownPopup.y, dropdownPopup.w, popupH)
-            local insideBox = dropdownPopup.boxX ~= nil and self:_over(dropdownPopup.boxX, dropdownPopup.boxY, dropdownPopup.boxW, dropdownPopup.boxH)
-                or self:_over(dropdownPopup.x, dropdownPopup.y - math.floor(22 * scale), dropdownPopup.w, math.floor(22 * scale))
+            local insideBox
+            if dropdownPopup.boxX ~= nil then
+                insideBox = self:_over(dropdownPopup.boxX, dropdownPopup.boxY, dropdownPopup.boxW, dropdownPopup.boxH)
+            else
+                insideBox = self:_over(dropdownPopup.x, dropdownPopup.y - math.floor(22 * scale), dropdownPopup.w, math.floor(22 * scale))
+            end
             if not insidePopup and not insideBox then
                 dropdown._searchText = ""
                 finishDropdownDrag(dropdown, true)
@@ -3413,8 +3481,12 @@ function Onyx:CreateWindow(options)
         local pickerPopup = picker and picker.popup
         if picker and pickerPopup then
             local insidePopup = self:_over(pickerPopup.x, pickerPopup.y, pickerPopup.w, pickerPopup.h)
-            local insideSwatch = pickerPopup.swatchX ~= nil and self:_over(pickerPopup.swatchX, pickerPopup.swatchY, pickerPopup.swatchSize, pickerPopup.swatchSize)
-                or self:_over(pickerPopup.x, pickerPopup.y - math.floor(22 * scale), pickerPopup.w, math.floor(22 * scale))
+            local insideSwatch
+            if pickerPopup.swatchX ~= nil then
+                insideSwatch = self:_over(pickerPopup.swatchX, pickerPopup.swatchY, pickerPopup.swatchSize, pickerPopup.swatchSize)
+            else
+                insideSwatch = self:_over(pickerPopup.x, pickerPopup.y - math.floor(22 * scale), pickerPopup.w, math.floor(22 * scale))
+            end
             if not insidePopup and not insideSwatch then
                 if picker._colorEdit then self:_commitColorEdit(picker) end
                 picker._colorEdit = nil
@@ -3846,6 +3918,7 @@ function Onyx:CreateWindow(options)
             local old = self.TextTarget
             self.TextTarget = nil
             if old then
+                self:_blurTextTarget(old)
                 self:_releaseInteraction(old)
             end
         end
@@ -4007,6 +4080,7 @@ function Onyx:CreateWindow(options)
             if self:_keyPressed(0x1B) then
                 local target = self.TextTarget
                 self.TextTarget = nil
+                self:_blurTextTarget(target)
                 self:_releaseInteraction(target, true)
                 return nil
             end
@@ -4055,8 +4129,47 @@ function Onyx:CreateWindow(options)
         for _, tab in ipairs(self.Tabs) do visit(tab) end
     end
 
+    function Window:_releaseStuckHoldKeybinds()
+        local function visit(widget)
+            if widget.destroyed == true then return end
+            if widget.type == "sectiontabs" then
+                for _, tab in ipairs(widget.tabs or {}) do
+                    for _, child in ipairs(tab.widgets or {}) do visit(child) end
+                end
+                return
+            end
+            for _, addon in ipairs(widget.addons or {}) do visit(addon) end
+            if widget.type ~= "keybind" or tostring(widget.mode or "Hold") ~= "Hold" or widget._state ~= true then return end
+            local resolvedKey = keyCodeFromName(widget.value)
+            local held = false
+            if isrbxactive() and resolvedKey ~= nil then
+                if resolvedKey == 1 then held = (not self.Open) and (self.Mouse1Held == true)
+                elseif resolvedKey == 2 then held = (not self.Open) and (self.Mouse2Held == true)
+                elseif resolvedKey == 4 then held = (not self.Open) and (self.Mouse3Held == true)
+                elseif resolvedKey == 5 then held = (not self.Open) and (self.Mouse4Held == true)
+                elseif resolvedKey == 6 then held = (not self.Open) and (self.Mouse5Held == true)
+                else held = iskeypressed(resolvedKey) == true end
+            end
+            local disabledNow = widget.disabled == true or (widget.parent and widget.parent.disabled == true)
+            if not held or disabledNow then
+                widget._state = false
+                widget._prevHeld = false
+                if widget.syncToggleState == true and widget.parent and _isToggle(widget.parent) then
+                    widget.parent.value = false
+                    self:_syncToggleKeypickerAddons(widget.parent)
+                    _fire(widget.parent, false)
+                end
+                safeCall(widget.callback, false)
+            end
+        end
+        self:_visitSections(function(section)
+            for _, widget in ipairs(section.widgets or {}) do visit(widget) end
+        end)
+    end
+
     function Window:_processHotkeys()
         if self.SearchFocused or self.TextTarget or self.KeyListenTarget or self.DropdownSearch then
+            self:_releaseStuckHoldKeybinds()
             return nil
         end
         if #self.Tabs <= 0 then
@@ -4097,6 +4210,19 @@ function Onyx:CreateWindow(options)
                     if addon.type == "keybind" then
                         processWidget(addon)
                     end
+                end
+            end
+            if widget.type == "keybind" and tostring(widget.mode or "Hold") == "Hold" and widget._state == true then
+                if widget.disabled == true or (widget.parent and widget.parent.disabled == true) then
+                    widget._state = false
+                    widget._prevHeld = false
+                    if widget.syncToggleState == true and widget.parent and _isToggle(widget.parent) then
+                        widget.parent.value = false
+                        self:_syncToggleKeypickerAddons(widget.parent)
+                        _fire(widget.parent, false)
+                    end
+                    safeCall(widget.callback, false)
+                    return nil
                 end
             end
             if
@@ -5060,7 +5186,7 @@ function Onyx:CreateWindow(options)
             local list = {}
 
             for _, option in ipairs(widget.options) do
-                if widget.selected[option] then
+                if widget.selected[dropdownOptionKey(option)] then
                     local label = dropdownLabel(widget, option)
                     if widget.formatDisplayValue then
                         local formatted = widget.formatDisplayValue(label)
@@ -6179,17 +6305,18 @@ function Onyx:CreateWindow(options)
         local removals, additions, seenRemovals, seenAdditions = {}, {}, {}, {}
         for i, option in ipairs(options) do
             if not isDropdownDivider(option) and not isDropdownOptionDisabled(widget, option) then
+                local key = dropdownOptionKey(option)
                 local desired = drag.initial[i]
                 if i >= first and i <= last then desired = not desired end
-                if not desired and widget.selected[option] then appendUnique(removals, seenRemovals, option) end
-                if desired and not widget.selected[option] then appendUnique(additions, seenAdditions, option) end
+                if not desired and widget.selected[key] then appendUnique(removals, seenRemovals, option) end
+                if desired and not widget.selected[key] then appendUnique(additions, seenAdditions, option) end
             end
         end
         local removeCount = math.min(#removals, math.max(0, count - minimum + #additions))
         local addCount = math.min(#additions, math.max(0, maximum - count + removeCount))
         removeCount = math.min(removeCount, math.max(0, count - minimum + addCount))
-        for i = 1, removeCount do widget.selected[removals[i]] = nil end
-        for i = 1, addCount do widget.selected[additions[i]] = true end
+        for i = 1, removeCount do widget.selected[dropdownOptionKey(removals[i])] = nil end
+        for i = 1, addCount do widget.selected[dropdownOptionKey(additions[i])] = true end
     end
     function Window:_renderDropdownPopup()
         local widget = self.DropdownTarget
@@ -6314,14 +6441,14 @@ function Onyx:CreateWindow(options)
             end
             local selected = false
             if info.multi then
-                selected = widget.selected[option] == true
+                selected = widget.selected[dropdownOptionKey(option)] == true
             else
                 selected = widget.value == option
             end
             local isDisabled = isDropdownOptionDisabled(widget, option)
             local optionX = info.x + listPad
             local optionW = listW - listPad - 2
-            local optionKey = "dropdown.option." .. tostring(optionIndex)
+            local localOptionKey = "dropdown.option." .. tostring(optionIndex)
             local optionBg = (selected and Theme.Surface2 or Theme.Background)
             local optionText = ((selected and not isDisabled) and Theme.Text or (isDisabled and Theme.DimText or Theme.Muted))
             self:_square(optionX, oy, optionW, itemH, optionBg, true, 1, 0, info.z + 2)
@@ -6370,7 +6497,7 @@ function Onyx:CreateWindow(options)
                     local drag = { start = optionIndex, values = {}, initial = {} }
                     for index, value in ipairs(filteredOptions) do
                         drag.values[index] = value
-                        drag.initial[index] = not isDropdownDivider(value) and widget.selected[value] == true
+                        drag.initial[index] = not isDropdownDivider(value) and widget.selected[dropdownOptionKey(value)] == true
                     end
                     widget._dragSelect = drag
                     self:_claimInteraction(widget)
@@ -6380,7 +6507,8 @@ function Onyx:CreateWindow(options)
             end
             if not disabled and not isDisabled and optionActivated then
                 if info.multi then
-                    local isSelected = widget.selected[option]
+                    local key = dropdownOptionKey(option)
+                    local isSelected = widget.selected[key]
                     local selectedCount = 0
                     for _, v in pairs(widget.selected) do
                         if v then
@@ -6392,7 +6520,7 @@ function Onyx:CreateWindow(options)
                     if isSelected and selectedCount <= minLimit then
                     elseif not isSelected and selectedCount >= maxLimit then
                     else
-                        if isSelected then widget.selected[option] = nil else widget.selected[option] = true end
+                        if isSelected then widget.selected[key] = nil else widget.selected[key] = true end
                         _fire(widget, widget.selected)
                     end
                 else
@@ -6648,8 +6776,12 @@ function Onyx:CreateWindow(options)
         )
         end
         local insidePickerPopup = self:_over(x, y, info.w, info.h)
-        local insidePickerSwatch = info.swatchX ~= nil and self:_over(info.swatchX, info.swatchY, info.swatchSize, info.swatchSize)
-            or self:_over(x, y - math.floor(22 * scale), info.w, math.floor(22 * scale))
+        local insidePickerSwatch
+        if info.swatchX ~= nil then
+            insidePickerSwatch = self:_over(info.swatchX, info.swatchY, info.swatchSize, info.swatchSize)
+        else
+            insidePickerSwatch = self:_over(x, y - math.floor(22 * scale), info.w, math.floor(22 * scale))
+        end
         if self.Mouse1Clicked and self:_canInteract(widget) and not insidePickerPopup and not insidePickerSwatch then
             widget._colorEdit = nil
             self.ColorPickerTarget = nil
@@ -7509,10 +7641,13 @@ function Onyx:CreateWindow(options)
         local subTabEntryH = math.floor(30 * scale)
         local hasProfile = type(self.Profile) == "table" and self.Profile.Enabled == true
         local maxTabBottom = y + h - bottomH - (hasProfile and math.floor(52 * scale) or 0)
+        local overProfilePopover = self._profilePopoverOpen
+            and self._profilePopoverRect
+            and self:_over(self._profilePopoverRect.x, self._profilePopoverRect.y, self._profilePopoverRect.w, self._profilePopoverRect.h)
         local tabY = y + topH
         for _, tab in ipairs(self.Tabs) do
             if tabY + tabEntryH > maxTabBottom then break end
-            if self:_click(x, tabY, sidebarW, tabEntryH) then
+            if not overProfilePopover and self:_click(x, tabY, sidebarW, tabEntryH) then
                 if tab.HasSubTabs and #tab.SubTabs > 0 then
                     local childActive = (self.ActiveTab == tab) or (self.ActiveTab and self.ActiveTab.ParentTab == tab)
                     if childActive then
@@ -7530,7 +7665,7 @@ function Onyx:CreateWindow(options)
             if tab.HasSubTabs and tab.SubTabExpanded ~= false and not self.Compact then
                 for _, sub in ipairs(tab.SubTabs) do
                     if tabY + subTabEntryH > maxTabBottom then break end
-                    if self:_click(x, tabY, sidebarW, subTabEntryH) then
+                    if not overProfilePopover and self:_click(x, tabY, sidebarW, subTabEntryH) then
                         sub:Select()
                     end
                     tabY = tabY + subTabEntryH
@@ -8574,6 +8709,12 @@ function Onyx:CreateWindow(options)
                 invalidateWindowSearch(Window)
                 return widget
             end
+            local function resolveWidgetId(label, info)
+                local explicit = info and (info.Index or info.Idx)
+                if explicit ~= nil then return explicit end
+                if type(label) == "string" or type(label) == "number" then return label end
+                return nil
+            end
             local function infoArgs(label, info)
                 if type(label) == "table" then
                     return label, label
@@ -8606,7 +8747,7 @@ function Onyx:CreateWindow(options)
 
             function Section:AddLabel(text, doesWrap, idx)
                 local _, info = infoArgs(text, doesWrap)
-                local id = idx or (info and (info.Index or info.Idx)) or text
+                local id = idx or resolveWidgetId(text, info)
                 local wrap = info and (info.DoesWrap == true) or (doesWrap == true)
                 local widget = register({
                     type = "label",
@@ -8627,8 +8768,9 @@ function Onyx:CreateWindow(options)
                     source = config.Image or config.Url or config.Data
                 end
                 config = config or {}
+                local imageId = config.Index or config.Idx
                 if type(source) == "string" and (config.Image or config.Url or config.Data) then
-                    config.Index = config.Index or config.Idx or source
+                    imageId = imageId or source
                     source = config.Image or config.Url or config.Data
                 end
                 source = source or config.Image or config.Url or config.Data
@@ -8636,7 +8778,7 @@ function Onyx:CreateWindow(options)
                 assert(height > 0, "Section:AddImage Height must be greater than zero!")
                 local widget = register({
                     type = "image",
-                    id = config.Index or config.Idx,
+                    id = imageId,
                     label = config.Label or config.Text or "Image",
                     height = height,
                     rounding = math.max(0, tonumber(config.Rounding) or 0),
@@ -8671,10 +8813,12 @@ function Onyx:CreateWindow(options)
 
             function Section:AddButton(label, callback)
                 local _, info = infoArgs(label, callback)
+                local id = resolveWidgetId(label, info)
                 local widget = register({
                     type = "button",
-                    label = info and (info.Text or info.Label) or label or "Button",
-                    callback = info and (info.Callback or info.Func) or callback,
+                    id = id,
+                    label = info and (info.Text or info.Label) or (type(label) == "string" and label or "Button"),
+                    callback = info and (info.Callback or info.Func) or (type(callback) == "function" and callback or nil),
                     tooltip = info and info.Tooltip,
                     disabled = info and info.Disabled == true,
                     visible = not (info and info.Visible == false),
@@ -8687,6 +8831,7 @@ function Onyx:CreateWindow(options)
                     local origCb = subInfo.Callback or subInfo.Func
                     local rightWidget = {
                         type = "button",
+                        id = resolveWidgetId(subInfo.Text or subInfo.Label, subInfo),
                         label = subInfo.Text or subInfo.Label or "Sub button",
                         callback = origCb,
                         tooltip = subInfo.Tooltip,
@@ -8696,6 +8841,20 @@ function Onyx:CreateWindow(options)
                         _confirmPending = false,
                         _section = Section,
                     }
+                    if widget._parentPair then
+                        local existing = widget._parentPair
+                        if existing.right and existing.right ~= widget then
+                            existing.right.destroyed = true
+                            existing.right.visible = false
+                            if existing.right.id and Onyx.Buttons[existing.right.id] and Onyx.Buttons[existing.right.id].Widget == existing.right then
+                                Onyx.Buttons[existing.right.id] = nil
+                            end
+                        end
+                        rightWidget._parentPair = existing
+                        existing.right = rightWidget
+                        invalidateWindowSearch(Window)
+                        return Window:_widgetHandle(rightWidget)
+                    end
                     local container = widget._container or Section.widgets
                     local pair = {
                         type = "buttonpair",
@@ -8893,11 +9052,11 @@ function Onyx:CreateWindow(options)
 
             function Section:AddToggle(label, default, callback, keybind)
                 local _, info = infoArgs(label, default)
-                local id = info and (info.Index or info.Idx) or label
+                local id = resolveWidgetId(label, info)
                 local widget = register({
                     type = Onyx.ForceCheckbox and "checkbox" or "toggle",
                     id = id,
-                    label = info and (info.Text or info.Label) or label or "Toggle",
+                    label = info and (info.Text or info.Label) or (type(label) == "string" and label or "Toggle"),
                     value = info and info.Default == true or default == true,
                     _default = info and info.Default == true or default == true,
                     callback = info and info.Callback or callback,
@@ -8932,11 +9091,11 @@ function Onyx:CreateWindow(options)
 
             function Section:AddCheckbox(label, default, callback, keybind)
                 local _, info = infoArgs(label, default)
-                local id = info and (info.Index or info.Idx) or label
+                local id = resolveWidgetId(label, info)
                 local widget = register({
                     type = "checkbox",
                     id = id,
-                    label = info and (info.Text or info.Label) or label or "Checkbox",
+                    label = info and (info.Text or info.Label) or (type(label) == "string" and label or "Checkbox"),
                     value = info and info.Default == true or default == true,
                     _default = info and info.Default == true or default == true,
                     callback = info and info.Callback or callback,
@@ -8974,10 +9133,11 @@ function Onyx:CreateWindow(options)
                 if info then
                     config = info
                 end
-                config = config or {}
-                local id = config.Index or config.Idx or label
-                local minValue = config.Min or 0
-                local maxValue = config.Max or 100
+                config = type(config) == "table" and config or {}
+                local id = resolveWidgetId(label, info or config)
+                local minValue = tonumber(config.Min) or 0
+                local maxValue = tonumber(config.Max) or 100
+                assert(minValue <= maxValue, "Slider minimum cannot exceed maximum!")
                 local rounding = config.Rounding or config.Precision or 0
                 if config.Round == false then rounding = false end
                 local default = config.Default
@@ -9114,7 +9274,7 @@ function Onyx:CreateWindow(options)
                 local optionLabels, optionSource
                 optionsList, optionLabels, optionSource = normalizeDropdownValues(originalOptions)
                 local searchable = config.Searchable == true
-                local id = config.Index or config.Idx or label
+                local id = resolveWidgetId(label, config)
                 if not optionLabels and type(default) == "number" and originalOptions[default] ~= nil then
                     default = originalOptions[default]
                 end
@@ -9122,7 +9282,7 @@ function Onyx:CreateWindow(options)
                 local widget = register({
                     type = "dropdown",
                     id = id,
-                    label = config.Text or config.Label or label or "Dropdown",
+                    label = config.Text or config.Label or (type(label) == "string" and label or "Dropdown"),
                     options = optionsList,
                     optionLabels = optionLabels,
                     optionSource = optionSource,
@@ -9217,11 +9377,11 @@ function Onyx:CreateWindow(options)
                     for value in pairs(selected) do resolvedDefault[value] = true end
                 end
                 local searchable = config.Searchable == true
-                local id = config.Index or config.Idx or label
+                local id = resolveWidgetId(label, config)
                 local widget = register({
                     type = "multidropdown",
                     id = id,
-                    label = config.Text or config.Label or label or "MultiDropdown",
+                    label = config.Text or config.Label or (type(label) == "string" and label or "MultiDropdown"),
                     options = optionsList,
                     optionLabels = optionLabels,
                     optionSource = optionSource,
@@ -9253,13 +9413,13 @@ function Onyx:CreateWindow(options)
 
             function Section:AddKeybind(label, default, callback)
                 local _, info = infoArgs(label, default)
-                local id = info and (info.Index or info.Idx) or label
-                local rawDefault = info and info.Default or default
+                local id = resolveWidgetId(label, info)
+                local rawDefault = info and info.Default or (not info and default or nil)
                 local resolvedKey = (rawDefault ~= 0 and rawDefault ~= "None" and rawDefault ~= "") and rawDefault or nil
                 local widget = register({
                     type = "keybind",
                     id = id,
-                    label = info and (info.Text or info.Label) or label or "Keybind",
+                    label = info and (info.Text or info.Label) or (type(label) == "string" and label or "Keybind"),
                     value = resolvedKey,
                     mode = info and (info.Mode or info.ModeName) or "Hold",
                     noUI = info and info.NoUI == true,
@@ -9286,13 +9446,13 @@ function Onyx:CreateWindow(options)
             function Section:AddColorPicker(label, info)
                 local _, config = infoArgs(label, info)
                 config = config or {}
-                local id = config.Index or config.Idx or label
-                local default = config.Default or Color3.new(1, 1, 1)
+                local id = resolveWidgetId(label, config)
+                local default = normalizeColorInput(config.Default) or Color3.new(1, 1, 1)
                 local hue, sat, vib = rgbToHsv(default)
                 local widget = register({
                     type = "colorpicker",
                     id = id,
-                    label = config.Text or config.Label or config.Title or label or "ColorPicker",
+                    label = config.Text or config.Label or config.Title or (type(label) == "string" and label or "ColorPicker"),
                     title = config.Title,
                     value = default,
                     hue = hue,
@@ -9345,12 +9505,12 @@ function Onyx:CreateWindow(options)
 
             function Section:AddTextbox(label, default, callback, placeholder)
                 local _, info = infoArgs(label, default)
-                local id = info and (info.Index or info.Idx) or label
+                local id = resolveWidgetId(label, info)
                 local initVal = info and tostring(info.Default or "") or (default ~= nil and tostring(default) or "")
                 local widget = register({
                     type = "textbox",
                     id = id,
-                    label = info and (info.Text or info.Label) or label or "Textbox",
+                    label = info and (info.Text or info.Label) or (type(label) == "string" and label or "Textbox"),
                     value = initVal,
                     _default = initVal,
                     _lastValid = initVal,
@@ -9695,8 +9855,7 @@ function Onyx:CreateWindow(options)
             if nowTick >= nextGameCheck then
                 nextGameCheck = nowTick + 1.0
                 local okG, inGame = pcall(function()
-                    local pid, gid = tonumber(game.PlaceId), tonumber(game.GameId)
-                    return game:IsLoaded() and pid and pid > 0 and gid and gid > 0 and Players and Players.LocalPlayer ~= nil
+                    return game:IsLoaded() and Players and Players.LocalPlayer ~= nil
                 end)
                 if not okG or not inGame then
                     Onyx:Unload()
@@ -9730,8 +9889,19 @@ function Onyx:CreateWindow(options)
                 Window._lastRenderError = nil
             end
             if not Window.Running or Window.Destroyed then break end
-            Window:_handleGlobalInput()
-            Window:_updateInputBlock()
+            local okInput, errInput = pcall(function()
+                Window:_handleGlobalInput()
+                Window:_updateInputBlock()
+            end)
+            if not okInput then
+                if type(setrobloxinput) == "function" then setrobloxinput(true) end
+                if Window._lastInputError ~= errInput then
+                    warn("[Onyx] Input error: " .. tostring(errInput))
+                    Window._lastInputError = errInput
+                end
+            else
+                Window._lastInputError = nil
+            end
         end
     end)
     DialogManager:SetLibrary(Onyx)
@@ -9747,6 +9917,7 @@ end
 function Onyx:SetupSettingsTab(win)
     local target = win or self.ActiveWindow
     assert(target, "SetupSettingsTab requires an active window!")
+    assert(self.EssentialsManager or self.ThemeManager or self.SaveManager, "SetupSettingsTab requires at least one manager addon!")
     local tab = target:AddTab("Settings", "settings")
     if self.EssentialsManager then
         self.EssentialsManager:SetLibrary(self)
@@ -9900,6 +10071,9 @@ function Onyx:Unload()
     if type(self.Labels) == "table" then table.clear(self.Labels) end
     if type(self.Buttons) == "table" then table.clear(self.Buttons) end
     if type(self.Tabs) == "table" then table.clear(self.Tabs) end
+    if type(getgenv) == "function" and getgenv().Library == self then
+        getgenv().Library = nil
+    end
 
     self.Unloading = false
 end
