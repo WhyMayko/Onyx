@@ -27,6 +27,10 @@ Onyx.GalaxIconUrl =
     "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/star.png"
 Onyx.GalaxIconDarkUrl =
     "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/star-dark.png"
+Onyx.GalaxWordmarkUrl =
+    "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/wordmark.png"
+Onyx.GalaxWordmarkDarkUrl =
+    "https://raw.githubusercontent.com/WhyMayko/Onyx/main/assets/galax/wordmark-dark.png"
 
 Onyx.Options = {}
 Onyx.Toggles = {}
@@ -3043,6 +3047,14 @@ function Onyx:CreateWindow(options)
     if Window.ImagesEnabled and not Window.SaturationTextureData then
         RequestImage(Onyx.SaturationTextureUrl, function(data)
             Window.SaturationTextureData = data
+        end)
+    end
+    if Window.ImagesEnabled and Window.Title == "Galax Hub" and Window.IconUrl == Onyx.GalaxIconUrl then
+        RequestImage(Onyx.GalaxWordmarkUrl, function(data)
+            if not Window.Destroyed then Window.WordmarkData = data end
+        end)
+        RequestImage(Onyx.GalaxWordmarkDarkUrl, function(data)
+            if not Window.Destroyed then Window.WordmarkDarkData = data end
         end)
     end
 
@@ -7916,6 +7928,19 @@ function Onyx:CreateWindow(options)
                 chromeZ + 5
             )
         end
+        local wordmarkData = (not self.Compact and self.Title == "Galax Hub" and self.IconUrl == Onyx.GalaxIconUrl)
+            and (windowHelpers.isLightTheme() and self.WordmarkDarkData or self.WordmarkData)
+        if wordmarkData and wordmarkData ~= "" then
+            local wmMaxW = sidebarW - math.floor(24 * scale)
+            local wmMaxH = topH - math.floor(14 * scale)
+            local wmW = wmMaxW
+            local wmH = math.floor(wmW * 189 / 800)
+            if wmH > wmMaxH then
+                wmH = wmMaxH
+                wmW = math.floor(wmH * 800 / 189)
+            end
+            self:_image(wordmarkData, x + math.floor((sidebarW - wmW) / 2), y + math.floor((topH - wmH) / 2), wmW, wmH, 0, chromeZ + 4, 1)
+        else
         local chromeTitleSize = 20
         local scaledChromeTitleSize = math.floor(chromeTitleSize * scale + 0.5)
         local iconMax = math.floor(30 * scale)
@@ -7984,6 +8009,7 @@ function Onyx:CreateWindow(options)
                 true,
                 chromeZ + 4
             )
+        end
         end
         if searchVisible then
             self:_square(searchX, searchY, searchW, searchH, Theme.Main, true, 1, 4, chromeZ + 3)
