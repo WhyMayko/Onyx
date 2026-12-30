@@ -3590,9 +3590,10 @@ function Onyx:CreateWindow(options)
 
     function Window:_drawIcon(name, x, y, size, active, z, opacityOverride)
         local raw = tostring(name or "")
+        local lowerRaw = raw:lower()
         size = size or 14
-        local isRemote = raw:match("^https?://") ~= nil or raw:match("^rbxassetid://%d+$") ~= nil or raw:match("^%d+$") ~= nil
-        name = isRemote and raw or raw:lower()
+        local isRemote = lowerRaw:match("^https?://") ~= nil or lowerRaw:match("^rbxassetid://%d+$") ~= nil or raw:match("^%d+$") ~= nil
+        name = isRemote and raw or lowerRaw
         if not isRemote then name = IconAliases[name] or name end
         local dark = isLightTheme()
         local store = dark and IconDataDark or IconData
@@ -3604,7 +3605,7 @@ function Onyx:CreateWindow(options)
             end
         end
         if not data and isRemote then
-            local assetId = raw:match("^rbxassetid://(%d+)$")
+            local assetId = lowerRaw:match("^rbxassetid://(%d+)$")
             local url = assetId and robloxThumbnailUrl(assetId) or (raw:match("^%d+$") and robloxThumbnailUrl(raw) or raw)
             local cached = Onyx.ImageCache[url]
             if cached then
