@@ -2926,6 +2926,120 @@ local ok, result = pcall(function()
         library.EssentialsManager, library.ThemeManager, library.SaveManager = oldEm, oldTm, oldSm
         assert(not emptySettingsOk, "SetupSettingsTab must require at least one manager addon!")
     end)
+
+    test("audit b141803 fixes: Clear, key listen cancel, blur, SaveJSON, images, ColorPickerPair and DPIScale", function()
+        local tab = window:AddTab("AuditB141803")
+        local section = tab:AddLeftGroupbox("Checks")
+
+        -- 1. Clear() clears _optionLabelSource so old map entries don't reappear
+        local mapDd = section:AddDropdown("ClearMapDd", { Values = { old_key = "Old Label" }, Default = "old_key" })
+        mapDd:Clear()
+        mapDd:AddValues({ new_key = "New Label" })
+        local opts = mapDd:GetOptions()
+        assert(#opts == 1 and opts[1] == "new_key", "Clear() must clear _optionLabelSource!")
+        mapDd:Destroy()
+
+        -- 2. Keybind capture cancelled on hide / _closeClippedWidget / _clearInteraction
+        local kbLbl = section:AddLabel("BindRow")
+        local kb = kbLbl:AddKeyPicker("CancelBindTest", { Default = "F", Mode = "Toggle" })
+        kb.Widget.listening = true
+        window.KeyListenTarget = kb.Widget
+        window.InputFocus = kb.Widget
+        kb:SetVisible(false)
+        assert(window.KeyListenTarget == nil and kb.Widget.listening == false and window.InputFocus == nil, "SetVisible(false) must cancel key listen!")
+        kb:SetVisible(true)
+        kb.Widget.listening = true
+        window.KeyListenTarget = kb.Widget
+        window.InputFocus = kb.Widget
+        window:_clearInteraction()
+        assert(window.KeyListenTarget == nil and kb.Widget.listening == false and window.InputFocus == nil, "_clearInteraction must cancel key listen!")
+        kbLbl:Destroy()
+
+        -- 3. Textbox Finished = true restores _lastValid on _clearInteraction and _closeClippedWidget
+        local finTb = section:AddInput("BlurOnClose", { Default = "Valid", Finished = true })
+        finTb.Widget.value = "Partial"
+        window.TextTarget = finTb.Widget
+        window:_clearInteraction()
+        assert(finTb.Value == "Valid", "_clearInteraction must blur Finished textbox!")
+        finTb.Widget.value = "Partial2"
+        window.TextTarget = finTb.Widget
+        window:_closeClippedWidget(finTb.Widget)
+        assert(finTb.Value == "Valid", "_closeClippedWidget must blur Finished textbox!")
+        finTb:Destroy()
+
+        -- 4. SaveManager:LoadJSON rejects malformed RGB / Toggle / Slider before saving
+        local smState = { files = {}, writes = 0 }
+        local sm = buildFakeSaveManager(smState)
+        sm:SetLibrary(library)
+        local smCp = section:AddColorPicker("SmBadCp", { Default = Color3.new(1, 0, 0) })
+        local smTog = section:AddToggle("SmBadTog", { Default = false })
+        local smSl = section:AddSlider("SmBadSl", { Default = 10, Min = 0, Max = 100 })
+        local okBadCp, errBadCp = sm:LoadJSON("BadCp", '{"SmBadCp":["red",0,0]}')
+        local okBadTog, errBadTog = sm:LoadJSON("BadTog", '{"SmBadTog":["yes"]}')
+        local okBadSl, errBadSl = sm:LoadJSON("BadSl", '{"SmBadSl":["fast"]}')
+        assert(not okBadCp and tostring(errBadCp):find("Invalid ColorPicker", 1, true), "Bad RGB must be rejected!")
+        assert(not okBadTog and tostring(errBadTog):find("Invalid Toggle", 1, true), "Bad Toggle must be rejected!")
+        assert(not okBadSl and tostring(errBadSl):find("Invalid Slider", 1, true), "Bad Slider must be rejected!")
+        assert(smState.writes == 0, "Invalid JSON must not be saved!")
+        smCp:Destroy(); smTog:Destroy(); smSl:Destroy()
+
+        -- 6. SetIconUrl / SetIconData / SetProfile bump request generation IDs
+        local oldReqId = window._iconRequestId
+        window:SetIconData("fake")
+        assert(window._iconRequestId > oldReqId, "SetIconData must bump _iconRequestId!")
+        local oldAvId = window._profileAvatarRequestId
+        window:SetProfile({ Enabled = true, Avatar = "https://example.com/a.png" })
+        assert(window._profileAvatarRequestId > oldAvId, "SetProfile must bump _profileAvatarRequestId!")
+        window:SetProfile(false)
+        assert(window._profileAvatarRequested == false and window._profileAvatarData == nil)
+
+        -- 7. SetValueImages invalidates cached image data & URLs
+        local imgDd = section:AddDropdown("ImgDd", { Values = { "A", "B" } })
+        imgDd.Widget._valueImageData = { A = "old" }
+        imgDd.Widget._valueImageLoading = { A = true }
+        imgDd.Widget._valueImageUrls = { A = "https://example.com/old.png" }
+        imgDd:SetValueImages({ A = "https://example.com/new.png" })
+        assert(imgDd.Widget._valueImageData.A == nil and imgDd.Widget._valueImageLoading.A == nil and imgDd.Widget._valueImageUrls.A == nil, "SetValueImages must invalidate caches!")
+        imgDd:Destroy()
+
+        -- 8, 9, 10. ColorPicker & ColorPickerPair Reset(), RGB table default, invalid default error, table config ID
+        local cp = section:AddColorPicker("CpReset", { Default = Color3.new(0.2, 0.4, 0.6), Transparency = 0.25 })
+        cp:SetValueRGB(Color3.new(1, 0, 0), 0.9)
+        cp:Reset()
+        assert(math.abs(cp.Value.R - 0.2) < 0.01 and math.abs(cp.Value.G - 0.4) < 0.01 and math.abs(cp.Widget.transparency - 0.25) < 0.01, "ColorPicker Reset() must restore color and transparency!")
+        cp:Destroy()
+
+        local lp, rp = section:AddColorPickerPair(
+            { Text = "PairL", Default = { R = 255, G = 0, B = 0 }, Transparency = 0.5 },
+            nil,
+            { Index = "PairRight", Text = "PairR", Default = { R = 0, G = 1, B = 0 } },
+            nil
+        )
+        assert(lp.Widget.id == nil and rp.Widget.id == "PairRight", "ColorPickerPair must resolve ID without using config table!")
+        assert(math.abs(lp.Value.R - 1) < 0.01 and math.abs(lp.Value.G) < 0.01, "ColorPickerPair must normalize 0-255 RGB table!")
+        assert(math.abs(rp.Value.G - 1) < 0.01, "ColorPickerPair must normalize 0-1 RGB table!")
+        lp:SetValueRGB(Color3.new(0, 0, 1), 0.1)
+        lp:Reset()
+        assert(math.abs(lp.Value.R - 1) < 0.01 and math.abs(lp.Widget.transparency - 0.5) < 0.01, "ColorPickerPair Reset() must restore color and transparency!")
+        local badPairOk = pcall(function() section:AddColorPickerPair("BadPairL", { Default = "not-a-color" }, "BadPairR", {}) end)
+        assert(not badPairOk, "ColorPickerPair must reject invalid Default!")
+        lp:Destroy(); rp:Destroy()
+
+        -- 11. DPIScale > 250 clamped on window creation and GetScale()
+        local oldDpi = window.DPIScale
+        window.DPIScale = 300
+        assert(math.abs(window:GetScale() - 2.5) < 0.001, "GetScale() must clamp to 2.5!")
+        window.DPIScale = 10
+        assert(math.abs(window:GetScale() - 0.5) < 0.001, "GetScale() must clamp to 0.5!")
+        window.DPIScale = oldDpi
+        local savedGlobalDpi = library.DPIScale
+        local clampedWin = library:CreateWindow({ Title = "DpiTest", DPIScale = 300 })
+        assert(clampedWin.DPIScale == 250 and math.abs(clampedWin:GetScale() - 2.5) < 0.001, "CreateWindow must clamp initial DPIScale to 250!")
+        clampedWin:Destroy()
+        library.DPIScale = savedGlobalDpi
+        window = library:CreateWindow({ Title = "OnyxTest", Size = Vector2.new(640, 480) })
+        tab:Destroy()
+    end)
 end)
 
 if not ok then

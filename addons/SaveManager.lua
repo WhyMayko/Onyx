@@ -322,9 +322,56 @@ local function normalizeData(self, data)
 	return converted, nil, layouts, data.keybindMenu
 end
 
-local function validateData(data)
+local function isFiniteNumber(value)
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function validateData(data, self)
+	local Library = self and self.Library
 	for index, values in pairs(data) do
 		if type(values) ~= "table" then return false, "Invalid config entry: " .. tostring(index) .. "!" end
+		if Library and (not self.IsAllowedIndex or self:IsAllowedIndex(index)) then
+			local object = Library.Options[index] or Library.Toggles[index]
+			if object then
+				local kind = object.Type
+				if kind == "ColorPicker" then
+					if not (isFiniteNumber(values[1]) and isFiniteNumber(values[2]) and isFiniteNumber(values[3])) then
+						return false, "Invalid ColorPicker value: " .. tostring(index) .. "!"
+					end
+					if values[4] ~= nil and not isFiniteNumber(values[4]) then
+						return false, "Invalid ColorPicker transparency: " .. tostring(index) .. "!"
+					end
+				elseif kind == "Toggle" then
+					if type(values[1]) ~= "boolean" then
+						return false, "Invalid Toggle value: " .. tostring(index) .. "!"
+					end
+				elseif kind == "Slider" then
+					if not isFiniteNumber(values[1]) then
+						return false, "Invalid Slider value: " .. tostring(index) .. "!"
+					end
+				elseif kind == "Input" then
+					if values[1] ~= nil and type(values[1]) ~= "string" then
+						return false, "Invalid Input value: " .. tostring(index) .. "!"
+					end
+				elseif kind == "KeyPicker" or kind == "Keybind" then
+					local key = values.Key ~= nil and values.Key or values[1]
+					local keyType = type(key)
+					if key ~= nil and keyType ~= "string" and keyType ~= "number" then
+						return false, "Invalid KeyPicker key: " .. tostring(index) .. "!"
+					end
+					local mode = values.Mode ~= nil and values.Mode or values[2]
+					if mode ~= nil and type(mode) ~= "string" then
+						return false, "Invalid KeyPicker mode: " .. tostring(index) .. "!"
+					end
+					if values.Modifiers ~= nil and type(values.Modifiers) ~= "table" then
+						return false, "Invalid KeyPicker modifiers: " .. tostring(index) .. "!"
+					end
+					if values.Toggled ~= nil and type(values.Toggled) ~= "boolean" then
+						return false, "Invalid KeyPicker toggled state: " .. tostring(index) .. "!"
+					end
+				end
+			end
+		end
 	end
 	return true
 end
@@ -397,7 +444,7 @@ end
 local function applyData(self, data, actions, menu)
 	local Library = self.Library
 	if not Library then return false, "Library is not set!" end
-	local valid, reason = validateData(data)
+	local valid, reason = validateData(data, self)
 	if not valid then return false, reason end
 
 	local function applyEntry(index, values)
@@ -487,7 +534,7 @@ function SaveManager:Load(name)
 	if not data then return false, "Config not found!" end
 	local normalized, normalizeError, layouts, menu = normalizeData(self, data)
 	if not normalized then return false, normalizeError end
-	local valid, reason = validateData(normalized)
+	local valid, reason = validateData(normalized, self)
 	if not valid then return false, reason end
 	local actions, layoutError = resolveLayouts(self, layouts)
 	if not actions then return false, layoutError end
@@ -843,7 +890,7 @@ function SaveManager:LoadJSON(name, jsonStr)
 	if not self.Library then return false, "Library is not set!" end
 	local normalized, normalizeError, layouts, menu = normalizeData(self, data)
 	if not normalized then return false, normalizeError end
-	local valid, reason = validateData(normalized)
+	local valid, reason = validateData(normalized, self)
 	if not valid then return false, reason end
 	local actions, layoutError = resolveLayouts(self, layouts)
 	if not actions then return false, layoutError end

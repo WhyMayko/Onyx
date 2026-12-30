@@ -1626,13 +1626,25 @@ local function makeHandle(widget)
     function handle:SetValueImages(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.valueImages = normalizeOptionMap(values or {})
+            widget._valueImageData = {}
+            widget._valueImageLoading = {}
+            widget._valueImageUrls = {}
         end
     end
     function handle:AddValueImages(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
             widget.valueImages = widget.valueImages or {}
+            widget._valueImageData = widget._valueImageData or {}
+            widget._valueImageLoading = widget._valueImageLoading or {}
+            widget._valueImageUrls = widget._valueImageUrls or {}
             for value, image in pairs(values or {}) do
-                widget.valueImages[dropdownOptionKey(value)] = image
+                local key = dropdownOptionKey(value)
+                if widget.valueImages[key] ~= image then
+                    widget._valueImageData[key] = nil
+                    widget._valueImageLoading[key] = nil
+                    widget._valueImageUrls[key] = nil
+                end
+                widget.valueImages[key] = image
             end
         end
     end
@@ -1743,6 +1755,7 @@ local function makeHandle(widget)
             local changed = widget.type == "multidropdown" and next(widget.selected) ~= nil or widget.type == "dropdown" and widget.value ~= nil
             widget.options = {}
             if widget.optionLabels then table.clear(widget.optionLabels) end
+            if widget._optionLabelSource then table.clear(widget._optionLabelSource) end
             widget.optionSource = nil
             invalidateSearch(widget)
             if widget.type == "multidropdown" then
@@ -1779,6 +1792,8 @@ local function makeHandle(widget)
                 handle:Set(sel)
             elseif widget.type == "dropdown" then
                 if hasOption(widget.options, widget._default) then handle:Set(widget._default) else widget.value = nil; _fire(widget, nil) end
+            elseif widget.type == "colorpicker" then
+                handle:SetValueRGB(widget._default, widget._defaultTransparency or 0)
             elseif widget.type == "slider" then
                 handle:Set(widget._default)
             else
@@ -2769,9 +2784,9 @@ function Onyx:CreateWindow(options)
     end
 
     local keybindMenuOptions = options.KeybindMenu or {}
-    local initialDPIScale = tonumber(options.DPIScale) or tonumber(Onyx.DPIScale) or 100
+    local initialDPIScale = clamp(tonumber(options.DPIScale) or tonumber(Onyx.DPIScale) or 100, 50, 250)
     Onyx.DPIScale = initialDPIScale
-    local initialScale = clamp(initialDPIScale / 100, 0.5, 2.5)
+    local initialScale = initialDPIScale / 100
     local Window = {
         _uiStateToken = uiStateToken,
         WheelDelta = 0,
@@ -2780,7 +2795,9 @@ function Onyx:CreateWindow(options)
         Profile = options.Profile,
         _profilePopoverOpen = false,
         _profileAvatarRequested = false,
+        _profileAvatarRequestId = 0,
         _profileAvatarData = nil,
+        _iconRequestId = 0,
         _startTime = os.clock(),
         _cornerRadius = tonumber(options.CornerRadius) or Onyx.CornerRadius or 4,
         Snapping = options.Snapping ~= false,
@@ -2970,10 +2987,19 @@ function Onyx:CreateWindow(options)
     end
     Window._requestImage = RequestImage
     if Window.ImagesEnabled and Window.IconUrl and not Window.IconReady then
-        RequestImage(Window.IconUrl, function(data)
-            Window.IconData = data
-            Window.IconNativeW, Window.IconNativeH = parsePngDimensions(data)
-            Window.IconReady = true
+        local initIconUrl = Window.IconUrl
+        local initIconReqId = (Window._iconRequestId or 0) + 1
+        Window._iconRequestId = initIconReqId
+        RequestImage(initIconUrl, function(data)
+            if Window._iconRequestId == initIconReqId and Window.IconUrl == initIconUrl and not Window.Destroyed then
+                Window.IconData = data
+                Window.IconNativeW, Window.IconNativeH = parsePngDimensions(data)
+                Window.IconReady = true
+            end
+        end, function()
+            if Window._iconRequestId == initIconReqId then
+                Window.IconReady = false
+            end
         end)
     end
     if Window.ImagesEnabled and not Window.TransparencyTextureData then
@@ -3855,6 +3881,15 @@ function Onyx:CreateWindow(options)
             end
         end
     end
+    function Window:_cancelKeyListen(target)
+        local active = self.KeyListenTarget
+        if not active or (target and active ~= target) then return false end
+        active.listening = false
+        self.KeyListenTarget = nil
+        self.KeyListenStarted = 0
+        if self.InputFocus == active then self.InputFocus = nil end
+        return true
+    end
     function Window:_clearInteraction()
         if self.DropdownTarget then
             self.DropdownTarget._searchText = ""
@@ -3864,11 +3899,14 @@ function Onyx:CreateWindow(options)
         if self.ColorPickerTarget then self.ColorPickerTarget._colorEdit = nil end
         self.ColorPickerTarget = nil
         self.ColorPickerDrag = nil
-        self.KeyListenTarget = nil
-        self.KeyListenStarted = 0
+        self:_cancelKeyListen()
         self.KeybindModeTarget = nil
         self.KeybindModePopup = nil
-        self.TextTarget = nil
+        if self.TextTarget then
+            local target = self.TextTarget
+            self.TextTarget = nil
+            if not self.Destroyed then self:_blurTextTarget(target) end
+        end
         self.TooltipText = nil
         self.SearchFocused = false
         self.DropdownSearch = nil
@@ -5514,6 +5552,7 @@ function Onyx:CreateWindow(options)
             self:_releaseInteraction(widget)
         elseif self.Mouse1Clicked and focused and not self:_over(x, boxY, boxW, boxH) then
             self.TextTarget = nil
+            self:_blurTextTarget(widget)
             self:_releaseInteraction(widget, true)
         end
     end
@@ -5722,7 +5761,10 @@ function Onyx:CreateWindow(options)
                     tab._iconRequested = true
                     RequestImage(tab._iconURL, function(data)
                         if not tab.destroyed and not widget.destroyed then tab._iconData = data end
-                    end, function() warn("Tabbox icon failed to load: " .. tostring(tab.Icon)) end)
+                    end, function()
+                        tab._iconRequested = false
+                        warn("Tabbox icon failed to load: " .. tostring(tab.Icon))
+                    end)
                 end
                 if textW > 0 then self:_textCenter(label, left + iconSize + gap, barY, textW, tabBarH, tabText, 14, z + 3) end
             else
@@ -5952,7 +5994,7 @@ function Onyx:CreateWindow(options)
         return false
     end
     function Window:_closeClippedWidget(widget)
-        if not (self.ScrollTarget or self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
+        if not (self.ScrollTarget or self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeyListenTarget or self.KeybindModeTarget) then return end
         local releaseTarget
         if self:_widgetContainsTarget(widget, self.ScrollTarget) then
             releaseTarget = self.ScrollTarget
@@ -5980,6 +6022,11 @@ function Onyx:CreateWindow(options)
         if self:_widgetContainsTarget(widget, self.TextTarget) then
             releaseTarget = self.TextTarget
             self.TextTarget = nil
+            self:_blurTextTarget(releaseTarget)
+        end
+        if self:_widgetContainsTarget(widget, self.KeyListenTarget) then
+            releaseTarget = self.KeyListenTarget
+            self:_cancelKeyListen(releaseTarget)
         end
         if self:_widgetContainsTarget(widget, self.KeybindModeTarget) then
             releaseTarget = self.KeybindModeTarget
@@ -5992,7 +6039,7 @@ function Onyx:CreateWindow(options)
     end
 
     function Window:_refreshDependencyInteractions()
-        if not (self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeybindModeTarget) then return end
+        if not (self.DropdownTarget or self.ColorPickerTarget or self.SliderTarget or self.TextTarget or self.KeyListenTarget or self.KeybindModeTarget) then return end
         local function visit(widget)
             if not dependencyVisible(widget) then self:_closeClippedWidget(widget); return end
             if widget.type == "sectiontabs" then
@@ -6545,16 +6592,26 @@ function Onyx:CreateWindow(options)
                 if isImageData(optionImage) then
                     self:_image(optionImage, iconX - math.floor(7 * scale), iconY - math.floor(7 * scale), math.floor(14 * scale), math.floor(14 * scale), 2, info.z + 6, isDisabled and 0.6 or 0.8)
                 elseif tostring(optionImage):match("^https?://") then
+                    local imgUrl = tostring(optionImage)
                     widget._valueImageData = widget._valueImageData or {}
-                    local resolved = widget._valueImageData[optionKeyId]
+                    widget._valueImageUrls = widget._valueImageUrls or {}
+                    local resolved = widget._valueImageUrls[optionKeyId] == imgUrl and widget._valueImageData[optionKeyId] or nil
                     if resolved then
                         self:_image(resolved, iconX - math.floor(7 * scale), iconY - math.floor(7 * scale), math.floor(14 * scale), math.floor(14 * scale), 2, info.z + 6, isDisabled and 0.6 or 0.8)
-                    elseif not widget._valueImageLoading or not widget._valueImageLoading[optionKeyId] then
+                    elseif not widget._valueImageLoading or not widget._valueImageLoading[optionKeyId] or widget._valueImageUrls[optionKeyId] ~= imgUrl then
                         widget._valueImageLoading = widget._valueImageLoading or {}
                         widget._valueImageLoading[optionKeyId] = true
-                        RequestImage(tostring(optionImage), function(data)
-                            widget._valueImageData[optionKeyId] = data
-                            widget._valueImageLoading[optionKeyId] = nil
+                        widget._valueImageUrls[optionKeyId] = imgUrl
+                        widget._valueImageData[optionKeyId] = nil
+                        RequestImage(imgUrl, function(data)
+                            if not widget.destroyed and widget._valueImageUrls and widget._valueImageUrls[optionKeyId] == imgUrl then
+                                widget._valueImageData[optionKeyId] = data
+                                widget._valueImageLoading[optionKeyId] = nil
+                            end
+                        end, function()
+                            if not widget.destroyed and widget._valueImageUrls and widget._valueImageUrls[optionKeyId] == imgUrl then
+                                widget._valueImageLoading[optionKeyId] = nil
+                            end
                         end)
                     end
                 else
@@ -7381,8 +7438,16 @@ function Onyx:CreateWindow(options)
             end
             if url then
                 self._profileAvatarRequested = true
+                local reqId = (self._profileAvatarRequestId or 0) + 1
+                self._profileAvatarRequestId = reqId
                 RequestImage(url, function(data)
-                    self._profileAvatarData = data
+                    if self._profileAvatarRequestId == reqId and not self.Destroyed then
+                        self._profileAvatarData = data
+                    end
+                end, function()
+                    if self._profileAvatarRequestId == reqId then
+                        self._profileAvatarRequested = false
+                    end
                 end)
             end
         end
@@ -7517,7 +7582,7 @@ function Onyx:CreateWindow(options)
     end
 
     function Window:GetScale()
-        return math.max(0.5, (self.DPIScale or 100) / 100)
+        return clamp((self.DPIScale or 100) / 100, 0.5, 2.5)
     end
 
     function Window:_windowLayout(x, y, w, h, scale)
@@ -8364,16 +8429,25 @@ function Onyx:CreateWindow(options)
         self.IconReady = false
         self.IconData = nil
         self.IconNativeW, self.IconNativeH = nil, nil
+        local reqId = (self._iconRequestId or 0) + 1
+        self._iconRequestId = reqId
         if not url or url == "" then
             return nil
         end
         RequestImage(url, function(data)
-            self.IconData = data
-            self.IconNativeW, self.IconNativeH = parsePngDimensions(data)
-            self.IconReady = true
+            if self._iconRequestId == reqId and self.IconUrl == url and not self.Destroyed then
+                self.IconData = data
+                self.IconNativeW, self.IconNativeH = parsePngDimensions(data)
+                self.IconReady = true
+            end
+        end, function()
+            if self._iconRequestId == reqId then
+                self.IconReady = false
+            end
         end)
     end
     function Window:SetIconData(data)
+        self._iconRequestId = (self._iconRequestId or 0) + 1
         self.IconUrl = nil
         self.IconData = data
         self.IconReady = data ~= nil and data ~= ""
@@ -8392,12 +8466,16 @@ function Onyx:CreateWindow(options)
     function Window:SetProfile(profileConfig)
         local prevAvatar = type(self.Profile) == "table" and self.Profile.Avatar or nil
         if profileConfig == nil or profileConfig == false then
+            self._profileAvatarRequestId = (self._profileAvatarRequestId or 0) + 1
+            self._profileAvatarRequested = false
+            self._profileAvatarData = nil
             self.Profile = nil
             self._profilePopoverOpen = false
             return
         end
         assert(type(profileConfig) == "table", "SetProfile expects a table, false, or nil!")
         if profileConfig.Avatar ~= prevAvatar then
+            self._profileAvatarRequestId = (self._profileAvatarRequestId or 0) + 1
             self._profileAvatarRequested = false
             self._profileAvatarData = nil
         end
@@ -8677,7 +8755,7 @@ function Onyx:CreateWindow(options)
         self.DropdownTarget = nil
         self.ColorPickerTarget = nil
         self.TextTarget = nil
-        self.KeyListenTarget = nil
+        self:_cancelKeyListen()
         self.KeybindModeTarget = nil
         self.ModalOwner = nil
         self.InputFocus = nil
@@ -8900,6 +8978,10 @@ function Onyx:CreateWindow(options)
                 RequestImage(resolved, function(data)
                     if widget.source == resolved and not widget.destroyed then
                         widget.data = data
+                        widget.loading = false
+                    end
+                end, function()
+                    if widget.source == resolved and not widget.destroyed then
                         widget.loading = false
                     end
                 end)
@@ -9612,6 +9694,7 @@ function Onyx:CreateWindow(options)
                 config = config or {}
                 local id = resolveWidgetId(label, config)
                 local default = normalizeColorInput(config.Default) or Color3.new(1, 1, 1)
+                local defaultTrans = config.Transparency or 0
                 local hue, sat, vib = rgbToHsv(default)
                 local widget = register({
                     type = "colorpicker",
@@ -9619,10 +9702,12 @@ function Onyx:CreateWindow(options)
                     label = config.Text or config.Label or config.Title or (type(label) == "string" and label or "ColorPicker"),
                     title = config.Title,
                     value = default,
+                    _default = default,
+                    _defaultTransparency = defaultTrans,
                     hue = hue,
                     sat = sat,
                     vib = vib,
-                    transparency = config.Transparency or 0,
+                    transparency = defaultTrans,
                     transparencyEnabled = config.Transparency ~= nil,
                     callback = config.Callback,
                     changed = config.Changed,
@@ -9638,18 +9723,26 @@ function Onyx:CreateWindow(options)
                 local function makeWidget(labelValue, infoValue)
                     local _, config = infoArgs(labelValue, infoValue)
                     config = config or {}
-                    local default = config.Default or Color3.new(1, 1, 1)
+                    local id = resolveWidgetId(labelValue, config)
+                    local default = Color3.new(1, 1, 1)
+                    if config.Default ~= nil then
+                        default = normalizeColorInput(config.Default)
+                        assert(default, "AddColorPickerPair: invalid Default color!")
+                    end
+                    local defaultTrans = config.Transparency or 0
                     local hue, sat, vib = rgbToHsv(default)
                     return {
                         type = "colorpicker",
-                        id = config.Index or config.Idx or labelValue,
-                        label = config.Text or config.Label or config.Title or labelValue or "ColorPicker",
+                        id = id,
+                        label = config.Text or config.Label or config.Title or (type(labelValue) == "string" and labelValue or "ColorPicker"),
                         title = config.Title,
                         value = default,
+                        _default = default,
+                        _defaultTransparency = defaultTrans,
                         hue = hue,
                         sat = sat,
                         vib = vib,
-                        transparency = config.Transparency or 0,
+                        transparency = defaultTrans,
                         transparencyEnabled = config.Transparency ~= nil,
                         callback = config.Callback,
                         changed = config.Changed,
