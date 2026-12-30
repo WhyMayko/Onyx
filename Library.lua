@@ -3589,52 +3589,29 @@ function Onyx:CreateWindow(options)
     end
 
     function Window:_drawIcon(name, x, y, size, active, z, opacityOverride)
-        name = tostring(name or ""):lower()
+        local raw = tostring(name or "")
         size = size or 14
-        name = IconAliases[name] or name
+        local isRemote = raw:match("^https?://") ~= nil or raw:match("^rbxassetid://%d+$") ~= nil or raw:match("^%d+$") ~= nil
+        name = isRemote and raw or raw:lower()
+        if not isRemote then name = IconAliases[name] or name end
         local dark = isLightTheme()
         local store = dark and IconDataDark or IconData
         local data = store[name]
-        if not data and not dark then
+        if not data and not dark and not isRemote then
             data = _G.Onyx and _G.Onyx.Assets and (_G.Onyx.Assets[name] or _G.Onyx.Assets["assets/icons/lucide/" .. name .. ".png"])
             if data then
                 store[name] = data
             end
         end
-        if not data and not name:match("^[%w%-]+$") then
-            local raw = tostring(name)
+        if not data and isRemote then
             local assetId = raw:match("^rbxassetid://(%d+)$")
-            local url = assetId and robloxThumbnailUrl(assetId) or (raw:match("^https?://") and raw or nil)
-            if url then
-                local cached = Onyx.ImageCache[url]
-                if cached then
-                    store[name] = cached
-                    data = cached
-                else
-                    local reqKey = "u:" .. url
-                    local state = self._iconRequests[reqKey]
-                    local nowT = os.clock()
-                    local canRequest = (state == nil) or (type(state) == "table" and not state.pending and state.tries < 3 and nowT >= state.retryAt)
-                    if canRequest then
-                        local tries = (type(state) == "table" and state.tries or 0) + 1
-                        self._iconRequests[reqKey] = { pending = true, tries = tries, retryAt = 0 }
-                        RequestImage(url, function(downloaded)
-                            store[name] = downloaded
-                            self._iconRequests[reqKey] = nil
-                        end, function()
-                            self._iconRequests[reqKey] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
-                        end)
-                    end
-                end
-            end
-        elseif not data and name:match("^%d+$") then
-            local url = robloxThumbnailUrl(name)
+            local url = assetId and robloxThumbnailUrl(assetId) or (raw:match("^%d+$") and robloxThumbnailUrl(raw) or raw)
             local cached = Onyx.ImageCache[url]
             if cached then
                 store[name] = cached
                 data = cached
             else
-                local reqKey = "id:" .. name
+                local reqKey = "u:" .. url
                 local state = self._iconRequests[reqKey]
                 local nowT = os.clock()
                 local canRequest = (state == nil) or (type(state) == "table" and not state.pending and state.tries < 3 and nowT >= state.retryAt)
@@ -8258,6 +8235,9 @@ function Onyx:CreateWindow(options)
     end
     function Window:AddDraggableLabel(text, excludeScaling, excludeDragging, icon, iconPosition)
         local cfg = type(text) == "table" and text or nil
+        if not cfg and (type(excludeScaling) == "string" or type(excludeScaling) == "number") then
+            icon, iconPosition, excludeScaling, excludeDragging = excludeScaling, excludeDragging, nil, nil
+        end
         local posRaw = tostring((cfg and cfg.IconPosition) or iconPosition or "Left"):lower()
         local labels = self.DraggableLabels
         local entry = {
