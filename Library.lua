@@ -1088,8 +1088,19 @@ local function normalizeDropdownValues(values)
     for key, value in pairs(values) do if not isDropdownDivider(value) then keys[#keys + 1] = key end end
     return keys, values, nil
 end
+local function normalizeOptionMap(values)
+    if type(values) ~= "table" then return values end
+    local normalized = {}
+    for k, v in pairs(values) do
+        normalized[dropdownOptionKey(k)] = v
+    end
+    return normalized
+end
 local function setDropdownOptions(widget, values)
-    widget.options, widget.optionLabels, widget.optionSource = normalizeDropdownValues(values)
+    local options, labels, source = normalizeDropdownValues(values)
+    widget.options = options
+    widget.optionLabels = labels and normalizeOptionMap(labels) or nil
+    widget.optionSource = source
 end
 local function dropdownLabel(widget, value)
     if widget.optionLabels then
@@ -1598,13 +1609,14 @@ local function makeHandle(widget)
     end
     function handle:SetValueImages(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
-            widget.valueImages = values or {}
+            widget.valueImages = normalizeOptionMap(values or {})
         end
     end
     function handle:AddValueImages(values)
         if widget.type == "dropdown" or widget.type == "multidropdown" then
+            widget.valueImages = widget.valueImages or {}
             for value, image in pairs(values or {}) do
-                widget.valueImages[value] = image
+                widget.valueImages[dropdownOptionKey(value)] = image
             end
         end
     end
@@ -2293,6 +2305,12 @@ function Onyx:AddDraggableButton(...)
     return win:AddDraggableButton(...)
 end
 
+function Onyx:AddDraggableImageButton(...)
+    local win = self.ActiveWindow
+    assert(win, "AddDraggableImageButton requires an active window!")
+    return win:AddDraggableImageButton(...)
+end
+
 function Onyx:AddDraggableMenu(...)
     local win = self.ActiveWindow
     assert(win, "AddDraggableMenu requires an active window!")
@@ -2763,6 +2781,7 @@ function Onyx:CreateWindow(options)
         ),
         MinSize = resolvedMinSize,
         DPIScale = initialDPIScale,
+        _activeFontKey = Theme.Font or Drawing.Fonts.SystemBold,
         UITransparency = clamp(tonumber(options.Transparency) or 1, 0.1, 1),
         Resizable = options.Resizable ~= false,
         MenuKey = keyCodeFromName(options.ToggleKeybind or options.MenuKey) or 0x70,
@@ -7044,9 +7063,13 @@ function Onyx:CreateWindow(options)
         local scale = self:GetScale()
         for _, label in ipairs(labels) do
             local text = label.text or ""
-            if text ~= "" and label.visible ~= false and not label.destroyed then
+            local hasIcon = label.icon and label.icon ~= "" and label.icon ~= false
+            if (text ~= "" or hasIcon) and label.visible ~= false and not label.destroyed then
                 local px, py = label.px or 100, label.py or 100
-                local tw = estimateTextWidth(tostring(text), 15, Drawing.Fonts.SystemBold) + math.floor(24 * scale)
+                local iconSize = hasIcon and math.floor(14 * scale) or 0
+                local iconGap = (hasIcon and text ~= "") and math.floor(6 * scale) or 0
+                local textW = text ~= "" and estimateTextWidth(tostring(text), 14, Theme.Font) or 0
+                local tw = iconSize + iconGap + textW + math.floor(20 * scale)
                 local th = math.floor(28 * scale)
                 local bgX = math.floor(px - tw / 2)
                 local bgY = math.floor(py - th / 2)
@@ -7076,38 +7099,45 @@ function Onyx:CreateWindow(options)
                 self:_square(bgX, bgY, tw, th, Theme.SoftOutline, false, 1, 4, dlZ + 1)
                 local textSize = 14
                 local scaledTextSize = math.floor(textSize * scale + 0.5)
-                self:_text(
-                    tostring(text),
-                    bgX + math.floor(10 * scale),
-                    bgY + math.floor(th / 2) - math.floor(scaledTextSize / 2),
-                    Theme.Text,
-                    textSize,
-                    Drawing.Fonts.SystemBold,
-                    false,
-                    true,
-                    dlZ + 2
-                )
+                local textY = bgY + math.floor(th / 2) - math.floor(scaledTextSize / 2)
+                local startX = bgX + math.floor(10 * scale)
+                if hasIcon then
+                    if label.iconPosition == "Right" then
+                        if text ~= "" then
+                            self:_text(tostring(text), startX, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2)
+                        end
+                        self:_drawIcon(label.icon, startX + textW + iconGap + math.floor(iconSize * 0.5), bgY + math.floor(th * 0.5), iconSize, true, dlZ + 2)
+                    else
+                        self:_drawIcon(label.icon, startX + math.floor(iconSize * 0.5), bgY + math.floor(th * 0.5), iconSize, true, dlZ + 2)
+                        if text ~= "" then
+                            self:_text(tostring(text), startX + iconSize + iconGap, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2)
+                        end
+                    end
+                else
+                    self:_text(tostring(text), startX, textY, Theme.Text, textSize, Theme.Font, false, true, dlZ + 2)
+                end
             end
         end
     end
 
     function Window:_renderDraggableButtons()
-        local scale = self:GetScale()
+        local baseScale = self:GetScale()
         for _, button in ipairs(self.DraggableButtons) do
             if button.visible ~= false and not button.destroyed then
+                local scale = button.excludeScaling and 1 or baseScale
                 local text = tostring(button.text or "")
                 local hasText = text ~= ""
                 local hasIcon = button.icon and button.icon ~= "" and button.icon ~= false
-                local iconSize = hasIcon and math.floor(16 * scale) or 0
+                local iconSize = hasIcon and math.floor((button.iconSize or 16) * scale) or 0
                 local iconGap = (hasIcon and hasText) and math.floor(6 * scale) or 0
                 local textSize = 14
                 local scaledTextSize = math.floor(textSize * scale + 0.5)
-                local textW = hasText and estimateTextWidth(text, textSize, Drawing.Fonts.SystemBold) or 0
+                local textW = hasText and TextManager:Measure(text, textSize, Theme.Font, scale) or 0
                 local contentW = (hasIcon and iconSize or 0) + iconGap + textW
                 local width
-                local height = math.floor(30 * scale)
+                local height = hasIcon and not hasText and math.max(math.floor(30 * scale), iconSize + math.floor(12 * scale)) or math.floor(30 * scale)
                 if hasIcon and not hasText then
-                    width = math.floor(32 * scale)
+                    width = height
                 else
                     width = contentW + math.floor(20 * scale)
                 end
@@ -7115,12 +7145,14 @@ function Onyx:CreateWindow(options)
                 local y = math.floor((button.py or 140) - height / 2)
                 if button.pressed then
                     if self.Mouse1Held then
-                        local dx = mouse.X - button.pressX
-                        local dy = mouse.Y - button.pressY
-                        if math.abs(dx) + math.abs(dy) > 4 then button.moved = true end
-                        if button.moved then
-                            button.px = mouse.X - button.doffX
-                            button.py = mouse.Y - button.doffY
+                        if not button.excludeDragging then
+                            local dx = mouse.X - button.pressX
+                            local dy = mouse.Y - button.pressY
+                            if math.abs(dx) + math.abs(dy) > 4 then button.moved = true end
+                            if button.moved then
+                                button.px = mouse.X - button.doffX
+                                button.py = mouse.Y - button.doffY
+                            end
                         end
                     else
                         button.pressed = false
@@ -7332,8 +7364,8 @@ function Onyx:CreateWindow(options)
         if not self.Compact then
             local tx = avX + avSize + math.floor(8 * scale)
             local maxTW = math.max(30, cardW - avSize - math.floor(22 * scale))
-            self:_text(fitTextToWidth(displayName, maxTW, 13, Theme.Font), tx, cardY + math.floor(7 * scale), Theme.Text, 13, Drawing.Fonts.SystemBold, false, false, chromeZ + 5)
-            self:_text(fitTextToWidth(handle, maxTW, 11, Theme.Font), tx, cardY + math.floor(22 * scale), Theme.Muted, 11, Drawing.Fonts.SystemBold, false, false, chromeZ + 5)
+            self:_text(fitTextToWidth(displayName, maxTW, 13, Theme.Font), tx, cardY + math.floor(7 * scale), Theme.Text, 13, Theme.Font, false, false, chromeZ + 5)
+            self:_text(fitTextToWidth(handle, maxTW, 11, Theme.Font), tx, cardY + math.floor(22 * scale), Theme.Muted, 11, Theme.Font, false, false, chromeZ + 5)
         end
 
         if self:_click(cardX, cardY, cardW, cardH, "ProfileCard") then
@@ -8161,6 +8193,8 @@ function Onyx:CreateWindow(options)
             text = tostring(cfg and (cfg.Text or cfg.Label) or text or ""),
             px = cfg and tonumber(cfg.X) or 100,
             py = cfg and tonumber(cfg.Y) or 100,
+            icon = cfg and (cfg.Icon or cfg.Image) or nil,
+            iconPosition = (cfg and cfg.IconPosition) == "Right" and "Right" or "Left",
             dragging = false,
             doffX = 0,
             doffY = 0,
@@ -8187,8 +8221,10 @@ function Onyx:CreateWindow(options)
             px = cfg and tonumber(cfg.X) or 100,
             py = cfg and tonumber(cfg.Y) or 140,
             visible = not (cfg and cfg.Visible == false),
-            excludeDpi = cfg and (cfg.ExcludeDPI == true or cfg.ExcludeDpi == true) or (excludeDpi == true),
+            excludeScaling = cfg and (cfg.ExcludeScaling == true or cfg.ExcludeDPI == true or cfg.ExcludeDpi == true) or (excludeDpi == true),
+            excludeDragging = cfg and cfg.ExcludeDragging == true or false,
             icon = cfg and (cfg.Icon or cfg.Image) or icon,
+            iconSize = cfg and tonumber(cfg.IconSize) or nil,
             iconPosition = ((cfg and cfg.IconPosition) or iconPosition) == "Right" and "Right" or "Left",
         }
         table.insert(self.DraggableButtons, entry)
@@ -8197,11 +8233,21 @@ function Onyx:CreateWindow(options)
         function entry:Destroy() self.destroyed = true; self.visible = false end
         return entry
     end
-    function Window:AddDraggableImageButton(image, callback, excludeDpi)
+    function Window:AddDraggableImageButton(image, iconSize, callback, excludeScaling, excludeDragging)
         if type(image) == "table" then
             return self:AddDraggableButton(image)
         end
-        return self:AddDraggableButton("", callback, excludeDpi, image)
+        if type(iconSize) == "function" then
+            callback, excludeScaling, excludeDragging, iconSize = iconSize, callback, excludeScaling, nil
+        end
+        return self:AddDraggableButton({
+            Text = "",
+            Icon = image,
+            IconSize = tonumber(iconSize),
+            Callback = callback,
+            ExcludeScaling = excludeScaling == true,
+            ExcludeDragging = excludeDragging == true,
+        })
     end
     function Window:AddDraggableMenu(title, options)
         options = options or {}
@@ -8237,6 +8283,15 @@ function Onyx:CreateWindow(options)
             local count = #list
             byKind[kind] = count
             total = total + count
+        end
+        if self.TextPools then
+            for _, list in pairs(self.TextPools) do
+                if list ~= self.Pool.Text then
+                    local count = #list
+                    byKind.Text = (byKind.Text or 0) + count
+                    total = total + count
+                end
+            end
         end
         return total, byKind
     end
@@ -9345,7 +9400,7 @@ function Onyx:CreateWindow(options)
                     disabled = config.Disabled == true,
                     disabledValues = config.DisabledValues or {},
                     keepDisabledValuePosition = config.KeepDisabledValuePosition == true,
-                    valueImages = config.ValueImages or {},
+                    valueImages = normalizeOptionMap(config.ValueImages or {}),
                     dragSelect = config.AllowDragSelect == true or config.DragSelect == true,
                     searchable = searchable,
                     _searchText = searchable and "" or nil,
@@ -9444,7 +9499,7 @@ function Onyx:CreateWindow(options)
                     disabled = config.Disabled == true,
                     disabledValues = config.DisabledValues or {},
                     keepDisabledValuePosition = config.KeepDisabledValuePosition == true,
-                    valueImages = config.ValueImages or {},
+                    valueImages = normalizeOptionMap(config.ValueImages or {}),
                     dragSelect = config.AllowDragSelect == true or config.DragSelect == true,
                     searchable = searchable,
                     _searchText = searchable and "" or nil,

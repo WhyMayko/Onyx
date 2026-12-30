@@ -2903,11 +2903,21 @@ local ok, result = pcall(function()
         bp1:Destroy(); bp2:Destroy()
 
         -- Draggable table configs & AddDraggableImageButton
-        local dl = window:AddDraggableLabel({ Text = "TblLabel", X = 50, Y = 60 })
-        local db = window:AddDraggableButton({ Text = "TblBtn", Func = function() end, X = 70, Y = 80 })
-        local dib = window:AddDraggableImageButton("shield", function() end)
-        assert(dl.text == "TblLabel" and dl.px == 50 and db.text == "TblBtn" and type(db.callback) == "function" and dib.icon == "shield")
+        local dl = window:AddDraggableLabel({ Text = "TblLabel", X = 50, Y = 60, Icon = "user", IconPosition = "Right" })
+        local db = window:AddDraggableButton({ Text = "TblBtn", Func = function() end, X = 70, Y = 80, ExcludeScaling = true, ExcludeDragging = true })
+        local dib = library:AddDraggableImageButton("shield", 24, function() end, true, true)
+        assert(dl.text == "TblLabel" and dl.px == 50 and dl.icon == "user" and dl.iconPosition == "Right")
+        assert(db.text == "TblBtn" and type(db.callback) == "function" and db.excludeScaling == true and db.excludeDragging == true)
+        assert(dib.icon == "shield" and dib.iconSize == 24 and type(dib.callback) == "function" and dib.excludeScaling == true and dib.excludeDragging == true)
         dl:Destroy(); db:Destroy(); dib:Destroy()
+
+        -- _activeFontKey initialized at window creation and GetMemoryUsage counts inactive TextPools
+        assert(window._activeFontKey ~= nil)
+        window.TextPools[Drawing.Fonts.Minecraft] = { Drawing.new("Text") }
+        local totalMem, byKindMem = window:GetMemoryUsage()
+        assert(byKindMem.Text >= #window.Pool.Text + 1 and totalMem >= byKindMem.Text)
+        window.TextPools[Drawing.Fonts.Minecraft][1]:Remove()
+        window.TextPools[Drawing.Fonts.Minecraft] = nil
 
         -- SetupSettingsTab fails when no manager addon is set
         local oldEm, oldTm, oldSm = library.EssentialsManager, library.ThemeManager, library.SaveManager
