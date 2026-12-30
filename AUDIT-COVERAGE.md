@@ -3,7 +3,7 @@
 ## Reference and limits
 
 - Upstream Obsidian is pinned to `94394938c3130a10dd5932dcf0e261224efc6cd6` (`Library.lua`, `addons/SaveManager.lua`, and `addons/ThemeManager.lua`).
-- The Onyx repository baseline at the start of this pass was `5acf7b2`. The validated audit edits are in commit `9a0b7f2`.
+- The Onyx repository baseline at the start of this pass was `5acf7b2`. The validated audit edits are in commit `1aa5001`.
 - This ledger tracks source ranges and verification evidence so later passes can skip reviewed material. A regression test or a symbol inventory alone does not count as a line-by-line review.
 - Onyx uses the Matcha Drawing runtime. Upstream GUI/TweenService behavior is compared by contract where an equivalent implementation exists. Unsupported GUI behavior is listed as a runtime difference instead of copied.
 
