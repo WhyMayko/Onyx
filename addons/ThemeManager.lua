@@ -670,19 +670,6 @@ function ThemeManager:CreateThemeManager(groupbox)
 	groupbox:AddLabel("Font color"):AddColorPicker("FontColor", { Default = schemeColor("FontColor", "#ffffff") })
 	self.ContrastLabel = groupbox:AddLabel({ Text = "Contrast check: n/a", DoesWrap = true })
 
-	groupbox:AddInput("BackgroundImage", {
-		Text = "Background Image",
-		Default = "",
-		Finished = true,
-		ClearTextOnFocus = false,
-		ClearTextOnBlur = false,
-		Callback = function(value)
-			if not self._applyingTheme then
-				Library:SetBackgroundImage(value)
-			end
-		end,
-	})
-
 	local themeNames = {}
 	for name in pairs(self.BuiltInThemes) do
 		themeNames[#themeNames + 1] = name
@@ -862,41 +849,6 @@ function ThemeManager:CreateThemeManager(groupbox)
 	end)
 
 	self.DefaultThemeLabel = groupbox:AddLabel("Current default theme: ...", true)
-
-	groupbox:AddDivider()
-
-	groupbox:AddInput("ThemeManager_ThemeJSON", {
-		Text = "Theme JSON",
-	})
-
-	groupbox:AddButton("Import theme", function()
-		local raw = Library.Options.ThemeManager_ThemeJSON and Library.Options.ThemeManager_ThemeJSON.Value or ""
-		if raw:gsub("%s+", "") == "" then
-			Library:Notify("Theme JSON cannot be empty", 4)
-			return
-		end
-		local ok, err = self:LoadJSON(raw)
-		if not ok then
-			Library:Notify("Failed to import theme: " .. tostring(err), 4)
-			return
-		end
-		Library:Notify("Successfully imported theme", 4)
-	end)
-
-	groupbox:AddButton("Export current theme", function()
-		local encoded, ok, err = self:SaveJSON()
-		if not ok then
-			Library:Notify("Failed to export theme: " .. tostring(err), 4)
-			return
-		end
-		if Library.Options.ThemeManager_ThemeJSON then
-			Library.Options.ThemeManager_ThemeJSON:SetValue(encoded)
-		end
-		if setclipboard then
-			pcall(setclipboard, encoded)
-			Library:Notify("Copied theme to clipboard", 4)
-		end
-	end)
 
 	local function updateTheme()
 		if self._applyingTheme then

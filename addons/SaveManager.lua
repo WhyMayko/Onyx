@@ -798,45 +798,9 @@ function SaveManager:BuildConfigSection(tab, iconName)
 		end
 	end)
 
-	groupbox:AddDivider()
-
-	groupbox:AddInput("SaveManager_JSON", {
-		Text = "Config JSON",
-	})
-
-	groupbox:AddButton("Import config", function()
-		local raw = Options.SaveManager_JSON and Options.SaveManager_JSON.Value or ""
-		if raw:match("^%s*$") then
-			Library:Notify("Configuration JSON cannot be empty!", 4)
-			return
-		end
-		local ok, err = self:LoadJSON(raw)
-		if not ok then
-			Library:Notify("Failed to import config: " .. tostring(err), 4)
-			return
-		end
-		Library:Notify("Successfully imported config", 4)
-	end)
-
-	groupbox:AddButton("Export current config", function()
-		local encoded, ok, err = self:SaveJSON()
-		if not ok then
-			Library:Notify("Failed to export config: " .. tostring(err), 4)
-			return
-		end
-		if Options.SaveManager_JSON then
-			Options.SaveManager_JSON:SetValue(encoded)
-		end
-		if setclipboard then
-			pcall(setclipboard, encoded)
-			Library:Notify("Copied config to clipboard", 4)
-		end
-	end)
-
 	self:SetIgnoreIndexes({
 		"SaveManager_ConfigName",
 		"SaveManager_ConfigList",
-		"SaveManager_JSON",
 	})
 
 	self.AutoloadConfigLabel = groupbox:AddLabel("Current autoload config: " .. tostring(self:GetAutoloadConfig()))
