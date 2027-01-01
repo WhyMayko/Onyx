@@ -169,10 +169,25 @@ local function glyphWidthFactor(ch, font)
     end
     return (charWidths[ch] or 0.458) * fontWidthScale
 end
+local fnMouse2 = type(ismouse2pressed) == "function" and ismouse2pressed or nil
+local fnMouse3 = type(ismouse3pressed) == "function" and ismouse3pressed or nil
+local fnMouse4 = type(ismouse4pressed) == "function" and ismouse4pressed or nil
+local fnMouse5 = type(ismouse5pressed) == "function" and ismouse5pressed or nil
+local fnKeyPressed = type(iskeypressed) == "function" and iskeypressed or nil
+
+local measureCache = {}
+local measureCacheCount = 0
+local fitCache = {}
+local fitCacheCount = 0
+
 function TextManager:MeasureBounds(text, size, font, scale)
     local content = tostring(text or "")
     local s = resolvedTextSize(size, scale)
     if content == "" then return 0, s end
+    local fKey = font or 0
+    local cacheKey = fKey .. "\0" .. s .. "\0" .. content
+    local cached = measureCache[cacheKey]
+    if cached then return cached[1], cached[2] end
     local maxW, lineW, lineCount = 0, 0, 1
     local idx = 1
     while idx <= #content do
@@ -187,7 +202,14 @@ function TextManager:MeasureBounds(text, size, font, scale)
         end
     end
     if lineW > maxW then maxW = lineW end
-    return math.floor(maxW + 0.5), s * lineCount
+    local w, h = math.floor(maxW + 0.5), s * lineCount
+    if measureCacheCount >= 1024 then
+        measureCache = {}
+        measureCacheCount = 0
+    end
+    measureCacheCount = measureCacheCount + 1
+    measureCache[cacheKey] = { w, h }
+    return w, h
 end
 function TextManager:Measure(text, size, font, scale)
     local w = self:MeasureBounds(text, size, font, scale)
@@ -205,30 +227,41 @@ function TextManager:Fit(text, maxWidth, size, font, scale)
     text = tostring(text or "")
     if text == "" or not maxWidth or maxWidth <= 0 then return "" end
     local s = resolvedTextSize(size, scale)
+    local maxWInt = math.floor(maxWidth)
+    local cacheKey = (font or 0) .. "\0" .. s .. "\0" .. maxWInt .. "\0" .. text
+    local cached = fitCache[cacheKey]
+    if cached ~= nil then return cached end
     local fullW = self:MeasureBounds(text, size, font, scale)
+    local result
     if fullW <= maxWidth then
-        return text
-    end
-    local ellipsisW = s * glyphWidthFactor(".", font) * 3
-    if maxWidth <= ellipsisW then
-        return ""
-    end
-    local targetW = maxWidth - ellipsisW
-    local acc, cut, idx = 0, 0, 1
-    while idx <= #text do
-        local ch, nextIdx = nextUtf8Char(text, idx)
-        local cw = (ch == "\n" or ch == "\r") and 0 or (s * glyphWidthFactor(ch, font))
-        if acc + cw > targetW then
-            break
+        result = text
+    else
+        local ellipsisW = s * glyphWidthFactor(".", font) * 3
+        if maxWidth <= ellipsisW then
+            result = ""
+        else
+            local targetW = maxWidth - ellipsisW
+            local acc, cut, idx = 0, 0, 1
+            while idx <= #text do
+                local ch, nextIdx = nextUtf8Char(text, idx)
+                local cw = (ch == "\n" or ch == "\r") and 0 or (s * glyphWidthFactor(ch, font))
+                if acc + cw > targetW then
+                    break
+                end
+                acc = acc + cw
+                cut = nextIdx - 1
+                idx = nextIdx
+            end
+            result = cut <= 0 and "" or (text:sub(1, cut) .. "...")
         end
-        acc = acc + cw
-        cut = nextIdx - 1
-        idx = nextIdx
     end
-    if cut <= 0 then
-        return ""
+    if fitCacheCount >= 1024 then
+        fitCache = {}
+        fitCacheCount = 0
     end
-    return text:sub(1, cut) .. "..."
+    fitCacheCount = fitCacheCount + 1
+    fitCache[cacheKey] = result
+    return result
 end
 function TextManager:KeyName(key)
     local number = tonumber(key)
@@ -2537,6 +2570,46 @@ local function isImageData(data)
     return false
 end
 
+local hasDiskCache = type(isfolder) == "function"
+    and type(makefolder) == "function"
+    and type(isfile) == "function"
+    and type(readfile) == "function"
+    and type(writefile) == "function"
+local diskCacheFolder = "Onyx/cache"
+local diskCacheReady = false
+
+local function ensureDiskCache()
+    if not hasDiskCache or diskCacheReady then return hasDiskCache end
+    if not isfolder("Onyx") then pcall(makefolder, "Onyx") end
+    if not isfolder(diskCacheFolder) then pcall(makefolder, diskCacheFolder) end
+    diskCacheReady = isfolder(diskCacheFolder) == true
+    return diskCacheReady
+end
+
+local function urlCachePath(url)
+    local h = 5381
+    for i = 1, #url do
+        h = (h * 33 + string.byte(url, i)) % 4294967296
+    end
+    local tail = url:match("([^/%?&]+)$") or "img"
+    tail = tail:gsub("[^%w_%-]", "_"):sub(1, 24)
+    return string.format("%s/%s_%08x.txt", diskCacheFolder, tail, h)
+end
+
+local function readDiskImage(url)
+    if not ensureDiskCache() then return nil end
+    local path = urlCachePath(url)
+    if not isfile(path) then return nil end
+    local ok, data = pcall(readfile, path)
+    if ok and isImageData(data) then return data end
+    return nil
+end
+
+local function writeDiskImage(url, data)
+    if not ensureDiskCache() or not isImageData(data) then return end
+    pcall(writefile, urlCachePath(url), data)
+end
+
 local wrapCache = {}
 local wrapCacheCount = 0
 wrapTextLines = function(text, maxWidth, size, maxLines, font)
@@ -2837,6 +2910,11 @@ function Onyx:CreateWindow(options)
         WordmarkUrl = imageUrl(options.Wordmark),
         WordmarkDarkUrl = imageUrl(options.WordmarkDark),
         ImagesEnabled = options.EnableImages ~= false,
+        _preloadEnabled = options.Preload ~= false,
+        _preloadTimeout = tonumber(options.PreloadTimeout) or 2.5,
+        _pendingImages = 0,
+        _ready = options.Preload == false or options.EnableImages == false,
+        _frameId = 0,
         TransparencyTextureData = Onyx.ImageCache[Onyx.TransparencyTextureUrl],
         SaturationTextureData = Onyx.ImageCache[Onyx.SaturationTextureUrl],
         LogicalSize = resolvedSize,
@@ -2955,12 +3033,16 @@ function Onyx:CreateWindow(options)
             return nil
         end
         local cached = Onyx.ImageCache[url]
+        if not cached then
+            cached = readDiskImage(url)
+            if cached then
+                Onyx.ImageCache[url] = cached
+            end
+        end
         if cached then
             if type(callback) == "function" then
-                task.spawn(function()
-                    local ok, err = pcall(callback, cached)
-                    if not ok then assert(false, "RequestImage callback: " .. tostring(err) .. "!") end
-                end)
+                local ok, err = pcall(callback, cached)
+                if not ok then assert(false, "RequestImage callback: " .. tostring(err) .. "!") end
             end
             return cached
         end
@@ -2975,6 +3057,7 @@ function Onyx:CreateWindow(options)
         end
         local entry = { ok = {}, fail = {} }
         ImageLoading[url] = entry
+        Window._pendingImages = (Window._pendingImages or 0) + 1
 
         if type(callback) == "function" then
             entry.ok[#entry.ok + 1] = callback
@@ -2989,9 +3072,17 @@ function Onyx:CreateWindow(options)
             if ok and not isImageData(data) then
                 local resolvedUrl = windowHelpers.thumbnailImageUrl(data)
                 if resolvedUrl then
-                    ok, data = pcall(function()
-                        return game:HttpGet(resolvedUrl)
-                    end)
+                    local diskResolved = readDiskImage(resolvedUrl)
+                    if diskResolved then
+                        ok, data = true, diskResolved
+                    else
+                        ok, data = pcall(function()
+                            return game:HttpGet(resolvedUrl)
+                        end)
+                        if ok and isImageData(data) then
+                            writeDiskImage(resolvedUrl, data)
+                        end
+                    end
                     if ok and isImageData(data) then
                         Onyx.ImageCache[resolvedUrl] = data
                     end
@@ -2999,11 +3090,13 @@ function Onyx:CreateWindow(options)
             end
             local imageReady = ok and isImageData(data)
             ImageLoading[url] = nil
+            Window._pendingImages = math.max(0, (Window._pendingImages or 1) - 1)
             local callbacks = imageReady and entry.ok or entry.fail
             local callbackError
             local callbackFailed = false
             if imageReady then
                 Onyx.ImageCache[url] = data
+                writeDiskImage(url, data)
             end
             for _, cb in ipairs(callbacks) do
                 local okCb, err
@@ -3018,6 +3111,89 @@ function Onyx:CreateWindow(options)
         return nil
     end
     Window._requestImage = RequestImage
+    function Window:_preloadIcon(rawIcon)
+        if not self.ImagesEnabled or rawIcon == nil or rawIcon == "" then return end
+        local raw = tostring(rawIcon)
+        local lowerRaw = raw:lower()
+        local isRemote = lowerRaw:match("^https?://") ~= nil or lowerRaw:match("^rbxassetid://%d+$") ~= nil or raw:match("^%d+$") ~= nil
+        local name = isRemote and raw or (windowHelpers.IconAliases[lowerRaw] or lowerRaw)
+        local dark = windowHelpers.isLightTheme()
+        local store = dark and windowHelpers.IconDataDark or IconData
+        if store[name] then return end
+        if not dark and not isRemote then
+            local embedded = _G.Onyx and _G.Onyx.Assets and (_G.Onyx.Assets[name] or _G.Onyx.Assets["assets/icons/lucide/" .. name .. ".png"])
+            if embedded then
+                store[name] = embedded
+                return
+            end
+        end
+        local url, reqKey
+        if isRemote then
+            local assetId = lowerRaw:match("^rbxassetid://(%d+)$")
+            url = assetId and robloxThumbnailUrl(assetId) or (raw:match("^%d+$") and robloxThumbnailUrl(raw) or raw)
+            reqKey = "u:" .. url
+        elseif name:match("^[%w%-]+$") then
+            url = (dark and Onyx.LucideDarkIconUrl or Onyx.LucideIconUrl) .. name .. ".png"
+            reqKey = (dark and "d:" or "l:") .. name
+        else
+            return
+        end
+        local cached = Onyx.ImageCache[url] or readDiskImage(url)
+        if cached then
+            Onyx.ImageCache[url] = cached
+            store[name] = cached
+            return
+        end
+        local state = self._iconRequests[reqKey]
+        if type(state) == "table" and state.pending then return end
+        local tries = (type(state) == "table" and state.tries or 0) + 1
+        self._iconRequests[reqKey] = { pending = true, tries = tries, retryAt = 0 }
+        RequestImage(url, function(downloaded)
+            store[name] = downloaded
+            self._iconRequests[reqKey] = nil
+        end, function()
+            self._iconRequests[reqKey] = { pending = false, tries = tries, retryAt = os.clock() + 1.0 }
+        end)
+    end
+    function Window:_preloadProfileAvatar()
+        local prof = self.Profile
+        if not self.ImagesEnabled or type(prof) ~= "table" or prof.Enabled ~= true or prof.Avatar == false or self._profileAvatarRequested then
+            return
+        end
+        local lp = Players and Players.LocalPlayer
+        local url
+        if type(prof.Avatar) == "string" and prof.Avatar ~= "" then
+            url = imageUrl(prof.Avatar)
+        elseif type(prof.Avatar) == "number" and prof.Avatar > 0 then
+            url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(prof.Avatar) .. "&size=150x150&format=Png&isCircular=true"
+        elseif lp and lp.UserId and lp.UserId > 0 then
+            url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(lp.UserId) .. "&size=150x150&format=Png&isCircular=true"
+        end
+        if not url then return end
+        self._profileAvatarRequested = true
+        local reqId = (self._profileAvatarRequestId or 0) + 1
+        self._profileAvatarRequestId = reqId
+        RequestImage(url, function(data)
+            if self._profileAvatarRequestId == reqId and not self.Destroyed then
+                self._profileAvatarData = data
+                self._profileAvatarRetry = nil
+            end
+        end, function()
+            if self._profileAvatarRequestId == reqId then
+                self._profileAvatarRetry = self:_nextImageRetry(self._profileAvatarRetry, os.clock())
+                self._profileAvatarRequested = self._profileAvatarRetry.tries >= 3
+            end
+        end)
+    end
+    function Window:WaitReady(timeout)
+        local limit = tonumber(timeout) or self._preloadTimeout or 2.5
+        local start = os.clock()
+        while self.Running and not self.Destroyed and (self._pendingImages or 0) > 0 and (os.clock() - start) < limit do
+            task.wait(0.02)
+        end
+        self._ready = true
+        return (self._pendingImages or 0) == 0
+    end
     function Window:_imageRetryReady(state, now)
         return state == nil or (state.tries < 3 and now >= state.retryAt)
     end
@@ -3067,6 +3243,7 @@ function Onyx:CreateWindow(options)
             end
         end)
     end
+    Window:_preloadProfileAvatar()
 
     Window.MaxPoolSize = Window.MaxPoolSize or {
         Square = 4000,
@@ -3076,6 +3253,7 @@ function Onyx:CreateWindow(options)
         Image = 500,
     }
     function Window:_resetPool()
+        self._frameId = (self._frameId or 0) + 1
         self.Index.Square = 0
         self.Index.Text = 0
         self.Index.Line = 0
@@ -3083,16 +3261,77 @@ function Onyx:CreateWindow(options)
         self.Index.Image = 0
     end
     function Window:_hideUnused()
+        local fid = self._frameId
         for kind, list in pairs(self.Pool) do
             local count = #list
-            for i = self.Index[kind] + 1, count do
-                local object = list[i]
-                if object and object.Visible then
-                    object.Visible = false
+            if kind == "Image" then
+                for i = 1, count do
+                    local object = list[i]
+                    local meta = object and drawingMeta[object]
+                    if object and object.Visible and (not meta or meta._frameId ~= fid) then
+                        object.Visible = false
+                    end
+                end
+                self.HighWater.Image = count
+            else
+                for i = self.Index[kind] + 1, count do
+                    local object = list[i]
+                    if object and object.Visible then
+                        object.Visible = false
+                    end
+                end
+                self.HighWater[kind] = self.Index[kind]
+            end
+        end
+    end
+
+    -- Prefer reusing a Drawing.Image whose .Data already matches to avoid D3D texture re-uploads on tab switch.
+    function Window:_getImage(data)
+        if not self.Running or self.Destroyed then
+            return nil
+        end
+        local list = self.Pool.Image
+        local fid = self._frameId
+        local fallback = nil
+        local count = #list
+        for i = 1, count do
+            local obj = list[i]
+            local meta = obj and drawingMeta[obj]
+            if obj and (not meta or meta._frameId ~= fid) then
+                if meta and meta.Data == data then
+                    meta._frameId = fid
+                    meta.mainWindow = self._renderingMainWindow == true
+                    if not obj.Visible then obj.Visible = true end
+                    self.Index.Image = self.Index.Image + 1
+                    return obj
+                elseif not fallback then
+                    fallback = obj
                 end
             end
-            self.HighWater[kind] = self.Index[kind]
         end
+        local softCap = math.min(120, self.MaxPoolSize.Image or 500)
+        if count < softCap or (not fallback and count < (self.MaxPoolSize.Image or 500)) then
+            local obj = Drawing.new("Image")
+            count = count + 1
+            list[count] = obj
+            local meta = { _frameId = fid, mainWindow = self._renderingMainWindow == true }
+            drawingMeta[obj] = meta
+            obj.Visible = true
+            self.Index.Image = self.Index.Image + 1
+            self.HighWater.Image = math.max(self.HighWater.Image, count)
+            return obj
+        end
+        if not fallback then return nil end
+        local meta = drawingMeta[fallback]
+        if not meta then
+            meta = {}
+            drawingMeta[fallback] = meta
+        end
+        meta._frameId = fid
+        meta.mainWindow = self._renderingMainWindow == true
+        if not fallback.Visible then fallback.Visible = true end
+        self.Index.Image = self.Index.Image + 1
+        return fallback
     end
 
     function Window:_shiftWindowVisible(dx, dy)
@@ -3316,16 +3555,13 @@ function Onyx:CreateWindow(options)
         if self.ImagesEnabled ~= true then
             return nil
         end
-        if not data or data == "" or w <= 0 or h <= 0 then
+        if type(data) ~= "string" or #data < 12 or w <= 0 or h <= 0 then
             return nil
         end
         if not self:_clipAllowsBox(y, h) then
             return nil
         end
-        if not isImageData(data) then
-            return nil
-        end
-        local object = self:_get("Image")
+        local object = self:_getImage(data)
         if not object then return nil end
         local meta = drawingMeta[object]
         setDrawingValue(object, meta, "Data", data)
@@ -3788,22 +4024,22 @@ function Onyx:CreateWindow(options)
         self.Mouse1Clicked = down and not self.PrevMouse1
         self.Mouse1Held = down
         self.PrevMouse1 = down
-        local down2 = active and type(ismouse2pressed) == "function" and ismouse2pressed() == true or false
+        local down2 = active and fnMouse2 ~= nil and fnMouse2() == true or false
         self.Mouse2Clicked = down2 and not self.PrevMouse2
         self.Mouse2Held = down2
         self.PrevMouse2 = down2
-        local down3 = active and (type(ismouse3pressed) == "function" and ismouse3pressed() == true
-            or type(iskeypressed) == "function" and iskeypressed(4) == true)
+        local down3 = active and ((fnMouse3 ~= nil and fnMouse3() == true)
+            or (fnKeyPressed ~= nil and fnKeyPressed(4) == true))
         self.Mouse3Clicked = down3 and not self.PrevMouse3
         self.Mouse3Held = down3
         self.PrevMouse3 = down3
-        local down4 = active and (type(ismouse4pressed) == "function" and ismouse4pressed() == true
-            or type(iskeypressed) == "function" and iskeypressed(5) == true)
+        local down4 = active and ((fnMouse4 ~= nil and fnMouse4() == true)
+            or (fnKeyPressed ~= nil and fnKeyPressed(5) == true))
         self.Mouse4Clicked = down4 and not self.PrevMouse4
         self.Mouse4Held = down4
         self.PrevMouse4 = down4
-        local down5 = active and (type(ismouse5pressed) == "function" and ismouse5pressed() == true
-            or type(iskeypressed) == "function" and iskeypressed(6) == true)
+        local down5 = active and ((fnMouse5 ~= nil and fnMouse5() == true)
+            or (fnKeyPressed ~= nil and fnKeyPressed(6) == true))
         self.Mouse5Clicked = down5 and not self.PrevMouse5
         self.Mouse5Held = down5
         self.PrevMouse5 = down5
@@ -7818,8 +8054,6 @@ function Onyx:CreateWindow(options)
             end
         end
 
-        self:_shiftWindowVisible(x - prevX, y - prevY)
-
         if x ~= prevX or y ~= prevY or w ~= prevW or h ~= prevH then
             layout = self:_windowLayout(x, y, w, h, scale)
             sidebarW = layout.sidebarW
@@ -8567,6 +8801,8 @@ function Onyx:CreateWindow(options)
         self.Profile = profileConfig
         if profileConfig.Enabled ~= true then
             self._profilePopoverOpen = false
+        else
+            self:_preloadProfileAvatar()
         end
     end
     function Window:SetSnapping(enabled, distance, margin, avoidCoreGui)
@@ -8915,6 +9151,7 @@ function Onyx:CreateWindow(options)
         }
         Tab._registryKey = parentTab and (tostring(parentTab.Name) .. "/" .. tostring(Tab.Name)) or Tab.Name
         Onyx.Tabs[Tab._registryKey] = Tab
+        if tabIcon ~= nil then self:_preloadIcon(tabIcon) end
 
         if parentTab then
             parentTab.SubTabs[#parentTab.SubTabs + 1] = Tab
@@ -9021,6 +9258,7 @@ function Onyx:CreateWindow(options)
             }
             self.Sections[#self.Sections + 1] = Section
             if Section.Name:sub(1, 2) ~= "__" then self.Groupboxes[Section.Name] = Section end
+            if icon ~= nil then Window:_preloadIcon(icon) end
 
             local function register(widget)
                 assert(not Section.destroyed, "Section was destroyed!")
@@ -9351,6 +9589,19 @@ function Onyx:CreateWindow(options)
                         icon = nil
                     end
                     local tab = attachTabApi({ name = tabName, Name = tabName, Icon = icon, MaxHeight = maxHeight, _unnamed = unnamed, _iconName = iconName, _iconURL = iconURL, _iconData = iconData, Type = "SubTab", widgets = {}, Destroyed = false, destroyed = false, _registryKey = key })
+                    if iconName then
+                        Window:_preloadIcon(iconName)
+                    elseif iconURL and not iconData and Window.ImagesEnabled then
+                        tab._iconRequested = true
+                        RequestImage(iconURL, function(data)
+                            if not tab.destroyed and not widget.destroyed then
+                                tab._iconData = data
+                                tab._iconRetry = nil
+                            end
+                        end, function()
+                            tab._iconRequested = false
+                        end)
+                    end
                     widget.tabs[#widget.tabs + 1] = tab
                     namedTabs[key] = tab
                     if widget.active == 0 then widget.active = #widget.tabs end
@@ -10195,6 +10446,12 @@ function Onyx:CreateWindow(options)
     end
 
     task.spawn(function()
+        if not Window._ready and Window._preloadEnabled and Window.ImagesEnabled then
+            task.wait(0.05)
+            Window:WaitReady(Window._preloadTimeout)
+        else
+            Window._ready = true
+        end
         local nextGameCheck = tick() + 1.0
         while Window.Running and not Window.Destroyed do
             local nowTick = tick()
