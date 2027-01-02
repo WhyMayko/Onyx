@@ -4554,11 +4554,11 @@ function Onyx:CreateWindow(options)
             end
             local held = false
             if isrbxactive() and modifiersHeld and resolvedKey ~= nil then
-                if resolvedKey == 1 then held = (not self.Open) and (self.Mouse1Held == true)
-                elseif resolvedKey == 2 then held = (not self.Open) and (self.Mouse2Held == true)
-                elseif resolvedKey == 4 then held = (not self.Open) and (self.Mouse3Held == true)
-                elseif resolvedKey == 5 then held = (not self.Open) and (self.Mouse4Held == true)
-                elseif resolvedKey == 6 then held = (not self.Open) and (self.Mouse5Held == true)
+                if resolvedKey == 1 then held = self.Mouse1Held == true
+                elseif resolvedKey == 2 then held = self.Mouse2Held == true
+                elseif resolvedKey == 4 then held = self.Mouse3Held == true
+                elseif resolvedKey == 5 then held = self.Mouse4Held == true
+                elseif resolvedKey == 6 then held = self.Mouse5Held == true
                 else held = iskeypressed(resolvedKey) == true end
             end
             local disabledNow = widget.disabled == true or (widget.parent and widget.parent.disabled == true)
@@ -4673,15 +4673,15 @@ function Onyx:CreateWindow(options)
                 local keyHeld = false
                 if isrbxactive() and modifiersHeld then
                     if resolvedKey == 1 then
-                        keyHeld = (not self.Open) and (self.Mouse1Held == true)
+                        keyHeld = self.Mouse1Held == true
                     elseif resolvedKey == 2 then
-                        keyHeld = (not self.Open) and (self.Mouse2Held == true)
+                        keyHeld = self.Mouse2Held == true
                     elseif resolvedKey == 4 then
-                        keyHeld = (not self.Open) and (self.Mouse3Held == true)
+                        keyHeld = self.Mouse3Held == true
                     elseif resolvedKey == 5 then
-                        keyHeld = (not self.Open) and (self.Mouse4Held == true)
+                        keyHeld = self.Mouse4Held == true
                     elseif resolvedKey == 6 then
-                        keyHeld = (not self.Open) and (self.Mouse5Held == true)
+                        keyHeld = self.Mouse5Held == true
                     else
                         keyHeld = resolvedKey ~= nil and iskeypressed(resolvedKey) == true
                     end
